@@ -765,3 +765,28 @@ fn the_master_is_hidden_and_the_crossovers_open_by_default() {
     fs::write(&path, r#"{"desk": {"crossovers": 7}}"#).unwrap();
     assert_eq!(load(&path).desk.crossovers, CrossoverGuard::Protected);
 }
+
+#[test]
+fn a_chosen_accent_colour_is_kept_and_a_file_without_one_has_none() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    let mut settings = Settings::default();
+    settings.desk.accent = Some("#a3a0d8".to_owned());
+    save(&settings, &path).unwrap();
+    assert_eq!(load(&path).desk.accent.as_deref(), Some("#a3a0d8"));
+
+    // Files from before the choice existed, and the default written back, carry no entry.
+    save(&Settings::default(), &path).unwrap();
+    assert!(!fs::read_to_string(&path).unwrap().contains("accent"));
+    assert_eq!(load(&path).desk.accent, None);
+}
+
+#[test]
+fn an_accent_colour_that_is_not_text_costs_only_the_colour() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    fs::write(&path, r#"{"desk": {"theme": "Dark", "accent": 42}}"#).unwrap();
+    let loaded = load(&path);
+    assert_eq!(loaded.desk.accent, None);
+    assert_eq!(loaded.desk.theme, ThemeChoice::Dark, "a readable neighbour stays");
+}
