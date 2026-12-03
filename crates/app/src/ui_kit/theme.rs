@@ -2,16 +2,16 @@
 //! choose (or the system's), so each of its two themes gets its own style here.
 
 use crate::groups::Tint;
-use crate::ui_kit::eq_palette::parse_hex;
+use crate::ui_kit::eq_palette::{ink_on, parse_hex};
 use std::sync::Arc;
 
 use eframe::egui::style::{ScrollStyle, Selection, WidgetVisuals};
 use eframe::egui::{
-    vec2, Color32, Context, CornerRadius, FontId, Stroke, Style, TextStyle, Theme, ThemePreference,
-    Visuals,
+    vec2, Color32, Context, CornerRadius, FontId, Id, Stroke, Style, TextStyle, Theme,
+    ThemePreference, Visuals,
 };
 
-use neumann_control_core::settings::ThemeChoice;
+use neumann_control_core::settings::{DeskSettings, ThemeChoice};
 
 use super::fonts::semibold;
 
@@ -46,6 +46,9 @@ const RADIUS_LARGE: u8 = 6;
 const SIZE_SMALL: f32 = 10.5;
 const SIZE_BODY: f32 = 12.0;
 const SIZE_HEADING: f32 = 13.5;
+
+/// Where `apply` leaves the chosen accent for `Tokens::current`.
+const ACCENT_ID: &str = "accent-colour";
 
 impl Tokens {
     pub fn dark() -> Tokens {
@@ -98,7 +101,19 @@ impl Tokens {
 
     /// The tokens of the theme egui is showing right now.
     pub fn current(context: &Context) -> Tokens {
-        Tokens::of(context.theme())
+        let chosen = context.data(|data| data.get_temp::<Color32>(Id::unique(ACCENT_ID)));
+        Tokens::of(context.theme()).with_accent(chosen)
+    }
+
+    fn with_accent(self, accent: Option<Color32>) -> Tokens {
+        let Some(accent) = accent else {
+            return self;
+        };
+        Tokens {
+            accent,
+            accent_text: ink_on(accent),
+            ..self
+        }
     }
 
     fn of(theme: Theme) -> Tokens {
@@ -143,8 +158,8 @@ fn visuals(tokens: &Tokens, theme: Theme) -> Visuals {
     visuals
 }
 
-fn style(theme: Theme) -> Style {
-    let tokens = Tokens::of(theme);
+fn style(theme: Theme, accent: Option<Color32>) -> Style {
+    let tokens = Tokens::of(theme).with_accent(accent);
     let mut style = Style {
         visuals: visuals(&tokens, theme),
         ..Style::default()
@@ -166,10 +181,25 @@ fn style(theme: Theme) -> Style {
     style
 }
 
-pub fn apply(context: &Context) {
+/// `accent` replaces the built-in blue in both themes; `None` brings the blue back.
+pub fn apply(context: &Context, accent: Option<Color32>) {
+    let id = Id::unique(ACCENT_ID);
+    context.data_mut(|data| match accent {
+        Some(colour) => {
+            data.insert_temp(id, colour);
+        }
+        None => {
+            data.remove_temp::<Color32>(id);
+        }
+    });
     for theme in [Theme::Light, Theme::Dark] {
-        context.set_style_of(theme, Arc::new(style(theme)));
+        context.set_style_of(theme, Arc::new(style(theme, accent)));
     }
+}
+
+/// The settings' accent colour; an entry that is not `#rrggbb` counts as none.
+pub fn accent_of(desk: &DeskSettings) -> Option<Color32> {
+    desk.accent.as_deref().and_then(parse_hex)
 }
 
 /// Group colours, picked in turn for new groups; readable in both themes.
@@ -215,7 +245,7 @@ mod tests {
     #[test]
     fn each_egui_theme_gets_its_own_tokens() {
         let context = Context::default();
-        apply(&context);
+        apply(&context, None);
         assert_eq!(
             context.style_of(Theme::Light).visuals.panel_fill,
             Tokens::light().chrome
@@ -236,7 +266,7 @@ mod tests {
     #[test]
     fn the_scroll_handle_stands_out_from_its_track_at_rest() {
         for theme in [Theme::Light, Theme::Dark] {
-            let visuals = style(theme).visuals;
+            let visuals = style(theme, None).visuals;
             let handle = visuals.widgets.inactive.bg_fill;
             let track = visuals.extreme_bg_color;
             let step = (0..3)
@@ -245,5 +275,51 @@ mod tests {
                 .unwrap_or(0);
             assert!(step >= VISIBLE_STEP, "{theme:?}: {handle:?} on {track:?}");
         }
+    }
+
+    const CHOSEN: Color32 = Color32::from_rgb(0xa3, 0x20, 0x60);
+
+    #[test]
+    fn a_chosen_accent_colours_both_themes_and_the_tokens() {
+        let context = Context::default();
+        apply(&context, Some(CHOSEN));
+        for theme in [Theme::Light, Theme::Dark] {
+            let visuals = &context.style_of(theme).visuals;
+            assert_eq!(visuals.selection.bg_fill, CHOSEN, "{theme:?}");
+            assert_eq!(visuals.widgets.active.bg_stroke.color, CHOSEN, "{theme:?}");
+        }
+        assert_eq!(Tokens::current(&context).accent, CHOSEN);
+    }
+
+    #[test]
+    fn text_on_a_light_accent_turns_dark() {
+        let light = Color32::from_rgb(0xff, 0xd4, 0x00);
+        let context = Context::default();
+        apply(&context, Some(light));
+        let tokens = Tokens::current(&context);
+        assert_eq!(tokens.accent_text, ink_on(light));
+        assert_ne!(tokens.accent_text, Color32::WHITE);
+    }
+
+    #[test]
+    fn going_back_to_the_default_brings_the_blue_back() {
+        let context = Context::default();
+        apply(&context, Some(CHOSEN));
+        apply(&context, None);
+        assert_eq!(Tokens::current(&context), Tokens::of(context.theme()));
+        assert_eq!(
+            context.style_of(Theme::Dark).visuals.selection.bg_fill,
+            Tokens::dark().accent
+        );
+    }
+
+    #[test]
+    fn an_accent_entry_that_is_not_a_colour_counts_as_none() {
+        let mut desk = DeskSettings::default();
+        assert_eq!(accent_of(&desk), None);
+        desk.accent = Some("#zz0000".to_owned());
+        assert_eq!(accent_of(&desk), None);
+        desk.accent = Some("#a32060".to_owned());
+        assert_eq!(accent_of(&desk), Some(CHOSEN));
     }
 }

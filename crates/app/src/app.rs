@@ -215,7 +215,7 @@ impl NeumannApp {
     ) -> NeumannApp {
         let Loaded { settings, outcome } = loaded;
         fonts::install(context);
-        theme::apply(context);
+        theme::apply(context, theme::accent_of(&settings.desk));
         context.set_theme(theme::preference(settings.desk.theme));
         log_detail::apply(settings.desk.detailed_log);
         let repaint_context = context.clone();
@@ -961,6 +961,7 @@ impl NeumannApp {
         self.remember_place(&context, viewport, WindowKind::Settings);
         match action {
             SettingsAction::Changed => {
+                theme::apply(ui.ctx(), theme::accent_of(&self.settings.desk));
                 ui.ctx()
                     .set_theme(theme::preference(self.settings.desk.theme));
                 log_detail::apply(self.settings.desk.detailed_log);
