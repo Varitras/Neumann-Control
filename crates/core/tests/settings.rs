@@ -788,5 +788,9 @@ fn an_accent_colour_that_is_not_text_costs_only_the_colour() {
     fs::write(&path, r#"{"desk": {"theme": "Dark", "accent": 42}}"#).unwrap();
     let loaded = load(&path);
     assert_eq!(loaded.desk.accent, None);
-    assert_eq!(loaded.desk.theme, ThemeChoice::Dark, "a readable neighbour stays");
+    assert_eq!(
+        loaded.desk.theme,
+        ThemeChoice::Dark,
+        "a readable neighbour stays"
+    );
 }
