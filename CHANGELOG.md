@@ -4,10 +4,13 @@
 
 ### Added
 
-- The settings have an accent colour: the blue of faders, knobs, selected entries and active
-  controls can be changed on a colour wheel with a brightness slider, or typed as a hex code
-  such as `#a3a0d8`. Text on it turns black or white so it stays readable; **Default colour**
-  brings the blue back.
+- The settings stand in tabs: Appearance, Colours, Desk, EQ display and System.
+- Colours can be chosen in the settings: the accent colour (the blue of faders, knobs, selected
+  entries and active controls), the status colours, the base colours of the light and the dark
+  theme and the six group colours. Each opens a colour wheel with a brightness slider and a field
+  for a hex code such as `#a3a0d8`; the band and curve colours of the EQ display use it too. Text
+  on the accent colour turns black or white so it stays readable, and every section has a button
+  that brings its built-in colours back.
 
 ## [0.2.6] - 2026-11-22
 
