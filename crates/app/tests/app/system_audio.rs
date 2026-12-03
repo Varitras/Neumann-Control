@@ -304,6 +304,11 @@ fn the_device_is_chosen_in_the_settings() {
     let (_simulator, directory, mut harness) = desk_with(true, audio);
     harness.get_by_label(texts::SETTINGS.get()).click();
     harness.run_steps(3);
+    // Below the accent colour the choice starts out of view; a list opened there would be too.
+    harness
+        .get_by_role_and_label(Role::ComboBox, texts::SYSTEM_AUDIO_DEVICE.get())
+        .scroll_to_me();
+    harness.run_steps(SCROLL_FRAMES);
     harness
         .get_by_role_and_label(Role::ComboBox, texts::SYSTEM_AUDIO_DEVICE.get())
         .click();
