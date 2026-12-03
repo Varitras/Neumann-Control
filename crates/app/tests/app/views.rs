@@ -10,7 +10,7 @@ use neumann_control_app::panel_tabs::PanelTab;
 use neumann_control_app::paths;
 use neumann_control_app::state::{SpeakerKey, SpeakerState};
 use neumann_control_app::texts;
-use neumann_control_app::ui_kit::eq_palette::BAND_COLOR_COUNT;
+use neumann_control_app::ui_kit::eq_palette::{ink_on, parse_hex, BAND_COLOR_COUNT};
 use neumann_control_app::views::settings_dialog::{SETTINGS_WINDOW_MIN_SIZE, SETTINGS_WINDOW_SIZE};
 use neumann_control_app::views::{all_values, Opening};
 use neumann_control_core::address::parse_address;
@@ -1447,4 +1447,95 @@ fn the_typed_text_sits_in_the_middle_of_its_field() {
         .expect("the typed text inside the field");
     let offset = (text.center().y - field.center().y).abs();
     assert!(offset < VISIBLE_OFFSET, "{text:?} in {field:?}");
+}
+
+fn saved_accent(directory: &tempfile::TempDir) -> Option<String> {
+    settings::load(&directory.path().join(settings::SETTINGS_FILE))
+        .desk
+        .accent
+}
+
+fn shown_accent(harness: &Harness<'static, NeumannApp>) -> egui::Color32 {
+    harness
+        .ctx
+        .style_of(egui::Theme::Dark)
+        .visuals
+        .selection
+        .bg_fill
+}
+
+const DEFAULT_DARK_ACCENT: egui::Color32 = egui::Color32::from_rgb(34, 110, 220);
+
+/// The accent follows the wheel while it is dragged, but the file is written once it is let go,
+/// not every frame.
+#[test]
+fn dragging_on_the_accent_wheel_recolours_at_once_and_saves_on_release() {
+    let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    open_settings(&mut harness);
+    harness.get_by_label(texts::ACCENT_WHEEL.get()).scroll_to_me();
+    harness.run_steps(SCROLL_FRAMES);
+    let wheel = harness.get_by_label(texts::ACCENT_WHEEL.get()).rect();
+    // Hue 0 is to the right of the centre: red.
+    let edge = egui::pos2(wheel.right() - 2.0, wheel.center().y);
+    harness.hover_at(edge);
+    harness.event(egui::Event::PointerButton {
+        pos: edge,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(2);
+    let dragged = shown_accent(&harness);
+    assert_ne!(dragged, DEFAULT_DARK_ACCENT);
+    assert!(dragged.r() > dragged.g() && dragged.r() > dragged.b(), "{dragged:?}");
+    assert_eq!(saved_accent(&directory), None, "not written while held");
+    harness.event(egui::Event::PointerButton {
+        pos: edge,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(2);
+    let saved = saved_accent(&directory).expect("written on release");
+    assert_eq!(parse_hex(&saved), Some(dragged));
+}
+
+/// A complete code counts at once; text on a light accent turns dark.
+#[test]
+fn a_typed_hex_code_becomes_the_accent() {
+    let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    open_settings(&mut harness);
+    harness.get_by_label(texts::HEX_CODE.get()).scroll_to_me();
+    harness.run_steps(SCROLL_FRAMES);
+    harness.get_by_label(texts::HEX_CODE.get()).click();
+    harness.run_steps(1);
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.get_by_label(texts::HEX_CODE.get()).type_text("#ffd400");
+    harness.run_steps(2);
+    let yellow = egui::Color32::from_rgb(0xff, 0xd4, 0x00);
+    assert_eq!(shown_accent(&harness), yellow);
+    let text_on_it = harness.ctx.style_of(egui::Theme::Dark).visuals.selection.stroke.color;
+    assert_eq!(text_on_it, ink_on(yellow));
+    assert_eq!(saved_accent(&directory).as_deref(), Some("#ffd400"));
+}
+
+#[test]
+fn the_default_colour_button_brings_the_blue_back() {
+    let simulator = Simulator::start(SimulatedModel::Kh120Ii);
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(settings::SETTINGS_FILE);
+    let mut chosen = settings::Settings {
+        manual: vec![manual_for(&simulator)],
+        ..Default::default()
+    };
+    chosen.desk.accent = Some("#a32060".to_owned());
+    settings::save(&chosen, &path).unwrap();
+    let mut harness = harness(path, Vec::new());
+    wait_for_label(&mut harness, texts::DETAILS.get());
+    assert_eq!(shown_accent(&harness), egui::Color32::from_rgb(0xa3, 0x20, 0x60));
+    open_settings(&mut harness);
+    scroll_to_and_click(&mut harness, texts::DEFAULT_COLOR.get());
+    harness.run_steps(2);
+    assert_eq!(shown_accent(&harness), DEFAULT_DARK_ACCENT);
+    assert_eq!(saved_accent(&directory), None);
 }

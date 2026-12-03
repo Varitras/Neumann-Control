@@ -359,6 +359,11 @@ pub const LIKE_SYSTEM: Text = Text::new("wie Windows", "like Windows");
 pub const LIKE_SYSTEM: Text = Text::new("wie das System", "like the system");
 pub const THEME_LIGHT: Text = Text::new("Hell", "Light");
 pub const THEME_DARK: Text = Text::new("Dunkel", "Dark");
+pub const ACCENT_COLOR: Text = Text::new("Akzentfarbe", "Accent colour");
+pub const ACCENT_WHEEL: Text = Text::new("Farbrad", "Colour wheel");
+pub const ACCENT_BRIGHTNESS: Text = Text::new("Helligkeit", "Brightness");
+pub const HEX_CODE: Text = Text::new("Hex-Code", "Hex code");
+pub const DEFAULT_COLOR: Text = Text::new("Standardfarbe", "Default colour");
 pub const LANGUAGE_LABEL: Text = Text::new("Sprache", "Language");
 /// Each language is named in itself, so it can be found from either.
 pub const LANGUAGE_GERMAN: &str = "Deutsch";
