@@ -14,6 +14,7 @@ pub mod global_keys;
 pub mod groups;
 pub mod help;
 pub mod history;
+pub mod hsv;
 pub mod input_source;
 pub mod layout_owner;
 pub mod log_detail;
