@@ -145,7 +145,7 @@ impl NeumannApp {
                                     &self.settings.strip_colors,
                                     &ids[index],
                                 );
-                                let color = tint_color(&tint);
+                                let color = tint_color(ui.ctx(), &tint);
                                 let group = group_of(&self.settings.groups, &ids[index]);
                                 let group_name =
                                     group.map(|group| self.settings.groups[group].name.as_str());
@@ -204,7 +204,7 @@ impl NeumannApp {
                                 let states = self.states(&members);
                                 let level = shared_level(&levels(&states), &range);
                                 let muted = all_muted(&states);
-                                let color = tint_color(&group_tint(settings));
+                                let color = tint_color(ui.ctx(), &group_tint(settings));
                                 let response = ui
                                     .push_id((texts::GROUP, group), |ui| {
                                         let range = range.clone();

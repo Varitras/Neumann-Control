@@ -5,7 +5,7 @@ use eframe::egui::Color32;
 use neumann_control_core::settings::EqDisplaySettings;
 use neumann_control_core::ssc::wire::SscPath;
 
-use super::theme::group_color;
+use super::theme::palette_color;
 
 /// The categorical order of the reference palette, validated for neighbouring pairs in both
 /// themes. A band beyond the eighth repeats it: the number in its point names the band, the
@@ -71,7 +71,7 @@ pub fn default_curve_color(key: &str) -> Color32 {
         .iter()
         .position(|known| *known == key)
         .unwrap_or_default();
-    group_color(place as u8)
+    palette_color(place as u8)
 }
 
 pub fn curve_color(display: &EqDisplaySettings, key: &str) -> Color32 {
@@ -138,7 +138,7 @@ mod tests {
             .curve_colors
             .insert("eq3".to_owned(), "#00ff00".to_owned());
         assert_eq!(curve_color(&display, "eq3"), Color32::from_rgb(0, 255, 0));
-        assert_eq!(curve_color(&display, "eq2"), group_color(0));
+        assert_eq!(curve_color(&display, "eq2"), palette_color(0));
     }
 
     #[test]
@@ -154,7 +154,7 @@ mod tests {
         let key = |text: &str| curve_key(&SscPath::parse(text).unwrap());
         assert_eq!(key("audio/out/eq2"), "eq2");
         assert_eq!(key("audio/out1/eq1/in2"), "eq1/in2");
-        assert_eq!(default_curve_color("eq1/in1"), group_color(2));
+        assert_eq!(default_curve_color("eq1/in1"), palette_color(2));
     }
 
     #[test]

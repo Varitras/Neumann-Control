@@ -1,9 +1,9 @@
 use neumann_control_core::settings::{
-    load, load_checked, load_untouched, save, BandCurves, ColorChoice, CompactButton,
-    ColorSettings, CrossoverGuard, DelayUnit, DeskSettings, EqPreset, GroupSettings, GroupStrip, Language,
-    LanguageChoice, Linkable, LoadOutcome, ManualSpeaker, MeterFloor, Settings, SettingsPreset,
-    StoredStripLayout, StripElement, SystemAudioSettings, ThemeChoice, WindowGeometry,
-    SETTINGS_FILE,
+    load, load_checked, load_untouched, save, BandCurves, ColorChoice, ColorSettings,
+    CompactButton, CrossoverGuard, DelayUnit, DeskSettings, EqPreset, GroupSettings, GroupStrip,
+    Language, LanguageChoice, Linkable, LoadOutcome, ManualSpeaker, MeterFloor, Settings,
+    SettingsPreset, StoredStripLayout, StripElement, SystemAudioSettings, ThemeChoice,
+    WindowGeometry, SETTINGS_FILE,
 };
 use neumann_control_core::ssc::wire::SscPath;
 use std::fs;
@@ -801,9 +801,13 @@ fn chosen_theme_colours_are_kept_and_none_are_written_without_a_choice() {
     let path = directory.path().join(SETTINGS_FILE);
     let mut settings = Settings::default();
     let colors = &mut settings.desk.colors;
-    colors.status.insert("connected".to_owned(), "#00ff00".to_owned());
+    colors
+        .status
+        .insert("connected".to_owned(), "#00ff00".to_owned());
     colors.light.insert("text".to_owned(), "#101010".to_owned());
-    colors.dark.insert("chrome".to_owned(), "#202020".to_owned());
+    colors
+        .dark
+        .insert("chrome".to_owned(), "#202020".to_owned());
     colors.groups.insert("2".to_owned(), "#ff8800".to_owned());
     save(&settings, &path).unwrap();
     assert_eq!(load(&path).desk.colors, settings.desk.colors);
@@ -824,7 +828,10 @@ fn an_unreadable_theme_colour_costs_only_that_entry() {
     }}}"##;
     fs::write(&path, text).unwrap();
     let colors = load(&path).desk.colors;
-    assert_eq!(colors.status.get("connected").map(String::as_str), Some("#00ff00"));
+    assert_eq!(
+        colors.status.get("connected").map(String::as_str),
+        Some("#00ff00")
+    );
     assert!(!colors.status.contains_key("danger"));
     assert!(colors.dark.is_empty());
     assert_eq!(colors.groups.get("1").map(String::as_str), Some("#123456"));

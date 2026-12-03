@@ -22,7 +22,7 @@ use crate::presets::{capture_eq, eq_plan, fitting, EqDifference};
 use crate::state::{SpeakerKey, SpeakerState, Status};
 use crate::texts;
 use crate::ui_kit::eq_palette::{band_color, curve_color, curve_key};
-use crate::ui_kit::theme::group_color;
+use crate::ui_kit::theme::palette_color;
 use crate::views::eq_graph::{ComparedCurve, Graph, GraphAction, GraphCurve, GraphPoint, SumCurve};
 use crate::views::eq_table::{Limits, Table, TableAction, TableRow};
 use crate::views::eq_window::{self, EqAction, EqView, ImportView, PresetDialogView, ResetOffer};
@@ -241,7 +241,7 @@ impl NeumannApp {
                 Some((other.display_name(), sums))
             })
             .enumerate()
-            .map(|(place, (name, sums))| (name, group_color((shown.len() + place) as u8), sums))
+            .map(|(place, (name, sums))| (name, palette_color((shown.len() + place) as u8), sums))
             .collect();
         let compared_curves: Vec<ComparedCurve> = compared_sums
             .iter()

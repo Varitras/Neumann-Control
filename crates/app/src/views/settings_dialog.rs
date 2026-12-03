@@ -17,7 +17,7 @@ use crate::system_audio::AudioDevice;
 use crate::texts;
 use crate::ui_kit::color_wheel::accent_picker;
 use crate::ui_kit::eq_palette::{band_color, band_key, curve_color, hex, BAND_COLOR_COUNT};
-use crate::ui_kit::theme::{accent_of, Tokens};
+use crate::ui_kit::theme::{ColorChoices, Tokens};
 
 const WINDOW_ID: &str = "settings_window";
 pub const SETTINGS_WINDOW_SIZE: [f32; 2] = [520.0, 640.0];
@@ -104,7 +104,9 @@ fn contents(
         ui.radio_value(&mut desk.theme, ThemeChoice::Dark, texts::THEME_DARK);
     });
     ui.label(texts::ACCENT_COLOR);
-    let shown = accent_of(desk).unwrap_or_else(|| Tokens::current(ui.ctx()).accent);
+    let shown = ColorChoices::of(desk)
+        .accent
+        .unwrap_or_else(|| Tokens::current(ui.ctx()).accent);
     if let Some(colour) = accent_picker(ui, shown) {
         desk.accent = Some(hex(colour));
     }
