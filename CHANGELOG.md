@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- The settings have an accent colour: the blue of faders, knobs, selected entries and active
+  controls can be changed on a colour wheel with a brightness slider, or typed as a hex code
+  such as `#a3a0d8`. Text on it turns black or white so it stays readable; **Default colour**
+  brings the blue back.
+
 ## [0.2.6] - 2026-11-22
 
 ### Added

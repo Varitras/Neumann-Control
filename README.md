@@ -432,6 +432,9 @@ recorded.
 it). It sets:
 
 - the theme: like Windows (on Linux: like the system), light or dark,
+- the accent colour of faders, knobs, selected entries and active controls, for both themes:
+  picked on a colour wheel with a brightness slider or typed as a hex code such as `#a3a0d8`. The
+  text on it turns black or white so it stays readable; **Default colour** brings the blue back,
 - the language: like Windows (on Linux: like the system), German or English. It changes at once. German shows a decimal
   comma; typed values take a comma or a point.
 - the lowest level the meters show: −120 to −30 dB in 10 dB steps,
