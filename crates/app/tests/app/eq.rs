@@ -900,8 +900,7 @@ fn the_eq_display_is_chosen_and_reset_in_the_settings() {
     let mut harness = harness(path.clone(), Vec::new());
     harness.set_size(EXPANDED_WINDOW_SIZE.into());
     wait_for_level(&mut harness, 100.0);
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    harness.run_steps(4);
+    open_settings_tab(&mut harness, texts::EQ_DISPLAY.get());
     scroll_to_and_click(&mut harness, texts::BAND_CURVES_CHOSEN.get());
     harness.run_steps(2);
     scroll_to_and_click(&mut harness, texts::DEFAULT_COLORS.get());

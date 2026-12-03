@@ -888,3 +888,15 @@ pub fn last_menu_entry_comes_into_view(
         "{last}: {rect:?} outside {window:?}"
     );
 }
+
+pub fn open_settings(harness: &mut Harness<'static, NeumannApp>) {
+    harness.get_by_label(texts::SETTINGS.get()).click();
+    wait_for_label(harness, texts::THEME.get());
+}
+
+/// Opens the settings on the tab named `tab`.
+pub fn open_settings_tab(harness: &mut Harness<'static, NeumannApp>, tab: &str) {
+    open_settings(harness);
+    harness.get_by_label(tab).click();
+    harness.run_steps(2);
+}

@@ -11,6 +11,7 @@ use neumann_control_app::paths;
 use neumann_control_app::state::{SpeakerKey, SpeakerState};
 use neumann_control_app::texts;
 use neumann_control_app::ui_kit::eq_palette::{ink_on, parse_hex, BAND_COLOR_COUNT};
+use neumann_control_app::ui_kit::theme::{group_color, palette_color, Tokens, CONNECTED, TEXT};
 use neumann_control_app::views::settings_dialog::{SETTINGS_WINDOW_MIN_SIZE, SETTINGS_WINDOW_SIZE};
 use neumann_control_app::views::{all_values, Opening};
 use neumann_control_core::address::parse_address;
@@ -816,11 +817,6 @@ fn a_first_window_at_125_percent_shows_the_desk_without_scroll_bars() {
     );
 }
 
-fn open_settings(harness: &mut Harness<'static, NeumannApp>) {
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    wait_for_label(harness, texts::THEME.get());
-}
-
 /// The window's X closes the settings already: a second, own Close button was one too many.
 #[test]
 fn the_settings_window_has_no_close_button_of_its_own() {
@@ -870,7 +866,7 @@ fn the_crossover_switch_is_saved() {
         .path()
         .join(neumann_control_core::settings::SETTINGS_FILE);
     let guard = || neumann_control_core::settings::load(&path).desk.crossovers;
-    open_settings(&mut harness);
+    open_settings_tab(&mut harness, texts::SETTINGS_DESK.get());
     scroll_to_and_click(&mut harness, texts::PROTECT_CROSSOVERS.get());
     harness.run_steps(2);
     assert_eq!(guard(), CrossoverGuard::Open);
@@ -887,7 +883,7 @@ fn the_delay_unit_switches_to_meters_and_is_saved() {
             simulator.set_value("audio/out/delay", serde_json::json!(480));
         });
     harness.get_by_label("10,00 ms");
-    open_settings(&mut harness);
+    open_settings_tab(&mut harness, texts::SETTINGS_DESK.get());
     scroll_to_and_click(&mut harness, texts::DELAY_IN_METERS.get());
     harness.run_steps(2);
     harness.key_press(egui::Key::Escape);
@@ -908,7 +904,7 @@ fn the_delay_unit_switches_to_meters_and_is_saved() {
 #[test]
 fn a_meter_floor_between_the_old_steps_is_chosen_and_saved() {
     let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    open_settings(&mut harness);
+    open_settings_tab(&mut harness, texts::SETTINGS_DESK.get());
     harness
         .get_by_role_and_label(Role::ComboBox, texts::METER_RANGE.get())
         .click();
@@ -928,7 +924,7 @@ fn the_master_can_be_hidden() {
     let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     let master = texts::MASTER_LEVEL.get();
     assert!(harness.query_by_label(master).is_some());
-    open_settings(&mut harness);
+    open_settings_tab(&mut harness, texts::SETTINGS_DESK.get());
     scroll_to_and_click(&mut harness, texts::SHOW_MASTER.get());
     harness.run_steps(2);
     harness.key_press(egui::Key::Escape);
@@ -968,7 +964,7 @@ fn toolbar_shows_average_response_time_until_turned_off() {
     wait_until(&mut harness, "the average response time", |harness| {
         harness.query_by_label_contains("Ø ").is_some()
     });
-    open_settings(&mut harness);
+    open_settings_tab(&mut harness, texts::SETTINGS_DESK.get());
     harness
         .get_by_label(texts::SHOW_RESPONSE_TIMES.get())
         .click();
@@ -1287,7 +1283,7 @@ fn an_untouchable_settings_file_is_not_written_over() {
 #[test]
 fn the_detailed_log_is_switched_in_the_settings() {
     let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    open_settings(&mut harness);
+    open_settings_tab(&mut harness, texts::SETTINGS_SYSTEM.get());
     scroll_to_and_click(&mut harness, texts::DETAILED_LOG.get());
     harness.run_steps(2);
     let path = directory
@@ -1383,7 +1379,7 @@ fn the_band_colours_wrap_in_columns_in_a_narrow_settings_window() {
     settings::save(&saved, &path).unwrap();
     let mut harness = harness(path, Vec::new());
     wait_for_label(&mut harness, texts::DETAILS.get());
-    open_settings(&mut harness);
+    open_settings_tab(&mut harness, texts::EQ_DISPLAY.get());
     harness
         .get_by_label(texts::DEFAULT_COLORS.get())
         .scroll_to_me();
@@ -1471,7 +1467,7 @@ const DEFAULT_DARK_ACCENT: egui::Color32 = egui::Color32::from_rgb(34, 110, 220)
 #[test]
 fn dragging_on_the_accent_wheel_recolours_at_once_and_saves_on_release() {
     let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    open_settings(&mut harness);
+    open_color(&mut harness, texts::ACCENT_COLOR.get());
     harness
         .get_by_label(texts::ACCENT_WHEEL.get())
         .scroll_to_me();
@@ -1509,7 +1505,7 @@ fn dragging_on_the_accent_wheel_recolours_at_once_and_saves_on_release() {
 #[test]
 fn a_typed_hex_code_becomes_the_accent() {
     let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    open_settings(&mut harness);
+    open_color(&mut harness, texts::ACCENT_COLOR.get());
     harness.get_by_label(texts::HEX_CODE.get()).scroll_to_me();
     harness.run_steps(SCROLL_FRAMES);
     harness.get_by_label(texts::HEX_CODE.get()).click();
@@ -1549,9 +1545,104 @@ fn the_default_colour_button_brings_the_blue_back() {
         shown_accent(&harness),
         egui::Color32::from_rgb(0xa3, 0x20, 0x60)
     );
-    open_settings(&mut harness);
+    open_settings_tab(&mut harness, texts::SETTINGS_COLORS.get());
     scroll_to_and_click(&mut harness, texts::DEFAULT_COLOR.get());
     harness.run_steps(2);
     assert_eq!(shown_accent(&harness), DEFAULT_DARK_ACCENT);
     assert_eq!(saved_accent(&directory), None);
+}
+
+/// Opens the colours tab and the picker of the colour `name`.
+fn open_color(harness: &mut Harness<'static, NeumannApp>, name: &str) {
+    open_settings_tab(harness, texts::SETTINGS_COLORS.get());
+    harness
+        .get_by_role_and_label(Role::ColorWell, name)
+        .scroll_to_me();
+    harness.run_steps(SCROLL_FRAMES);
+    harness.get_by_role_and_label(Role::ColorWell, name).click();
+    harness.run_steps(2);
+}
+
+fn type_hex(harness: &mut Harness<'static, NeumannApp>, code: &str) {
+    harness.get_by_label(texts::HEX_CODE.get()).scroll_to_me();
+    harness.run_steps(SCROLL_FRAMES);
+    harness.get_by_label(texts::HEX_CODE.get()).click();
+    harness.run_steps(1);
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.get_by_label(texts::HEX_CODE.get()).type_text(code);
+    harness.run_steps(2);
+}
+
+fn saved_colors(directory: &tempfile::TempDir) -> settings::ColorSettings {
+    settings::load(&directory.path().join(settings::SETTINGS_FILE))
+        .desk
+        .colors
+}
+
+/// The settings in tabs: only the chosen tab's settings show.
+#[test]
+fn the_settings_show_one_tab_at_a_time() {
+    let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    open_settings(&mut harness);
+    harness.get_by_label(texts::THEME_LIGHT.get());
+    assert!(harness
+        .query_by_label(texts::PROTECT_CROSSOVERS.get())
+        .is_none());
+    harness.get_by_label(texts::SETTINGS_DESK.get()).click();
+    harness.run_steps(2);
+    harness.get_by_label(texts::PROTECT_CROSSOVERS.get());
+    assert!(harness.query_by_label(texts::THEME_LIGHT.get()).is_none());
+}
+
+#[test]
+fn a_status_colour_is_chosen_on_its_swatch_for_both_themes() {
+    let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    open_color(&mut harness, texts::COLOR_CONNECTED.get());
+    type_hex(&mut harness, "#123456");
+    let chosen = egui::Color32::from_rgb(0x12, 0x34, 0x56);
+    assert_eq!(Tokens::current(&harness.ctx).connected, chosen);
+    let saved = saved_colors(&directory);
+    assert_eq!(
+        saved.status.get(CONNECTED).map(String::as_str),
+        Some("#123456")
+    );
+}
+
+#[test]
+fn a_base_colour_is_chosen_for_its_own_theme() {
+    let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    let name = texts::base_color_in(texts::COLOR_TEXT.get(), texts::THEME_LIGHT.get());
+    open_color(&mut harness, &name);
+    type_hex(&mut harness, "#123456");
+    let saved = saved_colors(&directory);
+    assert_eq!(saved.light.get(TEXT).map(String::as_str), Some("#123456"));
+    assert!(saved.dark.is_empty());
+    let light = harness.ctx.style_of(egui::Theme::Light);
+    assert_eq!(
+        light.visuals.override_text_color,
+        Some(egui::Color32::from_rgb(0x12, 0x34, 0x56))
+    );
+}
+
+#[test]
+fn a_group_colour_is_chosen_and_the_defaults_come_back() {
+    let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    open_color(&mut harness, &texts::group_color_name(2));
+    type_hex(&mut harness, "#123456");
+    assert_eq!(
+        saved_colors(&directory).groups.get("2").map(String::as_str),
+        Some("#123456")
+    );
+    assert_eq!(
+        group_color(&harness.ctx, 1),
+        egui::Color32::from_rgb(0x12, 0x34, 0x56)
+    );
+    harness
+        .query_all_by_label(texts::DEFAULT_COLORS.get())
+        .last()
+        .expect("the group colours' reset")
+        .click();
+    harness.run_steps(2);
+    assert!(saved_colors(&directory).groups.is_empty());
+    assert_eq!(group_color(&harness.ctx, 1), palette_color(1));
 }
