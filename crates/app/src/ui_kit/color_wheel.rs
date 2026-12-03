@@ -1,5 +1,5 @@
-//! The accent colour picker of the settings: a colour wheel (hue around, saturation outwards), a
-//! brightness slider and a hex code field.
+//! The colour picker of the settings: a swatch per colour that opens a colour wheel (hue around,
+//! saturation outwards), a brightness slider and a hex code field below it.
 
 use eframe::egui::{
     accesskit::Role, epaint::Mesh, vec2, Color32, CornerRadius, Id, Pos2, Response, Sense, Shape,
@@ -13,8 +13,10 @@ use crate::texts;
 
 /// The wheel's last position, so brightness 0 (black for every hue) does not lose hue and
 /// saturation.
-const LAST_POSITION_ID: &str = "accent-last-position";
-const HEX_TYPED_ID: &str = "accent-hex-being-typed";
+const LAST_POSITION_ID: &str = "colour-last-position";
+const HEX_TYPED_ID: &str = "colour-hex-being-typed";
+/// The key of the one colour whose picker is open.
+const OPEN_ID: &str = "colour-picker-open";
 const WHEEL_DIAMETER: f32 = 140.0;
 /// Enough quads that the rings and sectors do not show as steps.
 const WHEEL_SEGMENTS: usize = 72;
@@ -26,10 +28,58 @@ const HEX_FIELD_WIDTH: f32 = 80.0;
 const HEX_ERROR_WIDTH: f32 = 1.0;
 const HEX_PREFIX: char = '#';
 
-/// `shown` is the accent in use; returns a new one as soon as the wheel, the slider or a complete
-/// code changes it, also while dragging (the app saves once the pointer is let go).
-pub fn accent_picker(ui: &mut Ui, shown: Color32) -> Option<Color32> {
-    let last_id = Id::unique(LAST_POSITION_ID);
+/// A swatch of `shown` named `name` with the name beside it, and below it the picker while it
+/// is open. Returns a new colour as `picker_for` does.
+pub fn color_row(ui: &mut Ui, key: &str, name: &str, shown: Color32) -> Option<Color32> {
+    ui.horizontal(|ui| {
+        swatch(ui, key, name, shown);
+        ui.label(name);
+    });
+    picker_for(ui, key, shown)
+}
+
+/// A swatch of `shown`, as large as egui's own colour button; a click opens the picker of `key`
+/// (which tells the colours apart) and closes any other, a second click closes it.
+pub fn swatch(ui: &mut Ui, key: &str, name: &str, shown: Color32) {
+    let (rect, response) = ui.allocate_exact_size(ui.spacing().interact_size, Sense::click());
+    let enabled = ui.is_enabled();
+    response.widget_info(|| WidgetInfo::labeled(Role::ColorWell, enabled, name));
+    let visuals = ui.visuals().widgets.inactive;
+    ui.painter().rect(
+        rect,
+        visuals.corner_radius,
+        shown,
+        visuals.bg_stroke,
+        StrokeKind::Inside,
+    );
+    if !response.clicked() {
+        return;
+    }
+    let open_id = Id::unique(OPEN_ID);
+    let was_open = is_open(ui, key);
+    let opened = (!was_open).then(|| key.to_owned());
+    ui.data_mut(|data| data.insert_temp(open_id, opened.unwrap_or_default()));
+}
+
+fn is_open(ui: &Ui, key: &str) -> bool {
+    ui.data(|data| data.get_temp::<String>(Id::unique(OPEN_ID)))
+        .as_deref()
+        == Some(key)
+}
+
+/// The picker of `key` while its swatch has opened it, else nothing. Returns a new colour as
+/// soon as the wheel, the slider or a complete code changes it, also while dragging (the app
+/// saves once the pointer is let go).
+pub fn picker_for(ui: &mut Ui, key: &str, shown: Color32) -> Option<Color32> {
+    if !is_open(ui, key) {
+        return None;
+    }
+    ui.indent(key, |ui| color_picker(ui, key, shown)).inner
+}
+
+/// The wheel, the slider and the code field for `shown`, the colour under `key`.
+fn color_picker(ui: &mut Ui, key: &str, shown: Color32) -> Option<Color32> {
+    let last_id = Id::unique(LAST_POSITION_ID).with(key);
     let remembered = ui.data(|data| data.get_temp::<Hsv>(last_id));
     let mut hsv = remembered_hsv(remembered, shown);
     let before = hsv;
@@ -40,7 +90,7 @@ pub fn accent_picker(ui: &mut Ui, shown: Color32) -> Option<Color32> {
     ui.add(slider);
     ui.data_mut(|data| data.insert_temp(last_id, hsv));
     let picked = (hsv != before).then(|| color_of(rgb_of(hsv)));
-    let typed = hex_field(ui, picked.unwrap_or(shown));
+    let typed = hex_field(ui, key, picked.unwrap_or(shown));
     typed.or(picked)
 }
 
@@ -112,8 +162,8 @@ fn wheel_mesh(centre: Pos2, radius: f32, value: f32) -> Mesh {
 
 /// The code being typed stays in the field while it has focus; without focus it shows `shown`.
 /// An incomplete or wrong code gets a red frame and chooses nothing.
-fn hex_field(ui: &mut Ui, shown: Color32) -> Option<Color32> {
-    let id = Id::unique(HEX_TYPED_ID);
+fn hex_field(ui: &mut Ui, key: &str, shown: Color32) -> Option<Color32> {
+    let id = Id::unique(HEX_TYPED_ID).with(key);
     let mut text = ui
         .data(|data| data.get_temp::<String>(id))
         .unwrap_or_else(|| hex(shown));

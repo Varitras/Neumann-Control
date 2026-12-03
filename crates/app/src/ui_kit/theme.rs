@@ -166,7 +166,7 @@ impl Tokens {
     }
 
     /// The theme's own colours with the chosen ones in their place.
-    fn chosen(theme: Theme, choices: &ColorChoices) -> Tokens {
+    pub fn chosen(theme: Theme, choices: &ColorChoices) -> Tokens {
         let mut tokens = Tokens::of(theme);
         for (name, colour) in choices.base(theme).iter().chain(&choices.status) {
             if let Some(slot) = tokens.slot(name) {
@@ -178,6 +178,12 @@ impl Tokens {
             tokens.accent_text = ink_on(accent);
         }
         tokens
+    }
+
+    /// The colour under a name of `BASE_COLORS` or `STATUS_COLORS`.
+    pub fn named(&self, name: &str) -> Option<Color32> {
+        let mut copy = *self;
+        copy.slot(name).copied()
     }
 
     fn slot(&mut self, name: &str) -> Option<&mut Color32> {

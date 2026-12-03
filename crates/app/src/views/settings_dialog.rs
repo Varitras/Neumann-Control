@@ -1,23 +1,27 @@
-//! The settings behind the toolbar's "Einstellungen", in a window of their own: how the desk
-//! looks and behaves, the Windows strip and the EQ graph's display. Every change applies at
-//! once; the app saves it. Escape or the window's close button close it.
+//! The settings behind the toolbar's "Einstellungen", in a window of their own and in tabs: how
+//! the desk looks, its colours, how it behaves, the EQ graph's display and what depends on the
+//! system. Every change applies at once; the app saves it. Escape or the window's close button
+//! close it.
 
-use eframe::egui::color_picker::{color_edit_button_srgba, Alpha};
 use eframe::egui::{
     self, ComboBox, Context, Grid, Id, ScrollArea, TextStyle, TextWrapMode, Theme, Ui, Vec2,
     ViewportBuilder, ViewportClass, ViewportId, WidgetText,
 };
 use neumann_control_core::settings::{
-    BandCurves, CrossoverGuard, DelayUnit, EqDisplaySettings, LanguageChoice, MeterFloor, Settings,
-    SystemAudioSettings, ThemeChoice,
+    BandCurves, CrossoverGuard, DelayUnit, DeskSettings, EqDisplaySettings, LanguageChoice,
+    MeterFloor, Settings, SystemAudioSettings, ThemeChoice,
 };
 
 use super::{escape_closes, placed, Opening};
 use crate::system_audio::AudioDevice;
 use crate::texts;
-use crate::ui_kit::color_wheel::accent_picker;
+use crate::texts::Text;
+use crate::ui_kit::color_wheel::{color_row, picker_for, swatch};
 use crate::ui_kit::eq_palette::{band_color, band_key, curve_color, hex, BAND_COLOR_COUNT};
-use crate::ui_kit::theme::{ColorChoices, Tokens};
+use crate::ui_kit::theme::{
+    group_color, group_color_count, group_key, ColorChoices, Tokens, BASE_COLORS, BORDER, CARD,
+    CHROME, CONNECTED, CONNECTING, DANGER, FIELD, HOVER, INSET, STATUS_COLORS, TEXT, UNREACHABLE,
+};
 
 const WINDOW_ID: &str = "settings_window";
 pub const SETTINGS_WINDOW_SIZE: [f32; 2] = [520.0, 640.0];
@@ -25,6 +29,27 @@ pub const SETTINGS_WINDOW_MIN_SIZE: [f32; 2] = [360.0, 300.0];
 const SYSTEM_DEVICE_ID: &str = "system_audio_device";
 const METER_FLOOR_ID: &str = "meter_floor";
 const BAND_GRID_ID: &str = "band_colors";
+const BASE_GRID_ID: &str = "base_colors";
+/// The tab shown, kept for the run.
+const TAB_ID: &str = "settings_tab";
+/// What tells the pickers of the colours apart.
+const ACCENT_KEY: &str = "accent";
+const STATUS_KEY: &str = "status";
+const LIGHT_KEY: &str = "light";
+const DARK_KEY: &str = "dark";
+const GROUP_KEY: &str = "group";
+const BAND_KEY: &str = "band";
+const CURVE_KEY: &str = "curve";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum SettingsTab {
+    #[default]
+    Appearance,
+    Colors,
+    Desk,
+    Eq,
+    System,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsAction {
@@ -64,10 +89,12 @@ pub fn show(
     context.show_viewport_immediate(viewport(), builder, |ui, class| {
         super::note_repaint_causes(ui);
         let mut scrolled = |ui: &mut Ui| {
+            let tab = tab_bar(ui, offered);
+            ui.separator();
             ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    contents(ui, settings, offered, devices, curve_labels)
+                    contents(ui, tab, settings, offered, devices, curve_labels)
                 })
                 .inner
         };
@@ -84,8 +111,40 @@ pub fn show(
     })
 }
 
+/// Whether the system tab has anything to set: on Linux without a log it has not.
+fn offers_system(offered: Offered) -> bool {
+    offered.system_audio || offered.global_shortcuts || offered.detailed_log
+}
+
+fn tab_bar(ui: &mut Ui, offered: Offered) -> SettingsTab {
+    let id = Id::unique(TAB_ID);
+    let mut tab = ui
+        .data(|data| data.get_temp::<SettingsTab>(id))
+        .unwrap_or_default();
+    let mut tabs = vec![
+        (SettingsTab::Appearance, texts::THEME),
+        (SettingsTab::Colors, texts::SETTINGS_COLORS),
+        (SettingsTab::Desk, texts::SETTINGS_DESK),
+        (SettingsTab::Eq, texts::EQ_DISPLAY),
+    ];
+    if offers_system(offered) {
+        tabs.push((SettingsTab::System, texts::SETTINGS_SYSTEM));
+    }
+    if !tabs.iter().any(|(shown, _)| *shown == tab) {
+        tab = SettingsTab::default();
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (choice, label) in tabs {
+            ui.selectable_value(&mut tab, choice, label);
+        }
+    });
+    ui.data_mut(|data| data.insert_temp(id, tab));
+    tab
+}
+
 fn contents(
     ui: &mut Ui,
+    tab: SettingsTab,
     settings: &mut Settings,
     offered: Offered,
     devices: &[AudioDevice],
@@ -96,23 +155,31 @@ fn contents(
         settings.system_audio.clone(),
         settings.eq_display.clone(),
     );
-    let desk = &mut settings.desk;
-    ui.label(texts::THEME);
+    match tab {
+        SettingsTab::Appearance => appearance(ui, &mut settings.desk),
+        SettingsTab::Colors => colors(ui, &mut settings.desk),
+        SettingsTab::Desk => desk_behaviour(ui, &mut settings.desk),
+        SettingsTab::Eq => eq_display(ui, &mut settings.eq_display, curve_labels),
+        SettingsTab::System => system(ui, settings, offered, devices),
+    }
+    let after = (
+        settings.desk.clone(),
+        settings.system_audio.clone(),
+        settings.eq_display.clone(),
+    );
+    if after != before {
+        return SettingsAction::Changed;
+    }
+    SettingsAction::None
+}
+
+fn appearance(ui: &mut Ui, desk: &mut DeskSettings) {
+    ui.label(texts::THEME_MODE);
     ui.horizontal(|ui| {
         ui.radio_value(&mut desk.theme, ThemeChoice::System, texts::LIKE_SYSTEM);
         ui.radio_value(&mut desk.theme, ThemeChoice::Light, texts::THEME_LIGHT);
         ui.radio_value(&mut desk.theme, ThemeChoice::Dark, texts::THEME_DARK);
     });
-    ui.label(texts::ACCENT_COLOR);
-    let shown = ColorChoices::of(desk)
-        .accent
-        .unwrap_or_else(|| Tokens::current(ui.ctx()).accent);
-    if let Some(colour) = accent_picker(ui, shown) {
-        desk.accent = Some(hex(colour));
-    }
-    if ui.button(texts::DEFAULT_COLOR).clicked() {
-        desk.accent = None;
-    }
     ui.label(texts::LANGUAGE_LABEL);
     ui.horizontal(|ui| {
         let language = &mut desk.language;
@@ -120,6 +187,112 @@ fn contents(
         ui.radio_value(language, LanguageChoice::German, texts::LANGUAGE_GERMAN);
         ui.radio_value(language, LanguageChoice::English, texts::LANGUAGE_ENGLISH);
     });
+}
+
+/// The accent, the status, base and group colours, each on a swatch that opens its picker.
+fn colors(ui: &mut Ui, desk: &mut DeskSettings) {
+    let choices = ColorChoices::of(desk);
+    let current = Tokens::current(ui.ctx());
+    if let Some(colour) = color_row(ui, ACCENT_KEY, texts::ACCENT_COLOR.get(), current.accent) {
+        desk.accent = Some(hex(colour));
+    }
+    if ui.button(texts::DEFAULT_COLOR).clicked() {
+        desk.accent = None;
+    }
+    ui.separator();
+    ui.strong(texts::STATUS_COLORS);
+    for name in STATUS_COLORS {
+        let shown = current.named(name).unwrap_or_default();
+        let key = format!("{STATUS_KEY}:{name}");
+        if let Some(colour) = color_row(ui, &key, color_name(name).get(), shown) {
+            desk.colors.status.insert(name.to_owned(), hex(colour));
+        }
+    }
+    if ui.button(texts::DEFAULT_COLORS).clicked() {
+        desk.colors.status.clear();
+    }
+    ui.separator();
+    base_colors(ui, desk, &choices);
+    ui.separator();
+    ui.strong(texts::GROUP_COLORS);
+    for place in 0..group_color_count() {
+        let key = format!("{GROUP_KEY}:{place}");
+        let name = texts::group_color_name(place + 1);
+        let shown = group_color(ui.ctx(), place);
+        if let Some(colour) = color_row(ui, &key, &name, shown) {
+            desk.colors.groups.insert(group_key(place), hex(colour));
+        }
+    }
+    if ui.button(texts::DEFAULT_COLORS).clicked() {
+        desk.colors.groups.clear();
+    }
+}
+
+/// One row per base colour with a swatch for each theme, as each theme has its own.
+fn base_colors(ui: &mut Ui, desk: &mut DeskSettings, choices: &ColorChoices) {
+    let themes = [
+        (Theme::Light, LIGHT_KEY, texts::THEME_LIGHT),
+        (Theme::Dark, DARK_KEY, texts::THEME_DARK),
+    ];
+    ui.strong(texts::BASE_COLORS);
+    Grid::new(BASE_GRID_ID).show(ui, |ui| {
+        ui.label("");
+        for (_, _, theme_name) in themes {
+            ui.label(theme_name);
+        }
+        ui.end_row();
+        for name in BASE_COLORS {
+            ui.label(color_name(name));
+            for (theme, theme_key, theme_name) in themes {
+                let shown = Tokens::chosen(theme, choices)
+                    .named(name)
+                    .unwrap_or_default();
+                let label = texts::base_color_in(color_name(name).get(), theme_name.get());
+                swatch(ui, &format!("{theme_key}:{name}"), &label, shown);
+            }
+            ui.end_row();
+        }
+    });
+    for (theme, theme_key, _) in themes {
+        for name in BASE_COLORS {
+            let shown = Tokens::chosen(theme, choices)
+                .named(name)
+                .unwrap_or_default();
+            let Some(colour) = picker_for(ui, &format!("{theme_key}:{name}"), shown) else {
+                continue;
+            };
+            let chosen = match theme {
+                Theme::Light => &mut desk.colors.light,
+                Theme::Dark => &mut desk.colors.dark,
+            };
+            chosen.insert(name.to_owned(), hex(colour));
+        }
+    }
+    if ui.button(texts::DEFAULT_COLORS).clicked() {
+        desk.colors.light.clear();
+        desk.colors.dark.clear();
+    }
+}
+
+fn color_name(name: &str) -> Text {
+    match name {
+        CONNECTED => texts::COLOR_CONNECTED,
+        CONNECTING => texts::COLOR_CONNECTING,
+        UNREACHABLE => texts::COLOR_UNREACHABLE,
+        DANGER => texts::COLOR_DANGER,
+        CHROME => texts::COLOR_CHROME,
+        CARD => texts::COLOR_CARD,
+        BORDER => texts::COLOR_BORDER,
+        FIELD => texts::COLOR_FIELD,
+        INSET => texts::COLOR_INSET,
+        HOVER => texts::COLOR_HOVER,
+        TEXT => texts::COLOR_TEXT,
+        // TEXT_DIM, the last of the base colours.
+        _ => texts::COLOR_TEXT_DIM,
+    }
+}
+
+fn desk_behaviour(ui: &mut Ui, desk: &mut DeskSettings) {
     ui.horizontal(|ui| {
         let label = ui.label(texts::METER_RANGE);
         ComboBox::from_id_salt(METER_FLOOR_ID)
@@ -148,13 +321,6 @@ fn contents(
     {
         desk.layouts_per_speaker = !per_model;
     }
-    if offered.global_shortcuts {
-        ui.checkbox(&mut desk.global_shortcuts, texts::GLOBAL_SHORTCUTS);
-    }
-    if offered.detailed_log {
-        ui.checkbox(&mut desk.detailed_log, texts::DETAILED_LOG)
-            .on_hover_text(texts::DETAILED_LOG_HINT);
-    }
     let mut protected = desk.crossovers == CrossoverGuard::Protected;
     if ui
         .checkbox(&mut protected, texts::PROTECT_CROSSOVERS)
@@ -166,26 +332,25 @@ fn contents(
             CrossoverGuard::Open
         };
     }
+}
+
+fn system(ui: &mut Ui, settings: &mut Settings, offered: Offered, devices: &[AudioDevice]) {
     if offered.system_audio {
         system_audio(ui, &mut settings.system_audio, devices);
     }
-    ui.separator();
-    eq_display(ui, &mut settings.eq_display, curve_labels);
-    let after = (
-        settings.desk.clone(),
-        settings.system_audio.clone(),
-        settings.eq_display.clone(),
-    );
-    if after != before {
-        return SettingsAction::Changed;
+    let desk = &mut settings.desk;
+    if offered.global_shortcuts {
+        ui.checkbox(&mut desk.global_shortcuts, texts::GLOBAL_SHORTCUTS);
     }
-    SettingsAction::None
+    if offered.detailed_log {
+        ui.checkbox(&mut desk.detailed_log, texts::DETAILED_LOG)
+            .on_hover_text(texts::DETAILED_LOG_HINT);
+    }
 }
 
 /// Which bands show their own curve, and the colours of bands and curves.
 fn eq_display(ui: &mut Ui, display: &mut EqDisplaySettings, curve_labels: &[(String, String)]) {
     let dark = ui.ctx().theme() == Theme::Dark;
-    ui.strong(texts::EQ_DISPLAY);
     ui.radio_value(
         &mut display.band_curves,
         BandCurves::All,
@@ -202,26 +367,39 @@ fn eq_display(ui: &mut Ui, display: &mut EqDisplaySettings, curve_labels: &[(Str
     // whatever the number's width.
     Grid::new(BAND_GRID_ID).show(ui, |ui| {
         for band in 0..BAND_COLOR_COUNT {
-            let mut color = band_color(display, band, dark);
+            let color = band_color(display, band, dark);
             ui.label(band_key(band));
-            if color_edit_button_srgba(ui, &mut color, Alpha::Opaque).changed() {
-                display.band_colors.insert(band_key(band), hex(color));
-            }
+            let name = texts::band_color_name(&band_key(band));
+            swatch(ui, &format!("{BAND_KEY}:{band}"), &name, color);
             if (band + 1) % columns == 0 {
                 ui.end_row();
             }
         }
     });
+    for band in 0..BAND_COLOR_COUNT {
+        let color = band_color(display, band, dark);
+        if let Some(chosen) = picker_for(ui, &format!("{BAND_KEY}:{band}"), color) {
+            display.band_colors.insert(band_key(band), hex(chosen));
+        }
+    }
     ui.label(texts::CURVE_COLORS);
     ui.horizontal_wrapped(|ui| {
         for (key, label) in curve_labels {
-            let mut color = curve_color(display, key);
             ui.label(label);
-            if color_edit_button_srgba(ui, &mut color, Alpha::Opaque).changed() {
-                display.curve_colors.insert(key.clone(), hex(color));
-            }
+            swatch(
+                ui,
+                &format!("{CURVE_KEY}:{key}"),
+                label,
+                curve_color(display, key),
+            );
         }
     });
+    for (key, _) in curve_labels {
+        let color = curve_color(display, key);
+        if let Some(chosen) = picker_for(ui, &format!("{CURVE_KEY}:{key}"), color) {
+            display.curve_colors.insert(key.clone(), hex(chosen));
+        }
+    }
     if ui.button(texts::DEFAULT_COLORS).clicked() {
         display.band_colors.clear();
         display.curve_colors.clear();
