@@ -236,6 +236,9 @@ pub enum Linkable {
 pub struct DeskSettings {
     #[serde(deserialize_with = "or_default")]
     pub theme: ThemeChoice,
+    /// `#rrggbb` for both themes; `None` is the built-in blue.
+    #[serde(deserialize_with = "or_default", skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
     #[serde(deserialize_with = "or_default")]
     pub meter_floor: MeterFloor,
     #[serde(deserialize_with = "or_shown")]
@@ -376,6 +379,7 @@ impl Default for DeskSettings {
     fn default() -> DeskSettings {
         DeskSettings {
             theme: ThemeChoice::System,
+            accent: None,
             meter_floor: MeterFloor::Minus120,
             show_response_times: SHOW_RESPONSE_TIMES,
             show_master: false,
