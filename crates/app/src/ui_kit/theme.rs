@@ -272,15 +272,17 @@ fn style(theme: Theme, choices: &ColorChoices) -> Style {
 
 /// The chosen colours replace the built-in ones; empty choices bring them all back.
 pub fn apply(context: &Context, choices: &ColorChoices) {
-    context.data_mut(|data| data.insert_temp(Id::unique(CHOICES_ID), choices.clone()));
+    let shared = Arc::new(choices.clone());
+    context.data_mut(|data| data.insert_temp(Id::unique(CHOICES_ID), shared));
     for theme in [Theme::Light, Theme::Dark] {
         context.set_style_of(theme, Arc::new(style(theme, choices)));
     }
 }
 
-fn chosen(context: &Context) -> ColorChoices {
+/// Shared: every strip asks for the tokens each frame, which would otherwise copy the maps.
+fn chosen(context: &Context) -> Arc<ColorChoices> {
     context
-        .data(|data| data.get_temp::<ColorChoices>(Id::unique(CHOICES_ID)))
+        .data(|data| data.get_temp::<Arc<ColorChoices>>(Id::unique(CHOICES_ID)))
         .unwrap_or_default()
 }
 
