@@ -352,8 +352,7 @@ fn a_compact_button_is_hidden_and_another_added_by_right_click() {
 fn own_compact_layouts_keep_the_other_speaker_of_the_model() {
     let models = [SimulatedModel::Kh120Ii, SimulatedModel::Kh120Ii];
     let (_simulators, directory, mut harness) = desk_of(&models, BTreeMap::new());
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    harness.run_steps(2);
+    open_settings_tab(&mut harness, texts::SETTINGS_DESK.get());
     harness.get_by_label(texts::LAYOUTS_PER_MODEL.get()).click();
     harness.run_steps(1);
     harness.key_press(egui::Key::Escape);

@@ -429,11 +429,28 @@ recorded.
 ### Settings
 
 **Settings** opens a window of its own (Escape or the window's close button close
-it). It sets:
+it). Its settings stand in tabs:
+
+**Appearance**
 
 - the theme: like Windows (on Linux: like the system), light or dark,
 - the language: like Windows (on Linux: like the system), German or English. It changes at once. German shows a decimal
   comma; typed values take a comma or a point.
+
+**Colours** — each colour is a swatch; a click opens a colour wheel with a brightness slider and
+a field for a hex code such as `#a3a0d8` below it. Every section has a button that brings its
+built-in colours back.
+
+- the accent colour of faders, knobs, selected entries and active controls, for both themes. The
+  text on it turns black or white so it stays readable; **Default colour** brings the blue back,
+- the status colours (connected, connecting, unreachable, error), for both themes,
+- the base colours (background, cards, borders, buttons and fields, inputs and tracks, under the
+  pointer, text, dimmed text), each for the light and the dark theme,
+- the six group colours that new groups get in turn; a group with one of them changes with it, a
+  group with a colour of its own does not.
+
+**Desk**
+
 - the lowest level the meters show: −120 to −30 dB in 10 dB steps,
 - whether delays are shown and typed in milliseconds or in meters, as the distance sound travels
   in that time (343 m/s, at 20 °C); the speakers still get samples,
@@ -441,20 +458,26 @@ it). It sets:
 - whether the master strip (and its row in the compact mode) is shown (off by default),
 - whether every speaker of a model has the same strip and compact layout (on by default; see
   [The desk](#the-desk)),
-- on Windows, whether the keyboard shortcuts work from other programs too, with Ctrl+Shift+Alt
-  (off by default; see [Keyboard shortcuts](#keyboard-shortcuts)),
-- whether the log is detailed (**Detailed log**, off by default): `neumann-control.log` then also
-  holds every write with its path and value (texts such as names left out), every failed request,
-  where windows open and every ten seconds how many frames the window drew, how long they took,
-  how much CPU the app used and what asked for the frames most, for troubleshooting,
-- whether the EQ crossovers are protected (off by default),
-- the EQ display: own curves of all bands, or only of the chosen band and the one under the
-  pointer; the colour of each band number and of each EQ curve (**Default colours** resets them),
+- whether the EQ crossovers are protected (off by default).
+
+**EQ display**
+
+- own curves of all bands, or only of the chosen band and the one under the pointer,
+- the colour of each band number and of each EQ curve (**Default colours** resets them).
+
+**System** (shown when it has something to set)
+
 - on Windows, whether the desk shows a strip with the Windows volume, and of which playback device (Windows'
   default device or a chosen one): a fader in percent, mute and a peak meter per channel, named
   after its speaker position (L, R, C, LFE, BL, BR, SL, SR …) as the device's format gives it. It
   sets Windows' own volume, like the volume slider in the taskbar. The strip also shows before
   any speaker is added.
+- on Windows, whether the keyboard shortcuts work from other programs too, with Ctrl+Shift+Alt
+  (off by default; see [Keyboard shortcuts](#keyboard-shortcuts)),
+- whether the log is detailed (**Detailed log**, off by default): `neumann-control.log` then also
+  holds every write with its path and value (texts such as names left out), every failed request,
+  where windows open and every ten seconds how many frames the window drew, how long they took,
+  how much CPU the app used and what asked for the frames most, for troubleshooting.
 
 ### Help and updates
 

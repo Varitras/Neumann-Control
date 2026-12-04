@@ -359,6 +359,49 @@ pub const LIKE_SYSTEM: Text = Text::new("wie Windows", "like Windows");
 pub const LIKE_SYSTEM: Text = Text::new("wie das System", "like the system");
 pub const THEME_LIGHT: Text = Text::new("Hell", "Light");
 pub const THEME_DARK: Text = Text::new("Dunkel", "Dark");
+pub const ACCENT_COLOR: Text = Text::new("Akzentfarbe", "Accent colour");
+pub const THEME_MODE: Text = Text::new("Hell oder dunkel", "Light or dark");
+pub const SETTINGS_COLORS: Text = Text::new("Farben", "Colours");
+pub const SETTINGS_DESK: Text = Text::new("Pult", "Desk");
+pub const SETTINGS_SYSTEM: Text = Text::new("System", "System");
+pub const STATUS_COLORS: Text = Text::new("Statusfarben", "Status colours");
+pub const BASE_COLORS: Text = Text::new("Grundfarben", "Base colours");
+pub const GROUP_COLORS: Text = Text::new("Gruppenfarben", "Group colours");
+pub const COLOR_CONNECTED: Text = Text::new("Verbunden", "Connected");
+pub const COLOR_CONNECTING: Text = Text::new("Verbindet", "Connecting");
+pub const COLOR_UNREACHABLE: Text = Text::new("Nicht erreichbar", "Unreachable");
+pub const COLOR_DANGER: Text = Text::new("Fehler", "Error");
+pub const COLOR_CHROME: Text = Text::new("Hintergrund", "Background");
+pub const COLOR_CARD: Text = Text::new("Karten", "Cards");
+pub const COLOR_BORDER: Text = Text::new("Rahmen", "Borders");
+pub const COLOR_FIELD: Text = Text::new("Knöpfe und Felder", "Buttons and fields");
+pub const COLOR_INSET: Text = Text::new("Eingaben und Schienen", "Inputs and tracks");
+pub const COLOR_HOVER: Text = Text::new("Unter dem Zeiger", "Under the pointer");
+pub const COLOR_TEXT: Text = Text::new("Text", "Text");
+pub const COLOR_TEXT_DIM: Text = Text::new("Gedämpfter Text", "Dimmed text");
+pub const COLOR_WHEEL: Text = Text::new("Farbrad", "Colour wheel");
+pub const COLOR_BRIGHTNESS: Text = Text::new("Helligkeit", "Brightness");
+pub const HEX_CODE: Text = Text::new("Hex-Code", "Hex code");
+pub const DEFAULT_COLOR: Text = Text::new("Standardfarbe", "Default colour");
+
+/// A base colour's swatch: its name and the theme it is for, as both themes have one.
+pub fn base_color_in(name: &str, theme: &str) -> String {
+    format!("{name} ({theme})")
+}
+
+/// A band's swatch in the EQ display settings.
+pub fn band_color_name(band: &str) -> String {
+    format!("Band {band}")
+}
+
+/// The group palette's colour at `place`, counted from 1.
+pub fn group_color_name(place: u8) -> String {
+    match language() {
+        Language::German => format!("Farbe {place}"),
+        Language::English => format!("Colour {place}"),
+    }
+}
+
 pub const LANGUAGE_LABEL: Text = Text::new("Sprache", "Language");
 /// Each language is named in itself, so it can be found from either.
 pub const LANGUAGE_GERMAN: &str = "Deutsch";

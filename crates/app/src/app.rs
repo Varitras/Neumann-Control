@@ -215,7 +215,7 @@ impl NeumannApp {
     ) -> NeumannApp {
         let Loaded { settings, outcome } = loaded;
         fonts::install(context);
-        theme::apply(context);
+        theme::apply(context, &theme::ColorChoices::of(&settings.desk));
         context.set_theme(theme::preference(settings.desk.theme));
         log_detail::apply(settings.desk.detailed_log);
         let repaint_context = context.clone();
@@ -755,7 +755,7 @@ impl NeumannApp {
                 .get(&ids[index])
                 .cloned()
                 .unwrap_or_default(),
-            start_color: theme::tint_color(&group_tint)
+            start_color: theme::tint_color(context, &group_tint)
                 .unwrap_or(theme::Tokens::current(context).accent),
         };
         let group_copy = current.map(|group| self.settings.groups[group].clone());
@@ -781,7 +781,7 @@ impl NeumannApp {
         // A copy: the speaker's state is borrowed meanwhile; it goes back when it changed.
         let mut group = group_copy;
         let edit = group.as_mut().map(|settings| GroupEdit {
-            palette: theme::group_color(settings.color),
+            palette: theme::group_color(context, settings.color),
             settings,
             members: &mut members,
         });
@@ -889,7 +889,7 @@ impl NeumannApp {
         let edit = selected.map(|index| {
             let settings = &mut self.settings.groups[index];
             GroupEdit {
-                palette: theme::group_color(settings.color),
+                palette: theme::group_color(&context, settings.color),
                 settings,
                 members: &mut members,
             }
@@ -961,6 +961,7 @@ impl NeumannApp {
         self.remember_place(&context, viewport, WindowKind::Settings);
         match action {
             SettingsAction::Changed => {
+                theme::apply(ui.ctx(), &theme::ColorChoices::of(&self.settings.desk));
                 ui.ctx()
                     .set_theme(theme::preference(self.settings.desk.theme));
                 log_detail::apply(self.settings.desk.detailed_log);

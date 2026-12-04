@@ -1306,9 +1306,13 @@ fn a_run_without_the_lock_offers_no_detailed_log() {
     let (_simulator, _directory, mut harness) =
         speaker_with_panel(SimulatedModel::Kh120Ii, PanelTab::Overview);
     harness.state_mut().save_nothing();
-    harness.get_by_label(texts::SETTINGS.get()).click();
+    open_settings(&mut harness);
+    // Without the log the system tab may have nothing left to show.
+    if let Some(tab) = harness.query_by_label(texts::SETTINGS_SYSTEM.get()) {
+        tab.click();
+    }
     harness.run_steps(2);
-    harness.get_by_label(texts::SHOW_MASTER.get());
+    harness.get_by_label(texts::THEME.get());
     assert!(harness.query_by_label(texts::DETAILED_LOG.get()).is_none());
 }
 

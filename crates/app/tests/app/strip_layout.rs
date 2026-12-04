@@ -810,8 +810,7 @@ fn own_layouts_keep_the_other_speaker_of_the_model() {
 
 /// Switches "Same layout for every speaker of a model" off in the settings.
 fn switch_to_own_layouts(harness: &mut Harness<'static, NeumannApp>) {
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    harness.run_steps(2);
+    open_settings_tab(harness, texts::SETTINGS_DESK.get());
     harness.get_by_label(texts::LAYOUTS_PER_MODEL.get()).click();
     harness.run_steps(1);
     harness.key_press(egui::Key::Escape);

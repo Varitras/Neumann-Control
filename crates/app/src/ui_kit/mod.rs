@@ -1,3 +1,4 @@
+pub mod color_wheel;
 pub mod eq_palette;
 pub mod fonts;
 pub mod text_field;

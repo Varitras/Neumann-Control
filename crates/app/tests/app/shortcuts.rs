@@ -140,8 +140,7 @@ fn a_global_shortcut_reaches_the_desk_once_switched_on() {
     harness.state_mut().set_global_keys(Box::new(keys.clone()));
     harness.run_steps(2);
     assert!(!keys.is_listening());
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    harness.run_steps(2);
+    open_settings_tab(&mut harness, texts::SETTINGS_SYSTEM.get());
     scroll_to_and_click(&mut harness, texts::GLOBAL_SHORTCUTS.get());
     harness.run_steps(2);
     assert!(keys.is_listening());
@@ -161,8 +160,7 @@ fn the_settings_offer_no_global_shortcuts_where_the_system_has_none() {
     let mut keys = FakeGlobalKeys::default();
     keys.missing = true;
     harness.state_mut().set_global_keys(Box::new(keys));
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    harness.run_steps(2);
+    open_settings_tab(&mut harness, texts::SETTINGS_SYSTEM.get());
     harness.get_by_label(texts::DETAILED_LOG.get());
     assert!(harness
         .query_by_label(texts::GLOBAL_SHORTCUTS.get())
@@ -216,8 +214,7 @@ fn a_shortcut_write_failed_while_hidden_is_filed_as_not_written() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     let keys = FakeGlobalKeys::default();
     harness.state_mut().set_global_keys(Box::new(keys.clone()));
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    harness.run_steps(2);
+    open_settings_tab(&mut harness, texts::SETTINGS_SYSTEM.get());
     scroll_to_and_click(&mut harness, texts::GLOBAL_SHORTCUTS.get());
     harness.run_steps(2);
     let fault = neumann_control_core::simulator::Fault::CloseConnection;

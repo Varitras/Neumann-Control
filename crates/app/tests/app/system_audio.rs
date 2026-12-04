@@ -140,8 +140,7 @@ fn a_system_without_the_strip_neither_shows_nor_offers_it() {
     harness.run_steps(2);
     assert!(harness.query_by_label(DEVICE_NAME).is_none());
     assert!(audio.0.lock().unwrap().asked.is_empty());
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    harness.run_steps(2);
+    open_settings_tab(&mut harness, texts::SETTINGS_SYSTEM.get());
     harness.get_by_label(texts::DETAILED_LOG.get());
     assert!(harness
         .query_by_label(texts::SYSTEM_AUDIO_SHOW.get())
@@ -302,8 +301,7 @@ fn a_vanished_device_reads_unavailable() {
 fn the_device_is_chosen_in_the_settings() {
     let audio = fake(Some(playing()));
     let (_simulator, directory, mut harness) = desk_with(true, audio);
-    harness.get_by_label(texts::SETTINGS.get()).click();
-    harness.run_steps(3);
+    open_settings_tab(&mut harness, texts::SETTINGS_SYSTEM.get());
     harness
         .get_by_role_and_label(Role::ComboBox, texts::SYSTEM_AUDIO_DEVICE.get())
         .click();

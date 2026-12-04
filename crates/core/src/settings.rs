@@ -236,6 +236,17 @@ pub enum Linkable {
 pub struct DeskSettings {
     #[serde(deserialize_with = "or_default")]
     pub theme: ThemeChoice,
+    /// `#rrggbb` for both themes; `None` is the built-in blue.
+    #[serde(
+        deserialize_with = "or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub accent: Option<String>,
+    #[serde(
+        deserialize_with = "or_default",
+        skip_serializing_if = "ColorSettings::is_empty"
+    )]
+    pub colors: ColorSettings,
     #[serde(deserialize_with = "or_default")]
     pub meter_floor: MeterFloor,
     #[serde(deserialize_with = "or_shown")]
@@ -376,6 +387,8 @@ impl Default for DeskSettings {
     fn default() -> DeskSettings {
         DeskSettings {
             theme: ThemeChoice::System,
+            accent: None,
+            colors: ColorSettings::default(),
             meter_floor: MeterFloor::Minus120,
             show_response_times: SHOW_RESPONSE_TIMES,
             show_master: false,
@@ -391,6 +404,44 @@ impl Default for DeskSettings {
             speaker_strip_layouts: BTreeMap::new(),
             speaker_compact_layouts: BTreeMap::new(),
         }
+    }
+}
+
+/// Colours chosen in place of the built-in ones, each `#rrggbb` under the name the app gives it;
+/// a colour not listed keeps its built-in value.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ColorSettings {
+    /// For both themes.
+    #[serde(
+        deserialize_with = "readable_entries",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub status: BTreeMap<String, String>,
+    #[serde(
+        deserialize_with = "readable_entries",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub light: BTreeMap<String, String>,
+    #[serde(
+        deserialize_with = "readable_entries",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub dark: BTreeMap<String, String>,
+    /// Place in the group palette, from 1.
+    #[serde(
+        deserialize_with = "readable_entries",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub groups: BTreeMap<String, String>,
+}
+
+impl ColorSettings {
+    pub fn is_empty(&self) -> bool {
+        self.status.is_empty()
+            && self.light.is_empty()
+            && self.dark.is_empty()
+            && self.groups.is_empty()
     }
 }
 

@@ -53,7 +53,7 @@ impl NeumannApp {
                                 &self.settings.strip_colors,
                                 &ids[index],
                             );
-                            let color = tint_color(&tint);
+                            let color = tint_color(ui.ctx(), &tint);
                             let speaker = &mut self.speakers[index];
                             let key = speaker.state.key.clone();
                             let owner = layout_owner_of(&speaker.state, &ids[index]);
@@ -89,7 +89,7 @@ impl NeumannApp {
                             let settings = &self.settings.groups[group];
                             let members = members_of(settings, &ids);
                             let shown = self.shared_row(&members, floor, now);
-                            let color = tint_color(&group_tint(settings));
+                            let color = tint_color(ui.ctx(), &group_tint(settings));
                             let response = ui
                                 .push_id((texts::GROUP, group), |ui| {
                                     compact::group(ui, settings, color, shown)

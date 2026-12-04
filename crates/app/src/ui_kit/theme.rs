@@ -2,16 +2,17 @@
 //! choose (or the system's), so each of its two themes gets its own style here.
 
 use crate::groups::Tint;
-use crate::ui_kit::eq_palette::parse_hex;
+use crate::ui_kit::eq_palette::{ink_on, parse_hex};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use eframe::egui::style::{ScrollStyle, Selection, WidgetVisuals};
 use eframe::egui::{
-    vec2, Color32, Context, CornerRadius, FontId, Stroke, Style, TextStyle, Theme, ThemePreference,
-    Visuals,
+    vec2, Color32, Context, CornerRadius, FontId, Id, Stroke, Style, TextStyle, Theme,
+    ThemePreference, Visuals,
 };
 
-use neumann_control_core::settings::ThemeChoice;
+use neumann_control_core::settings::{DeskSettings, ThemeChoice};
 
 use super::fonts::semibold;
 
@@ -46,6 +47,69 @@ const RADIUS_LARGE: u8 = 6;
 const SIZE_SMALL: f32 = 10.5;
 const SIZE_BODY: f32 = 12.0;
 const SIZE_HEADING: f32 = 13.5;
+
+/// Where `apply` leaves the chosen colours for `Tokens::current` and `group_color`.
+const CHOICES_ID: &str = "chosen-colours";
+
+/// The names the settings file keeps chosen colours under.
+pub const CHROME: &str = "chrome";
+pub const CARD: &str = "card";
+pub const BORDER: &str = "border";
+pub const FIELD: &str = "field";
+pub const INSET: &str = "inset";
+pub const HOVER: &str = "hover";
+pub const TEXT: &str = "text";
+pub const TEXT_DIM: &str = "text_dim";
+pub const CONNECTED: &str = "connected";
+pub const CONNECTING: &str = "connecting";
+pub const UNREACHABLE: &str = "unreachable";
+pub const DANGER: &str = "danger";
+/// Chosen per theme, as each theme has its own.
+pub const BASE_COLORS: [&str; 8] = [CHROME, CARD, BORDER, FIELD, INSET, HOVER, TEXT, TEXT_DIM];
+/// Chosen once for both themes.
+pub const STATUS_COLORS: [&str; 4] = [CONNECTED, CONNECTING, UNREACHABLE, DANGER];
+
+/// The settings' colour choices, read once: what is not `#rrggbb` or not a known name is left
+/// out, so it keeps its built-in colour.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ColorChoices {
+    pub accent: Option<Color32>,
+    pub status: BTreeMap<String, Color32>,
+    pub light: BTreeMap<String, Color32>,
+    pub dark: BTreeMap<String, Color32>,
+    /// Under `group_key`.
+    pub groups: BTreeMap<String, Color32>,
+}
+
+impl ColorChoices {
+    pub fn of(desk: &DeskSettings) -> ColorChoices {
+        let colors = &desk.colors;
+        let group_keys: Vec<String> = (0..group_color_count()).map(group_key).collect();
+        let group_names: Vec<&str> = group_keys.iter().map(String::as_str).collect();
+        ColorChoices {
+            accent: desk.accent.as_deref().and_then(parse_hex),
+            status: readable(&colors.status, &STATUS_COLORS),
+            light: readable(&colors.light, &BASE_COLORS),
+            dark: readable(&colors.dark, &BASE_COLORS),
+            groups: readable(&colors.groups, &group_names),
+        }
+    }
+
+    fn base(&self, theme: Theme) -> &BTreeMap<String, Color32> {
+        match theme {
+            Theme::Light => &self.light,
+            Theme::Dark => &self.dark,
+        }
+    }
+}
+
+fn readable(entries: &BTreeMap<String, String>, names: &[&str]) -> BTreeMap<String, Color32> {
+    entries
+        .iter()
+        .filter(|(name, _)| names.contains(&name.as_str()))
+        .filter_map(|(name, text)| Some((name.clone(), parse_hex(text)?)))
+        .collect()
+}
 
 impl Tokens {
     pub fn dark() -> Tokens {
@@ -98,7 +162,47 @@ impl Tokens {
 
     /// The tokens of the theme egui is showing right now.
     pub fn current(context: &Context) -> Tokens {
-        Tokens::of(context.theme())
+        Tokens::chosen(context.theme(), &chosen(context))
+    }
+
+    /// The theme's own colours with the chosen ones in their place.
+    pub fn chosen(theme: Theme, choices: &ColorChoices) -> Tokens {
+        let mut tokens = Tokens::of(theme);
+        for (name, colour) in choices.base(theme).iter().chain(&choices.status) {
+            if let Some(slot) = tokens.slot(name) {
+                *slot = *colour;
+            }
+        }
+        if let Some(accent) = choices.accent {
+            tokens.accent = accent;
+            tokens.accent_text = ink_on(accent);
+        }
+        tokens
+    }
+
+    /// The colour under a name of `BASE_COLORS` or `STATUS_COLORS`.
+    pub fn named(&self, name: &str) -> Option<Color32> {
+        let mut copy = *self;
+        copy.slot(name).copied()
+    }
+
+    fn slot(&mut self, name: &str) -> Option<&mut Color32> {
+        let slot = match name {
+            CHROME => &mut self.chrome,
+            CARD => &mut self.card,
+            BORDER => &mut self.border,
+            FIELD => &mut self.field,
+            INSET => &mut self.inset,
+            HOVER => &mut self.hover,
+            TEXT => &mut self.text,
+            TEXT_DIM => &mut self.text_dim,
+            CONNECTED => &mut self.connected,
+            CONNECTING => &mut self.connecting,
+            UNREACHABLE => &mut self.unreachable,
+            DANGER => &mut self.danger,
+            _ => return None,
+        };
+        Some(slot)
     }
 
     fn of(theme: Theme) -> Tokens {
@@ -143,8 +247,8 @@ fn visuals(tokens: &Tokens, theme: Theme) -> Visuals {
     visuals
 }
 
-fn style(theme: Theme) -> Style {
-    let tokens = Tokens::of(theme);
+fn style(theme: Theme, choices: &ColorChoices) -> Style {
+    let tokens = Tokens::chosen(theme, choices);
     let mut style = Style {
         visuals: visuals(&tokens, theme),
         ..Style::default()
@@ -166,13 +270,24 @@ fn style(theme: Theme) -> Style {
     style
 }
 
-pub fn apply(context: &Context) {
+/// The chosen colours replace the built-in ones; empty choices bring them all back.
+pub fn apply(context: &Context, choices: &ColorChoices) {
+    let shared = Arc::new(choices.clone());
+    context.data_mut(|data| data.insert_temp(Id::unique(CHOICES_ID), shared));
     for theme in [Theme::Light, Theme::Dark] {
-        context.set_style_of(theme, Arc::new(style(theme)));
+        context.set_style_of(theme, Arc::new(style(theme, choices)));
     }
 }
 
-/// Group colours, picked in turn for new groups; readable in both themes.
+/// Shared: every strip asks for the tokens each frame, which would otherwise copy the maps.
+fn chosen(context: &Context) -> Arc<ColorChoices> {
+    context
+        .data(|data| data.get_temp::<Arc<ColorChoices>>(Id::unique(CHOICES_ID)))
+        .unwrap_or_default()
+}
+
+/// Group colours, picked in turn for new groups; readable in both themes. The EQ curves take
+/// their default colours from here too, but not the colours chosen in their place.
 const GROUP_COLORS: [Color32; 6] = [
     Color32::from_rgb(55, 138, 221),
     Color32::from_rgb(216, 90, 48),
@@ -183,16 +298,32 @@ const GROUP_COLORS: [Color32; 6] = [
 ];
 
 /// The colour a strip is drawn in; `None` for a strip without one.
-pub fn tint_color(tint: &Tint) -> Option<Color32> {
+pub fn tint_color(context: &Context, tint: &Tint) -> Option<Color32> {
     match tint {
-        Tint::Palette(index) => Some(group_color(*index)),
+        Tint::Palette(index) => Some(group_color(context, *index)),
         Tint::Own(hex) => parse_hex(hex),
         Tint::None => None,
     }
 }
 
-pub fn group_color(index: u8) -> Color32 {
+/// The palette's colour at `index`, or the one chosen in its place.
+pub fn group_color(context: &Context, index: u8) -> Color32 {
+    let place = index % group_color_count();
+    chosen(context)
+        .groups
+        .get(&group_key(place))
+        .copied()
+        .unwrap_or_else(|| palette_color(place))
+}
+
+/// The built-in palette's colour at `index`.
+pub fn palette_color(index: u8) -> Color32 {
     GROUP_COLORS[usize::from(index) % GROUP_COLORS.len()]
+}
+
+/// The settings name of the palette place `index` (from 0), counted from 1 as the user sees it.
+pub fn group_key(index: u8) -> String {
+    (u16::from(index) + 1).to_string()
 }
 
 pub fn group_color_count() -> u8 {
@@ -215,7 +346,7 @@ mod tests {
     #[test]
     fn each_egui_theme_gets_its_own_tokens() {
         let context = Context::default();
-        apply(&context);
+        apply(&context, &ColorChoices::default());
         assert_eq!(
             context.style_of(Theme::Light).visuals.panel_fill,
             Tokens::light().chrome
@@ -236,7 +367,7 @@ mod tests {
     #[test]
     fn the_scroll_handle_stands_out_from_its_track_at_rest() {
         for theme in [Theme::Light, Theme::Dark] {
-            let visuals = style(theme).visuals;
+            let visuals = style(theme, &ColorChoices::default()).visuals;
             let handle = visuals.widgets.inactive.bg_fill;
             let track = visuals.extreme_bg_color;
             let step = (0..3)
@@ -245,5 +376,114 @@ mod tests {
                 .unwrap_or(0);
             assert!(step >= VISIBLE_STEP, "{theme:?}: {handle:?} on {track:?}");
         }
+    }
+
+    const CHOSEN: Color32 = Color32::from_rgb(0xa3, 0x20, 0x60);
+
+    fn accent(colour: Color32) -> ColorChoices {
+        ColorChoices {
+            accent: Some(colour),
+            ..ColorChoices::default()
+        }
+    }
+
+    #[test]
+    fn a_chosen_accent_colours_both_themes_and_the_tokens() {
+        let context = Context::default();
+        apply(&context, &accent(CHOSEN));
+        for theme in [Theme::Light, Theme::Dark] {
+            let visuals = &context.style_of(theme).visuals;
+            assert_eq!(visuals.selection.bg_fill, CHOSEN, "{theme:?}");
+            assert_eq!(visuals.widgets.active.bg_stroke.color, CHOSEN, "{theme:?}");
+        }
+        assert_eq!(Tokens::current(&context).accent, CHOSEN);
+    }
+
+    #[test]
+    fn text_on_a_light_accent_turns_dark() {
+        let light = Color32::from_rgb(0xff, 0xd4, 0x00);
+        let context = Context::default();
+        apply(&context, &accent(light));
+        let tokens = Tokens::current(&context);
+        assert_eq!(tokens.accent_text, ink_on(light));
+        assert_ne!(tokens.accent_text, Color32::WHITE);
+    }
+
+    #[test]
+    fn going_back_to_the_default_brings_the_blue_back() {
+        let context = Context::default();
+        apply(&context, &accent(CHOSEN));
+        apply(&context, &ColorChoices::default());
+        assert_eq!(Tokens::current(&context), Tokens::of(context.theme()));
+        assert_eq!(
+            context.style_of(Theme::Dark).visuals.selection.bg_fill,
+            Tokens::dark().accent
+        );
+    }
+
+    #[test]
+    fn a_base_colour_counts_only_in_its_own_theme() {
+        let mut desk = DeskSettings::default();
+        desk.colors
+            .light
+            .insert(TEXT.to_owned(), "#a32060".to_owned());
+        let context = Context::default();
+        apply(&context, &ColorChoices::of(&desk));
+        assert_eq!(
+            context.style_of(Theme::Light).visuals.override_text_color,
+            Some(CHOSEN)
+        );
+        assert_eq!(
+            context.style_of(Theme::Dark).visuals.override_text_color,
+            Some(Tokens::dark().text)
+        );
+        context.set_theme(ThemePreference::Light);
+        assert_eq!(Tokens::current(&context).text, CHOSEN);
+    }
+
+    #[test]
+    fn a_status_colour_counts_in_both_themes() {
+        let mut desk = DeskSettings::default();
+        desk.colors
+            .status
+            .insert(CONNECTED.to_owned(), "#a32060".to_owned());
+        let context = Context::default();
+        apply(&context, &ColorChoices::of(&desk));
+        for preference in [ThemePreference::Light, ThemePreference::Dark] {
+            context.set_theme(preference);
+            assert_eq!(
+                Tokens::current(&context).connected,
+                CHOSEN,
+                "{preference:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_chosen_group_colour_recolours_palette_groups_only() {
+        let mut desk = DeskSettings::default();
+        desk.colors
+            .groups
+            .insert(group_key(1), "#a32060".to_owned());
+        let context = Context::default();
+        apply(&context, &ColorChoices::of(&desk));
+        assert_eq!(group_color(&context, 1), CHOSEN);
+        assert_eq!(tint_color(&context, &Tint::Palette(1)), Some(CHOSEN));
+        assert_eq!(group_color(&context, 0), palette_color(0));
+        assert_ne!(palette_color(1), CHOSEN, "the built-in palette stays");
+    }
+
+    #[test]
+    fn colour_entries_that_are_not_colours_count_as_none() {
+        let mut desk = DeskSettings::default();
+        assert_eq!(ColorChoices::of(&desk), ColorChoices::default());
+        desk.accent = Some("#zz0000".to_owned());
+        desk.colors.dark.insert(TEXT.to_owned(), "white".to_owned());
+        desk.colors
+            .dark
+            .insert("no such colour".to_owned(), "#a32060".to_owned());
+        assert_eq!(ColorChoices::of(&desk), ColorChoices::default());
+        desk.accent = Some("#a32060".to_owned());
+        assert_eq!(ColorChoices::of(&desk).accent, Some(CHOSEN));
     }
 }
