@@ -1,4 +1,4 @@
-//! Colour maths for the accent colour wheel, free of egui so it can be tested on its own.
+//! Colour maths for the colour wheel, free of egui so it can be tested on its own.
 
 /// Hue in degrees (0..360), saturation and value 0..=1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
