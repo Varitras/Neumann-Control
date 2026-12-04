@@ -379,6 +379,10 @@ pub const COLOR_INSET: Text = Text::new("Eingaben und Schienen", "Inputs and tra
 pub const COLOR_HOVER: Text = Text::new("Unter dem Zeiger", "Under the pointer");
 pub const COLOR_TEXT: Text = Text::new("Text", "Text");
 pub const COLOR_TEXT_DIM: Text = Text::new("Gedämpfter Text", "Dimmed text");
+pub const COLOR_WHEEL: Text = Text::new("Farbrad", "Colour wheel");
+pub const COLOR_BRIGHTNESS: Text = Text::new("Helligkeit", "Brightness");
+pub const HEX_CODE: Text = Text::new("Hex-Code", "Hex code");
+pub const DEFAULT_COLOR: Text = Text::new("Standardfarbe", "Default colour");
 
 /// A base colour's swatch: its name and the theme it is for, as both themes have one.
 pub fn base_color_in(name: &str, theme: &str) -> String {
@@ -397,10 +401,7 @@ pub fn group_color_name(place: u8) -> String {
         Language::English => format!("Colour {place}"),
     }
 }
-pub const ACCENT_WHEEL: Text = Text::new("Farbrad", "Colour wheel");
-pub const ACCENT_BRIGHTNESS: Text = Text::new("Helligkeit", "Brightness");
-pub const HEX_CODE: Text = Text::new("Hex-Code", "Hex code");
-pub const DEFAULT_COLOR: Text = Text::new("Standardfarbe", "Default colour");
+
 pub const LANGUAGE_LABEL: Text = Text::new("Sprache", "Language");
 /// Each language is named in itself, so it can be found from either.
 pub const LANGUAGE_GERMAN: &str = "Deutsch";

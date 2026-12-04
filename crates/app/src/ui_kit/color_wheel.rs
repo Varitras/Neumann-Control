@@ -86,7 +86,7 @@ fn color_picker(ui: &mut Ui, key: &str, shown: Color32) -> Option<Color32> {
     colour_wheel(ui, &mut hsv);
     let slider = Slider::new(&mut hsv.value, 0.0..=1.0)
         .show_value(false)
-        .text(texts::ACCENT_BRIGHTNESS.get());
+        .text(texts::COLOR_BRIGHTNESS.get());
     ui.add(slider);
     ui.data_mut(|data| data.insert_temp(last_id, hsv));
     let picked = (hsv != before).then(|| color_of(rgb_of(hsv)));
@@ -101,7 +101,7 @@ fn colour_wheel(ui: &mut Ui, hsv: &mut Hsv) -> Response {
     let value = hex(color_of(rgb_of(*hsv)));
     response.widget_info(|| WidgetInfo {
         current_text_value: Some(value.clone()),
-        ..WidgetInfo::labeled(Role::ColorWell, enabled, texts::ACCENT_WHEEL.get())
+        ..WidgetInfo::labeled(Role::ColorWell, enabled, texts::COLOR_WHEEL.get())
     });
     let centre = rect.center();
     let radius = rect.width() / 2.0;

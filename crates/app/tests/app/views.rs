@@ -1469,10 +1469,10 @@ fn dragging_on_the_accent_wheel_recolours_at_once_and_saves_on_release() {
     let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     open_color(&mut harness, texts::ACCENT_COLOR.get());
     harness
-        .get_by_label(texts::ACCENT_WHEEL.get())
+        .get_by_label(texts::COLOR_WHEEL.get())
         .scroll_to_me();
     harness.run_steps(SCROLL_FRAMES);
-    let wheel = harness.get_by_label(texts::ACCENT_WHEEL.get()).rect();
+    let wheel = harness.get_by_label(texts::COLOR_WHEEL.get()).rect();
     // Hue 0 is to the right of the centre: red.
     let edge = egui::pos2(wheel.right() - 2.0, wheel.center().y);
     harness.hover_at(edge);
