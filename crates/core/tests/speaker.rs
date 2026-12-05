@@ -710,6 +710,25 @@ fn a_write_just_before_the_stop_reaches_the_speaker() {
     assert_eq!(simulator.value("audio/out/mute"), Some(json!(true)));
 }
 
+/// Unlike a stop, abandoning a worker (its speaker moved) drops the write still waiting.
+#[test]
+fn an_abandoned_worker_sends_no_waiting_write() {
+    let simulator = Simulator::start(SimulatedModel::Kh750);
+    let (handle, events) = start_worker(simulator.address(), None, short_timing());
+    let last = last_initial_path(KH_750_PRODUCT);
+    collect_until(&events, EVENT_DEADLINE, |event| is_value_of(event, &last));
+    simulator.set_reply_delay(Duration::from_millis(100));
+    let meter = path("m/in/level");
+    let started = count_requests(&simulator, &meter);
+    wait_for_requests(&simulator, &meter, started + 2, EVENT_DEADLINE);
+    handle.send(Command::Set {
+        path: path("audio/out/mute"),
+        value: json!(true),
+    });
+    handle.abandon();
+    assert_eq!(simulator.value("audio/out/mute"), Some(json!(false)));
+}
+
 #[test]
 fn connection_loss_during_set_reports_write_failed() {
     let simulator = Simulator::start(SimulatedModel::Kh120Ii);

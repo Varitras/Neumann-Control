@@ -186,6 +186,43 @@ mod tests {
         assert!(due_paths(&mut schedule, all_due).is_empty());
     }
 
+    /// With no meter to poll, the next path read sets the wait, not the meter tick.
+    #[test]
+    fn without_meters_the_wait_runs_to_the_next_path() {
+        let catalog = Catalog::embedded();
+        let entries = catalog.entries_for(MONITOR);
+        let fast = *entries
+            .iter()
+            .find(|entry| entry.poll == Poll::Fast)
+            .unwrap();
+        let start = Instant::now();
+        let schedule = Schedule::new(&[fast], &timing(), start);
+        assert_eq!(schedule.time_until_due(start), timing().fast);
+    }
+
+    /// Forgetting a path behind the turn keeps the turn: the next path in line is read next.
+    #[test]
+    fn forgetting_a_later_path_keeps_whose_turn_it_is() {
+        let catalog = Catalog::embedded();
+        let entries = catalog.entries_for(MONITOR);
+        let fast: Vec<&Entry> = entries
+            .iter()
+            .copied()
+            .filter(|entry| entry.poll == Poll::Fast)
+            .take(3)
+            .collect();
+        let start = Instant::now();
+        let mut schedule = Schedule::new(&fast, &timing(), start);
+        let all_due = start + timing().slow;
+        assert_eq!(schedule.take_due(all_due), Due::Path(fast[0].path.clone()));
+        schedule.forget(&fast[2].path);
+        let due_again = all_due + timing().slow;
+        assert_eq!(
+            schedule.take_due(due_again),
+            Due::Path(fast[1].path.clone())
+        );
+    }
+
     /// A meter the speaker does not have is no longer read with the others.
     #[test]
     fn forget_drops_a_meter_path() {

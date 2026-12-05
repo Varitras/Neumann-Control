@@ -102,6 +102,18 @@ fn auto_standby_switch_is_writable_on_the_monitor_only() {
     assert!(!switch.is_writable(SUBWOOFER));
 }
 
+/// The lower limit itself is a value the speaker takes; below it is refused.
+#[test]
+fn the_lowest_level_is_allowed_and_below_it_refused() {
+    let catalog = Catalog::embedded();
+    let level = entry("audio/out/level");
+    assert_eq!(level.validate(&json!(0), MONITOR, &catalog.classes), Ok(()));
+    assert!(matches!(
+        level.validate(&json!(-0.5), MONITOR, &catalog.classes),
+        Err(ValueError::OutOfRange { .. })
+    ));
+}
+
 #[test]
 fn level_out_of_range_is_refused() {
     let catalog = Catalog::embedded();
