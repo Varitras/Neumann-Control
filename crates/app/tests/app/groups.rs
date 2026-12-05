@@ -16,6 +16,7 @@ use neumann_control_core::settings::{
 };
 use neumann_control_core::simulator::{SimulatedModel, Simulator};
 use serde_json::Value;
+use std::time::Duration;
 
 #[test]
 fn group_fader_moves_every_member_by_the_same_amount() {
@@ -643,6 +644,9 @@ fn the_panels_group_tab_edits_the_speakers_group() {
 
 /// A preset loaded on one member writes a linked setting to the others too, as every other
 /// write of one speaker does: the partner kept its old level.
+/// Long enough that the member's write comes after the partner's.
+const REPLY_DELAY_MS: u64 = 300;
+
 #[test]
 fn a_preset_loaded_on_a_member_reaches_its_linked_partners() {
     let (kh120, kh750, _directory, mut harness) = grouped(vec![Linkable::Level]);
@@ -671,11 +675,14 @@ fn a_preset_loaded_on_a_member_reaches_its_linked_partners() {
         .get_by_label(&texts::preset_entry("Pair", KH120_PRODUCT))
         .click();
     harness.run_steps(6);
+    // The two speakers are written over their own connections, in no fixed order: with the
+    // member answering slowly its write can land after the partner's, which the test once took
+    // for a missing write.
+    kh120.set_reply_delay(Duration::from_millis(REPLY_DELAY_MS));
     harness.get_by_label(texts::WRITE_PRESET.get()).click();
-    wait_until(&mut harness, "the partner's level written", |_| {
-        level_sets(&kh750) == [100.0]
+    wait_until(&mut harness, "both levels written", |_| {
+        level_sets(&kh120) == [100.0] && level_sets(&kh750) == [100.0]
     });
-    assert_eq!(level_sets(&kh120), [100.0]);
 }
 
 /// The strip colour stood on one row, with an own colour about 520 points wide; the groups
@@ -716,3 +723,49 @@ fn the_strip_colour_row_wraps_in_a_narrow_groups_window() {
 
 /// Any colour, as an own choice stores it.
 const OWN_COLOUR: &str = "#3080ff";
+
+/// Types `code` into the hex field of the open colour picker.
+fn type_hex(harness: &mut Harness<'static, NeumannApp>, code: &str) {
+    harness.get_by_label(texts::HEX_CODE.get()).click();
+    harness.run_steps(1);
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.get_by_label(texts::HEX_CODE.get()).type_text(code);
+    harness.run_steps(2);
+}
+
+/// Opens the colour wheel of the strip colour shown, after choosing an own colour.
+fn open_own_strip_colour(harness: &mut Harness<'static, NeumannApp>) {
+    harness.get_by_label(texts::COLOR_OWN.get()).click();
+    harness.run_steps(2);
+    harness
+        .get_by_role_and_label(Role::ColorWell, texts::STRIP_COLOR.get())
+        .click();
+    harness.run_steps(2);
+}
+
+/// An own strip colour is chosen on the colour wheel, as the colours in the settings are.
+#[test]
+fn an_own_group_colour_is_chosen_on_the_colour_wheel() {
+    let (_kh120, _kh750, directory, mut harness) = grouped(Vec::new());
+    open_groups(&mut harness);
+    open_own_strip_colour(&mut harness);
+    type_hex(&mut harness, "#123456");
+    let path = directory.path().join(SETTINGS_FILE);
+    assert_eq!(
+        settings::load(&path).groups[0].color_choice,
+        ColorChoice::Own("#123456".to_owned())
+    );
+}
+
+#[test]
+fn an_own_speaker_colour_is_chosen_on_the_colour_wheel() {
+    let (_kh120, _kh750, directory, mut harness) = grouped(Vec::new());
+    open_panel(&mut harness, KH120_DEVICE_NAME);
+    open_own_strip_colour(&mut harness);
+    type_hex(&mut harness, "#123456");
+    let path = directory.path().join(SETTINGS_FILE);
+    assert_eq!(
+        settings::load(&path).strip_colors.get(KH120_ID),
+        Some(&ColorChoice::Own("#123456".to_owned()))
+    );
+}

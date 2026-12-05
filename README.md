@@ -288,7 +288,8 @@ and its own layouts are forgotten.
   group's. Right-click a member's name for **Edit group "…"…**, which opens the groups window on
   its group, also while the group strip is off.
 - **Strip colour** in the group's settings keeps the group's colour (**Default**), takes it off
-  (**None**) or sets one of your own (**Own**). In a speaker's panel it follows the group
+  (**None**) or sets one of your own (**Own**), chosen on a colour wheel as in the settings. In a
+  speaker's panel it follows the group
   (**As the group**), takes it off or sets the speaker's own; a strip without colour has no
   coloured frame.
 - The master strip at the end (shown with **Show master strip** in **Settings** → **Desk**) moves and mutes
