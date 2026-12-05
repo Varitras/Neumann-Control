@@ -874,6 +874,29 @@ fn with_open_crossovers_loading_an_eq_preset_warns() {
     harness.get_by_label_contains(texts::CROSSOVER_WARNING.get());
 }
 
+/// With the crossovers open, a preset loaded onto one is planned as for any EQ, not refused as
+/// protected.
+#[test]
+fn with_open_crossovers_a_preset_on_one_is_not_called_protected() {
+    let (_simulator, _directory, mut harness) = open_eq_with_open_crossovers();
+    harness.get_by_label("Weiche A").click();
+    harness.run_steps(2);
+    save_eq_preset(&mut harness, "Split");
+    harness
+        .get_by_role_and_label(Role::Button, texts::EQ_PRESET_LOAD.get())
+        .click();
+    harness.run_steps(3);
+    harness
+        .query_all_by_label_contains("Split")
+        .next()
+        .expect("the stored preset")
+        .click();
+    harness.run_steps(4);
+    assert!(harness
+        .query_by_label_contains(texts::CROSSOVER_PROTECTED.get())
+        .is_none());
+}
+
 #[test]
 fn a_switched_off_band_has_no_point_in_the_graph() {
     let (_simulator, _directory, harness) = open_eq_with(SimulatedModel::Kh120Ii, |simulator| {
