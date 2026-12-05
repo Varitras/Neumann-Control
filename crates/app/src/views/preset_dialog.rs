@@ -57,6 +57,15 @@ pub struct SaveRow {
     pub unread: bool,
 }
 
+/// What a saved preset holds.
+#[derive(Clone, Copy)]
+pub enum SaveContents<'a> {
+    /// A fixed set (an EQ): only the name is asked.
+    Fixed,
+    /// The settings offered; the preset holds the chosen ones and needs at least one.
+    Chosen(&'a [SaveRow]),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveAction {
     None,
@@ -65,17 +74,18 @@ pub enum SaveAction {
     Cancel,
 }
 
-/// `rows` empty: the preset holds a fixed set (an EQ), only its name is asked. `replacing`: a
-/// preset of that name already exists for the same model or band count, and saving replaces it.
+/// `replacing`: a preset of that name already exists for the same model or band count, and
+/// saving replaces it.
 pub fn save(
     ui: &mut Ui,
     title: &str,
-    rows: &[SaveRow],
+    contents: SaveContents,
     name: &mut String,
     replacing: bool,
 ) -> SaveAction {
-    let modal = Modal::new(Id::unique(SAVE_ID))
-        .show(ui.ctx(), |ui| save_body(ui, title, rows, name, replacing));
+    let modal = Modal::new(Id::unique(SAVE_ID)).show(ui.ctx(), |ui| {
+        save_body(ui, title, contents, name, replacing)
+    });
     if modal.should_close() {
         return SaveAction::Cancel;
     }
@@ -86,10 +96,14 @@ pub fn save(
 pub fn save_body(
     ui: &mut Ui,
     title: &str,
-    rows: &[SaveRow],
+    contents: SaveContents,
     name: &mut String,
     replacing: bool,
 ) -> SaveAction {
+    let (rows, something) = match contents {
+        SaveContents::Fixed => (&[][..], true),
+        SaveContents::Chosen(rows) => (rows, rows.iter().any(|row| row.chosen)),
+    };
     ui.heading(title);
     let label = ui.label(texts::PRESET_NAME);
     ui.add(text_field(name)).labelled_by(label.id);
@@ -105,7 +119,6 @@ pub fn save_body(
                 }
             }
         });
-    let something = rows.is_empty() || rows.iter().any(|row| row.chosen);
     // Saved without them, a preset would miss values the user checked, and replacing one of
     // the name would lose its own.
     let unread: Vec<&str> = rows

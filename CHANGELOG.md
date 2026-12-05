@@ -7,6 +7,11 @@
 - An own strip colour, in the groups window and in a speaker's panel, is chosen on the same
   colour wheel as the colours in the settings.
 
+### Fixed
+
+- A settings preset can no longer be saved without any setting in it, as happened for a speaker
+  that does not report its model.
+
 ## [0.2.8] - 2026-12-05
 
 ### Added
