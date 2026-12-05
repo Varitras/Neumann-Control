@@ -100,4 +100,42 @@ mod tests {
             Some(&ColorChoice::Own("#112233".to_owned()))
         );
     }
+
+    /// Settings with `member` in one of the places kept by identity only.
+    fn only_in(place: usize, member: &str) -> Settings {
+        let mut settings = Settings::default();
+        let member = member.to_owned();
+        match place {
+            0 => drop(settings.strip_colors.insert(member, ColorChoice::Off)),
+            1 => drop(
+                settings
+                    .desk
+                    .speaker_strip_layouts
+                    .insert(member, StoredStripLayout::default()),
+            ),
+            _ => drop(
+                settings
+                    .desk
+                    .speaker_compact_layouts
+                    .insert(member, Vec::new()),
+            ),
+        }
+        settings
+    }
+
+    const PLACES: usize = 3;
+
+    /// Each place alone tells the caller that the settings changed and are to be saved.
+    #[test]
+    fn a_rename_or_removal_in_any_one_place_counts_as_a_change() {
+        for place in 0..PLACES {
+            let mut renamed = only_in(place, OLD);
+            assert!(rename_member_settings(&mut renamed, OLD, NEW), "{place}");
+            let mut forgotten = only_in(place, NEW);
+            assert!(
+                forget_member_settings(&mut forgotten, &[NEW.to_owned()]),
+                "{place}"
+            );
+        }
+    }
 }
