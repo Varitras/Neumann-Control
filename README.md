@@ -48,12 +48,13 @@ strips on a desk, with level faders, meters, groups and a master.
 - **Presets** of chosen settings and of EQs, and a comparison of EQ curves between speakers.
 - **Windows volume** of a playback device as a strip on the desk (Windows only).
 - **Compact mode** (Ctrl+K): one row per speaker or group in a small window.
-- **German and English** interface, light and dark theme.
+- **German and English** interface, light and dark theme, colours of your choice.
 - **Portable**: one executable, settings and log next to it, no installer.
 
 The interface follows the system's display language: German on a German Windows, English on any
 other (on Linux: German when the locale is German, from `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or
-`LANG`, whichever is set first). **Settings** → **Language** (in German: **Einstellungen** → **Sprache**) can fix one of
+`LANG`, whichever is set first). **Settings** → **Appearance** → **Language** (in German: **Einstellungen** → **Darstellung** →
+**Sprache**) can fix one of
 them. This README uses the English names.
 
 ## Status
@@ -163,7 +164,7 @@ Each speaker has a channel strip:
 
 What a strip shows besides its name, LEDs, fader, meters and message is set per model, for every
 speaker of that model at once. With **Same layout for every speaker of a model** off in
-**Settings**, each speaker keeps its own strip and compact buttons instead: they start as its
+**Settings** → **Desk**, each speaker keeps its own strip and compact buttons instead: they start as its
 model's, and **Default** takes the speaker back to its model's layout. Switched on again, every
 speaker shows its model's layout; the own ones are kept for the next time.
 
@@ -290,7 +291,7 @@ and its own layouts are forgotten.
   (**None**) or sets one of your own (**Own**). In a speaker's panel it follows the group
   (**As the group**), takes it off or sets the speaker's own; a strip without colour has no
   coloured frame.
-- The master strip at the end (shown with **Show master strip** in **Settings**) moves and mutes
+- The master strip at the end (shown with **Show master strip** in **Settings** → **Desk**) moves and mutes
   all connected speakers the same way.
 
 Drag a strip by the dots before its name to reorder: the other strips of its group (or the
@@ -386,7 +387,7 @@ input B ("Crossover A", "Crossover B").
   filters, band passes, inversion and shelves too steep for their height have no APO line; they
   are written as comments and listed after saving.
   Room EQ Wizard cannot load text filter files.
-- With **Protect crossovers** on in **Settings** (off by default), the crossovers get no **Make
+- With **Protect crossovers** on in **Settings** → **Desk** (off by default), the crossovers get no **Make
   flat**, no **Reset**, no EQ presets and no **Import…**. Without it they do, with a warning that
   the output then plays unfiltered.
 
@@ -403,7 +404,7 @@ In the main window:
 | Ctrl+Z | Take back the newest write |
 
 While a text or number field is being edited, it keeps its keys. On Windows, with **Shortcuts
-from other programs too** in **Settings** (off by default), Ctrl+Shift+Alt with the same keys (↑, ↓, M, D)
+from other programs too** in **Settings** → **System** (off by default), Ctrl+Shift+Alt with the same keys (↑, ↓, M, D)
 works while another program is in front; a key another program already holds is left out (the
 log says which). Shift is part of it because Windows takes AltGr for Ctrl+Alt: AltGr+M (µ) would
 otherwise mute every speaker. Linux has no shortcuts from other programs: Wayland gives no program
@@ -442,7 +443,7 @@ a field for a hex code such as `#a3a0d8` below it. Every section has a button th
 built-in colours back.
 
 - the accent colour of faders, knobs, selected entries and active controls, for both themes. The
-  text on it turns black or white so it stays readable; **Default colour** brings the blue back,
+  text on it turns dark or light so it stays readable; **Default colour** brings the blue back,
 - the status colours (connected, connecting, unreachable, error), for both themes,
 - the base colours (background, cards, borders, buttons and fields, inputs and tracks, under the
   pointer, text, dimmed text), each for the light and the dark theme,
@@ -543,7 +544,7 @@ place you choose:
 |------|---------|
 | `settings.json` | Remembered speakers (address, port, serial, and the name and model each last reported, shown while it is off), groups and the strip order, the window position, size and whether it was maximized for the desk and the compact mode and for the device panel, the EQ window, **All values**, **Settings**, the groups window and the preset dialogs (one place per kind of window, for every speaker), the choices from **Settings**, each model's strip layout and compact buttons (and each speaker's own, with own layouts), the strip colours, and the presets |
 | `scan-*.json`, `scan-*.txt` | Written by **Full scan**, without serial number, MAC address, name or network addresses |
-| `neumann-control.log` | Log of the current run, replaced at each start; more detailed with **Detailed log** in **Settings** |
+| `neumann-control.log` | Log of the current run, replaced at each start; more detailed with **Detailed log** in **Settings** → **System** |
 | `neumann-control.lock` | Empty; marks the folder as in use while the app runs. If it cannot be made (a read-only folder, or a folder of that name in the way), the app still shows the speakers but writes neither log nor settings |
 
 Speaker addresses and serial numbers are masked in the log and in the interface. An unreadable or
