@@ -124,12 +124,11 @@ fn masked_word(word: &str) -> String {
         .map(|(inside, _)| inside);
     let candidate = bracketed.unwrap_or(bare);
     let candidate = candidate.split('/').next().unwrap_or_default();
-    // "addr:fe80::1": a label of letters before the colon, then the address.
+    // "addr:fe80::1", "eth0:192.0.2.5": whatever stands before the colon, the address after it
+    // is masked; a rule on the label let interface names through.
     let after_label = || {
-        let (label, rest) = candidate.split_once(PORT_SEPARATOR)?;
-        let is_label =
-            !label.is_empty() && label.chars().all(|letter| letter.is_ascii_alphabetic());
-        is_label.then(|| address_in(rest)).flatten()
+        let (_, rest) = candidate.split_once(PORT_SEPARATOR)?;
+        address_in(rest)
     };
     match address_in(candidate).or_else(after_label) {
         Some(address) => word.replace(address, REDACTED),
@@ -137,12 +136,12 @@ fn masked_word(word: &str) -> String {
     }
 }
 
-/// The address `candidate` is, without sentence punctuation after it or a port.
+/// The address `candidate` is, without sentence punctuation after it or a port (a number or a
+/// service name such as `http`).
 fn address_in(candidate: &str) -> Option<&str> {
     let trimmed = candidate.trim_end_matches(SENTENCE_END);
     let without_port = trimmed
         .rsplit_once(PORT_SEPARATOR)
-        .filter(|(_, port)| !port.is_empty() && port.chars().all(|digit| digit.is_ascii_digit()))
         .map(|(host, _)| host)
         .filter(|host| looks_like_ipv4(host));
     [Some(candidate), Some(trimmed), without_port]
@@ -248,7 +247,12 @@ mod tests {
     /// Any label before the colon, also one with digits or none at all: `eth0:` hid the address.
     #[test]
     fn an_address_after_an_interface_name_is_masked() {
-        for text in ["eth0:192.0.2.5", "en1:fe80::1", ":192.0.2.5", "192.0.2.5:http"] {
+        for text in [
+            "eth0:192.0.2.5",
+            "en1:fe80::1",
+            ":192.0.2.5",
+            "192.0.2.5:http",
+        ] {
             let masked = mask_addresses_in(text);
             assert!(masked.contains(REDACTED), "{text} -> {masked}");
         }
