@@ -312,6 +312,54 @@ mod tests {
     }
 
     #[test]
+    fn every_scale_mark_stands_at_its_height() {
+        for (db, height) in SCALE {
+            assert_eq!(scale_height(db), height, "{db}");
+        }
+    }
+
+    /// Above the scale's bottom the floor shifts every height; the inverse still holds.
+    #[test]
+    fn level_at_inverts_position_also_over_a_raised_floor() {
+        const RAISED_FLOOR_DB: f64 = -60.0;
+        for db in [-40.0, -18.0, -6.0, -1.0, 3.0] {
+            let back = level_at(position(db, RAISED_FLOOR_DB), RAISED_FLOOR_DB);
+            assert!((back - db).abs() < 0.01, "{db} -> {back}");
+        }
+    }
+
+    #[test]
+    fn the_bar_rises_evenly_over_the_attack_time() {
+        let mut meter = MeterState::default();
+        meter.update(-20.0, 10.0);
+        let halfway = meter.shown(10.0 + ATTACK_SECONDS / 2.0);
+        let middle = (METER_FLOOR_DB + -20.0) / 2.0;
+        assert!((halfway - middle).abs() < 1e-9, "{halfway}");
+    }
+
+    /// The hold counts from the reading's time, not from the start of the clock.
+    #[test]
+    fn a_peak_late_in_the_clock_holds_for_its_own_time() {
+        const LATE: f64 = 100.0;
+        let mut meter = MeterState::default();
+        meter.update(-6.0, LATE);
+        meter.update(-30.0, LATE + 1.0);
+        assert_eq!(meter.peak(LATE + 1.25), -6.0);
+        assert_eq!(meter.peak(LATE + 1.5), meter.shown(LATE + 1.5));
+        // A lower reading after the hold, above the falling bar, is held anew.
+        meter.update(-25.0, LATE + 2.0);
+        assert_eq!(meter.peak(LATE + 2.5), -25.0);
+    }
+
+    #[test]
+    fn a_peak_exactly_at_the_floor_shows_no_number() {
+        const FLOOR: f64 = -60.0;
+        let mut meter = MeterState::default();
+        meter.update(FLOOR, 0.0);
+        assert_eq!(meter.readout(0.1, FLOOR), None);
+    }
+
+    #[test]
     fn zones_split_at_minus_18_and_minus_6() {
         assert_eq!(zone(-30.0), Zone::Safe);
         assert_eq!(zone(-18.0), Zone::Safe);

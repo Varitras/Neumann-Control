@@ -166,6 +166,31 @@ mod tests {
     }
 
     #[test]
+    fn a_whole_step_grid_rounds_to_its_multiples() {
+        assert_eq!(on_grid(12.0, 5.0), 10.0);
+        assert_eq!(on_grid(13.0, 5.0), 15.0);
+    }
+
+    /// From outside the range a move counts only towards it, on either side.
+    #[test]
+    fn a_move_from_outside_the_range_goes_only_inwards() {
+        assert_eq!(bounded_move(130.0, 125.0, &LEVEL_RANGE), Some(120.0));
+        assert_eq!(bounded_move(130.0, 135.0, &LEVEL_RANGE), None);
+        assert_eq!(bounded_move(-10.0, -5.0, &LEVEL_RANGE), Some(0.0));
+        assert_eq!(bounded_move(-10.0, -15.0, &LEVEL_RANGE), None);
+    }
+
+    #[test]
+    fn a_wheel_step_waits_until_it_is_due() {
+        let mut fader = GestureState::default();
+        assert!(!fader.wheel_pending());
+        fader.on_wheel(1.0, LEVEL_STEP, 80.0, LEVEL_RANGE, 1.0);
+        assert!(fader.wheel_pending());
+        fader.due(1.0 + WHEEL_IDLE_SECONDS);
+        assert!(!fader.wheel_pending());
+    }
+
+    #[test]
     fn wheel_steps_debounce_to_one_value() {
         let range = LEVEL_RANGE;
         let mut fader = GestureState::default();
