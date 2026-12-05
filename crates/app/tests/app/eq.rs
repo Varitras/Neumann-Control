@@ -56,6 +56,43 @@ fn open_eq_with(
     (simulator, directory, harness)
 }
 
+/// Each speaker gets its own EQ window; opening one again shows the open one, no second.
+/// Clicked through accesskit: the first EQ window covers the other strip's button.
+#[test]
+fn each_speaker_has_one_eq_window() {
+    let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
+    harness.set_size(EXPANDED_WINDOW_SIZE.into());
+    harness.run_steps(2);
+    let eq_buttons = |harness: &Harness<'static, NeumannApp>| {
+        harness
+            .query_all_by_role_and_label(Role::Button, texts::EQ.get())
+            .count()
+    };
+    let speakers = eq_buttons(&harness);
+    assert_eq!(speakers, 2);
+    for place in 0..speakers {
+        harness
+            .query_all_by_role_and_label(Role::Button, texts::EQ.get())
+            .nth(place)
+            .unwrap()
+            .click_accesskit();
+        harness.run_steps(4);
+    }
+    wait_until(&mut harness, "both EQ windows", |harness| {
+        harness.query_all_by_label(texts::EQ_COMPUTED.get()).count() == 2
+    });
+    harness
+        .query_all_by_role_and_label(Role::Button, texts::EQ.get())
+        .next()
+        .unwrap()
+        .click_accesskit();
+    harness.run_steps(4);
+    assert_eq!(
+        harness.query_all_by_label(texts::EQ_COMPUTED.get()).count(),
+        2
+    );
+}
+
 /// The EQ window closes by its title bar's X or Escape; it has no button of its own for it.
 fn close_eq(harness: &mut Harness<'static, NeumannApp>) {
     harness.key_press(egui::Key::Escape);
@@ -1790,6 +1827,27 @@ fn deleting_an_eq_preset_asks_first() {
     harness.get_by_label(texts::DELETE_PRESET.get()).click();
     harness.run_steps(3);
     assert!(saved_eq_presets(&directory).is_empty());
+}
+
+/// Of two stored presets the one chosen is the one deleted, not the first in the list.
+#[test]
+fn the_chosen_of_two_eq_presets_is_deleted() {
+    let (_simulator, directory, mut harness) = open_eq(SimulatedModel::Kh120Ii);
+    save_eq_preset(&mut harness, "Bright");
+    save_eq_preset(&mut harness, "Warm");
+    harness
+        .get_by_role_and_label(Role::Button, texts::EQ_PRESET_LOAD.get())
+        .click();
+    harness.run_steps(3);
+    harness
+        .get_by_label(&texts::eq_preset_entry("Warm", 10))
+        .click();
+    harness.run_steps(6);
+    harness.get_by_label(texts::DELETE_PRESET.get()).click();
+    harness.run_steps(3);
+    harness.get_by_label(texts::DELETE_PRESET.get()).click();
+    harness.run_steps(3);
+    assert_eq!(saved_eq_presets(&directory), [("Bright".to_owned(), 10)]);
 }
 
 /// The KH 750's crossovers lie side by side, one per input: its sum is drawn per input.

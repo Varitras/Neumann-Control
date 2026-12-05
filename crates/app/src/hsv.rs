@@ -104,6 +104,9 @@ mod tests {
             ([0, 0, 255], 240.0),
             ([128, 0, 255], 270.12),
             ([0, 128, 255], 209.88),
+            // Every channel apart from 0 and 255, so no term of the sector formula drops out.
+            ([64, 200, 128], 148.235),
+            ([128, 64, 200], 268.235),
         ] {
             let found = hsv_of(rgb).hue;
             assert!(close(found, hue), "{rgb:?}: {found}");

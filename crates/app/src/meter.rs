@@ -346,9 +346,12 @@ mod tests {
         meter.update(-30.0, LATE + 1.0);
         assert_eq!(meter.peak(LATE + 1.25), -6.0);
         assert_eq!(meter.peak(LATE + 1.5), meter.shown(LATE + 1.5));
-        // A lower reading after the hold, above the falling bar, is held anew.
+        // A lower reading after the hold, above the falling bar, is held anew, also while the
+        // bar falls again below it.
         meter.update(-25.0, LATE + 2.0);
-        assert_eq!(meter.peak(LATE + 2.5), -25.0);
+        meter.update(-60.0, LATE + 2.2);
+        assert!(meter.shown(LATE + 3.0) < -25.0);
+        assert_eq!(meter.peak(LATE + 3.0), -25.0);
     }
 
     #[test]

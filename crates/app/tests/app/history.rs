@@ -340,11 +340,20 @@ fn the_empty_history_says_so() {
     wait_for_label(&mut harness, texts::NO_HISTORY.get());
 }
 
-/// Ctrl+Z takes nothing back while the address dialog or the removal question is open.
+/// Ctrl+Z takes nothing back while the scan's list, the address dialog or the removal question
+/// is open.
 #[test]
 fn ctrl_z_waits_for_the_address_dialog_and_the_removal_question() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     click_mute(&mut harness, &simulator, 1);
+    harness.get_by_label(texts::SCAN.get()).click();
+    wait_for_label(&mut harness, texts::SCAN_CHOICE_TITLE.get());
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    harness.run_steps(5);
+    barrier(&simulator);
+    assert_eq!(sets(&simulator, MUTE_POINTER).len(), 1);
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(3);
     harness.get_by_label(texts::ADD_ADDRESS.get()).click();
     wait_for_label(&mut harness, texts::ADD_ADDRESS_TITLE.get());
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
