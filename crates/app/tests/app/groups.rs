@@ -675,14 +675,14 @@ fn a_preset_loaded_on_a_member_reaches_its_linked_partners() {
         .get_by_label(&texts::preset_entry("Pair", KH120_PRODUCT))
         .click();
     harness.run_steps(6);
-    // The two speakers are written over their own connections, in no fixed order: the
-    // member's answers come slowly here, so its write lands after the partner's.
+    // The two speakers are written over their own connections, in no fixed order: with the
+    // member answering slowly its write can land after the partner's, which the test once took
+    // for a missing write.
     kh120.set_reply_delay(Duration::from_millis(REPLY_DELAY_MS));
     harness.get_by_label(texts::WRITE_PRESET.get()).click();
-    wait_until(&mut harness, "the partner's level written", |_| {
-        level_sets(&kh750) == [100.0]
+    wait_until(&mut harness, "both levels written", |_| {
+        level_sets(&kh120) == [100.0] && level_sets(&kh750) == [100.0]
     });
-    assert_eq!(level_sets(&kh120), [100.0]);
 }
 
 /// The strip colour stood on one row, with an own colour about 520 points wide; the groups
