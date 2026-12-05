@@ -648,7 +648,7 @@ mod tests {
     /// APO's corner form of a shelf (`LS 6dB Fc …`) is not the cookbook shelf and is refused.
     #[test]
     fn a_shelf_in_the_corner_form_is_refused() {
-        assert!(parse("Filter: ON LS 6dB Fc 100 Hz Gain 3 dB").is_err());
+        assert!(parse("Filter: ON LS 6dB Fc 100 Hz Gain 3 dB Q 0.7").is_err());
     }
 
     #[test]

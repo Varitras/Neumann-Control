@@ -203,6 +203,16 @@ mod tests {
         );
     }
 
+    /// A long filter list with comments, as Room EQ Wizard writes one, is far from the limit.
+    #[test]
+    fn a_filter_file_of_some_kilobytes_is_read() {
+        const LONG_FILE_BYTES: usize = 64 * 1024;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("long.txt");
+        fs::write(&path, vec![b'#'; LONG_FILE_BYTES]).unwrap();
+        assert!(read_text(&path, "long.txt").is_ok());
+    }
+
     #[test]
     fn a_file_of_exactly_the_limit_is_read() {
         let directory = tempfile::tempdir().unwrap();
