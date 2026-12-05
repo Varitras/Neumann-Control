@@ -716,3 +716,49 @@ fn the_strip_colour_row_wraps_in_a_narrow_groups_window() {
 
 /// Any colour, as an own choice stores it.
 const OWN_COLOUR: &str = "#3080ff";
+
+/// Types `code` into the hex field of the open colour picker.
+fn type_hex(harness: &mut Harness<'static, NeumannApp>, code: &str) {
+    harness.get_by_label(texts::HEX_CODE.get()).click();
+    harness.run_steps(1);
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.get_by_label(texts::HEX_CODE.get()).type_text(code);
+    harness.run_steps(2);
+}
+
+/// Opens the colour wheel of the strip colour shown, after choosing an own colour.
+fn open_own_strip_colour(harness: &mut Harness<'static, NeumannApp>) {
+    harness.get_by_label(texts::COLOR_OWN.get()).click();
+    harness.run_steps(2);
+    harness
+        .get_by_role_and_label(Role::ColorWell, texts::STRIP_COLOR.get())
+        .click();
+    harness.run_steps(2);
+}
+
+/// An own strip colour is chosen on the colour wheel, as the colours in the settings are.
+#[test]
+fn an_own_group_colour_is_chosen_on_the_colour_wheel() {
+    let (_kh120, _kh750, directory, mut harness) = grouped(Vec::new());
+    open_groups(&mut harness);
+    open_own_strip_colour(&mut harness);
+    type_hex(&mut harness, "#123456");
+    let path = directory.path().join(SETTINGS_FILE);
+    assert_eq!(
+        settings::load(&path).groups[0].color_choice,
+        ColorChoice::Own("#123456".to_owned())
+    );
+}
+
+#[test]
+fn an_own_speaker_colour_is_chosen_on_the_colour_wheel() {
+    let (_kh120, _kh750, directory, mut harness) = grouped(Vec::new());
+    open_panel(&mut harness, KH120_DEVICE_NAME);
+    open_own_strip_colour(&mut harness);
+    type_hex(&mut harness, "#123456");
+    let path = directory.path().join(SETTINGS_FILE);
+    assert_eq!(
+        settings::load(&path).strip_colors.get(KH120_ID),
+        Some(&ColorChoice::Own("#123456".to_owned()))
+    );
+}
