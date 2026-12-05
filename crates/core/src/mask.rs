@@ -222,4 +222,35 @@ mod tests {
         // A word that is no address keeps its colon.
         assert_eq!(mask_addresses_in("state:ok"), "state:ok");
     }
+
+    /// Words that only look a little like an address stay: a time, a Rust path, short groups.
+    #[test]
+    fn words_shaped_almost_like_an_address_stay() {
+        for text in ["at 12:30", "std::fs::read", "1:2:3:4:5:6", "ab:cd"] {
+            assert_eq!(mask_addresses_in(text), text);
+        }
+    }
+
+    #[test]
+    fn an_ipv4_address_keeps_its_port_and_a_mac_its_separators_masked() {
+        assert_eq!(mask_addresses_in("to 192.0.2.5:80"), "to <redacted>:80");
+        assert_eq!(mask_addresses_in("00-11-22-33-44-55"), REDACTED);
+    }
+
+    #[test]
+    fn a_device_text_loses_addresses_and_serial_like_digits() {
+        assert_eq!(
+            mask_device_text("KH 750 3712345678 at fe80::1"),
+            "KH 750 …678 at <redacted>"
+        );
+    }
+
+    /// Any label before the colon, also one with digits or none at all: `eth0:` hid the address.
+    #[test]
+    fn an_address_after_an_interface_name_is_masked() {
+        for text in ["eth0:192.0.2.5", "en1:fe80::1", ":192.0.2.5", "192.0.2.5:http"] {
+            let masked = mask_addresses_in(text);
+            assert!(masked.contains(REDACTED), "{text} -> {masked}");
+        }
+    }
 }
