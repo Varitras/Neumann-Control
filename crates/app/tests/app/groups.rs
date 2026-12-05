@@ -16,6 +16,7 @@ use neumann_control_core::settings::{
 };
 use neumann_control_core::simulator::{SimulatedModel, Simulator};
 use serde_json::Value;
+use std::time::Duration;
 
 #[test]
 fn group_fader_moves_every_member_by_the_same_amount() {
@@ -643,6 +644,9 @@ fn the_panels_group_tab_edits_the_speakers_group() {
 
 /// A preset loaded on one member writes a linked setting to the others too, as every other
 /// write of one speaker does: the partner kept its old level.
+/// Long enough that the member's write comes after the partner's.
+const REPLY_DELAY_MS: u64 = 300;
+
 #[test]
 fn a_preset_loaded_on_a_member_reaches_its_linked_partners() {
     let (kh120, kh750, _directory, mut harness) = grouped(vec![Linkable::Level]);
@@ -671,6 +675,9 @@ fn a_preset_loaded_on_a_member_reaches_its_linked_partners() {
         .get_by_label(&texts::preset_entry("Pair", KH120_PRODUCT))
         .click();
     harness.run_steps(6);
+    // The two speakers are written over their own connections, in no fixed order: the
+    // member's answers come slowly here, so its write lands after the partner's.
+    kh120.set_reply_delay(Duration::from_millis(REPLY_DELAY_MS));
     harness.get_by_label(texts::WRITE_PRESET.get()).click();
     wait_until(&mut harness, "the partner's level written", |_| {
         level_sets(&kh750) == [100.0]
