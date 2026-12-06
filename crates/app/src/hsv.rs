@@ -94,9 +94,9 @@ mod tests {
         }
     }
 
-    /// Hues in the green and the blue sectors, each off the sector's centre.
+    /// Hues in every sector, each off the sector's centre.
     #[test]
-    fn greens_and_blues_get_their_hue() {
+    fn every_sector_gets_its_hue() {
         for (rgb, hue) in [
             ([0, 255, 0], 120.0),
             ([0, 255, 128], 150.12),
@@ -107,6 +107,8 @@ mod tests {
             // Every channel apart from 0 and 255, so no term of the sector formula drops out.
             ([64, 200, 128], 148.235),
             ([128, 64, 200], 268.235),
+            ([200, 128, 64], 28.235),
+            ([200, 64, 128], 331.765),
         ] {
             let found = hsv_of(rgb).hue;
             assert!(close(found, hue), "{rgb:?}: {found}");

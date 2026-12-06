@@ -354,6 +354,25 @@ mod tests {
         assert_eq!(meter.peak(LATE + 3.0), -25.0);
     }
 
+    /// During the hold a reading below the peak is not held, even above the falling bar; the
+    /// number shows the bar from the very end of the hold on.
+    #[test]
+    fn the_hold_keeps_its_peak_until_its_end() {
+        const LATE: f64 = 100.0;
+        let mut meter = MeterState::default();
+        meter.update(-6.0, LATE);
+        meter.update(-30.0, LATE + 0.5);
+        meter.update(-10.0, LATE + 0.75);
+        assert_eq!(meter.peak(LATE + 1.0), -6.0);
+        let mut meter = MeterState::default();
+        meter.update(-6.0, LATE);
+        meter.update(-30.0, LATE + 0.5);
+        assert_eq!(
+            meter.readout(LATE + PEAK_HOLD_SECONDS, METER_FLOOR_DB),
+            Some(-30)
+        );
+    }
+
     #[test]
     fn a_peak_exactly_at_the_floor_shows_no_number() {
         const FLOOR: f64 = -60.0;
