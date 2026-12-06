@@ -148,6 +148,34 @@ fn the_groups_window_renames_and_deletes() {
     assert!(settings::load(&path).groups.is_empty());
 }
 
+/// A speaker of another group says so when pointed at in the groups window; one of the group
+/// shown does not.
+#[test]
+fn the_groups_window_names_the_other_group_of_a_speaker() {
+    let group = |name: &str, member: &str| GroupSettings {
+        name: name.to_owned(),
+        color: 0,
+        color_choice: ColorChoice::Default,
+        members: vec![member.to_owned()],
+        linked: Vec::new(),
+        strip: GroupStrip::Shown,
+    };
+    let (_kh120, _kh750, _directory, mut harness) =
+        two_speakers(vec![group("Vorne", KH120_ID), group("Hinten", KH750_ID)]);
+    open_groups(&mut harness);
+    harness
+        .get_by_role_and_label(Role::CheckBox, KH750_DEVICE_NAME)
+        .hover();
+    wait_for_label(&mut harness, &texts::in_other_group("Hinten"));
+    harness
+        .get_by_role_and_label(Role::CheckBox, KH120_DEVICE_NAME)
+        .hover();
+    harness.run_steps(4);
+    assert!(harness
+        .query_by_label(&texts::in_other_group("Vorne"))
+        .is_none());
+}
+
 /// A right click on the group strip offers to delete it; the groups window asks once more.
 #[test]
 fn a_right_click_on_the_group_strip_deletes_the_group() {
