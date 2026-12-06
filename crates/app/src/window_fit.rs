@@ -290,6 +290,21 @@ mod tests {
         fit.next(START, wanted, SCREEN, 1.25);
         assert_eq!(fit.next(vec2(719.2, 654.4), wanted, SCREEN, 1.25), None);
         assert_eq!(fit.next(vec2(719.2, 654.4), wanted, SCREEN, 1.25), None);
+        // Taken as granted, not as the user's size: the window still grows with the desk.
+        let grown = fit.next(vec2(719.2, 654.4), vec2(800.0, 654.4), SCREEN, 1.25);
+        assert!(grown.is_some());
+    }
+
+    /// Short in height alone asks again just as short in width.
+    #[test]
+    fn a_window_a_pixel_short_in_height_is_asked_to_grow() {
+        let mut fit = WindowFit::default();
+        let fitted = vec2(719.2, 654.4);
+        assert_eq!(fit.next(fitted, fitted, SCREEN, 1.25), None, "fits");
+        assert_eq!(
+            fit.next(fitted, vec2(719.2, 654.8), SCREEN, 1.25),
+            Some(vec2(719.2, 655.2))
+        );
     }
 
     #[test]

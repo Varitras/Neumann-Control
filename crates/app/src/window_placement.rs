@@ -193,6 +193,85 @@ mod tests {
     }
 
     #[test]
+    fn the_least_size_is_in_pixels_of_the_scale() {
+        assert_eq!(least_size(false, 1.5), (990.0, 540.0));
+        assert_eq!(least_size(true, 2.0), (960.0, 720.0));
+    }
+
+    #[test]
+    fn a_first_window_is_no_smaller_than_its_mode_allows() {
+        for compact in [false, true] {
+            let [width, height] = first_window_size(compact);
+            let [least_width, least_height] = min_size(compact);
+            assert!(width >= least_width && height >= least_height, "{compact}");
+        }
+    }
+
+    /// The monitor is the one under the window's centre, not under its corner.
+    #[test]
+    fn the_monitor_is_chosen_by_the_window_centre() {
+        // Corner on the laptop, centre on the docked monitor: pulled onto the docked one.
+        let saved = geometry(1500.0, 100.0, 1000.0, 600.0);
+        assert_eq!(
+            fit_into(saved, &[LAPTOP, DOCKED], MIN_SIZE),
+            geometry(1920.0, 100.0, 1000.0, 600.0)
+        );
+        // Centre still on the laptop: kept there.
+        let saved = geometry(1000.0, 100.0, 1000.0, 600.0);
+        assert_eq!(
+            fit_into(saved, &[LAPTOP, DOCKED], MIN_SIZE),
+            geometry(920.0, 100.0, 1000.0, 600.0)
+        );
+        let below = MonitorArea {
+            x: 0.0,
+            y: 1080.0,
+            width: 1920.0,
+            height: 1440.0,
+        };
+        let saved = geometry(100.0, 800.0, 900.0, 1000.0);
+        assert_eq!(
+            fit_into(saved, &[LAPTOP, below], MIN_SIZE),
+            geometry(100.0, 1080.0, 900.0, 1000.0)
+        );
+        let saved = geometry(100.0, 400.0, 900.0, 1000.0);
+        assert_eq!(
+            fit_into(saved, &[LAPTOP, below], MIN_SIZE),
+            geometry(100.0, 80.0, 900.0, 1000.0)
+        );
+    }
+
+    /// A centre exactly on the border between two monitors belongs to the one starting there.
+    #[test]
+    fn a_centre_on_the_border_belongs_to_the_next_monitor() {
+        let saved = geometry(1470.0, 100.0, 900.0, 600.0);
+        assert_eq!(
+            fit_into(saved, &[LAPTOP, DOCKED], MIN_SIZE),
+            geometry(1920.0, 100.0, 900.0, 600.0)
+        );
+        let below = MonitorArea {
+            x: 0.0,
+            y: 1080.0,
+            width: 1920.0,
+            height: 1440.0,
+        };
+        let saved = geometry(100.0, 780.0, 900.0, 600.0);
+        assert_eq!(
+            fit_into(saved, &[LAPTOP, below], MIN_SIZE),
+            geometry(100.0, 1080.0, 900.0, 600.0)
+        );
+    }
+
+    /// Right of every monitor: the first one, not the last.
+    #[test]
+    fn a_centre_beyond_every_monitor_goes_to_the_first() {
+        let saved = geometry(6000.0, 100.0, 900.0, 600.0);
+        assert_eq!(
+            fit_into(saved, &[LAPTOP, DOCKED], MIN_SIZE),
+            geometry(1020.0, 100.0, 900.0, 600.0)
+        );
+    }
+
+    #[test]
     fn without_monitors_the_saved_geometry_is_kept() {
         let saved = geometry(-5000.0, -5000.0, 900.0, 600.0);
         assert_eq!(fit_into(saved, &[], MIN_SIZE), saved);
