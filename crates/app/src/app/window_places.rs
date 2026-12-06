@@ -467,6 +467,11 @@ mod tests {
             height: 390.0,
             ..intended
         };
+        let higher_up = WindowGeometry {
+            y: 190.0,
+            ..intended
+        };
+        assert!(misplaced(intended, higher_up, 1.0).is_some());
         assert!(misplaced(intended, narrower, 1.0).is_some());
         assert!(misplaced(intended, lower, 1.0).is_some());
     }
