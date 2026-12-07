@@ -122,6 +122,28 @@ fn the_group_strips_details_button_opens_the_groups_window_on_its_group() {
     );
 }
 
+/// As on a mixing desk the faders start on one line, the group's and the master's too, though
+/// those strips have fewer controls above their fader.
+#[test]
+fn every_fader_of_the_desk_starts_on_one_line() {
+    let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
+    harness.run_steps(4);
+    let top = |label: &str| {
+        harness
+            .query_all_by_role_and_label(Role::Slider, label)
+            .map(|node| node.rect().top())
+            .collect::<Vec<f32>>()
+    };
+    let mut tops = top(texts::LEVEL.get());
+    assert_eq!(tops.len(), 2, "both speakers' faders");
+    tops.extend(top(&texts::group_level(GROUP_NAME)));
+    tops.extend(top(texts::MASTER_LEVEL.get()));
+    assert_eq!(tops.len(), 4);
+    for other in &tops {
+        assert!((other - tops[0]).abs() < 0.5, "{tops:?}");
+    }
+}
+
 /// A change in the groups window counts at once; deleting asks first.
 #[test]
 fn the_groups_window_renames_and_deletes() {

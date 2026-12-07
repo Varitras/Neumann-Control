@@ -15,6 +15,7 @@ use neumann_control_core::ssc::wire::SscPath;
 use serde_json::Value;
 
 use super::fader::{self, Orientation, Scale, FADER_HEIGHT};
+use super::fader_line;
 use super::group_strip;
 use super::knob;
 use super::layout_menu::{self, Offer};
@@ -192,6 +193,7 @@ fn contents(
     // Framed in the strip's colour (its own, else its group's); none leaves the plain border.
     let color = color.unwrap_or(tokens.border);
     let frame = group_strip::framed(ui, STRIP_WIDTH, color, |ui| {
+        let top = ui.cursor().top();
         if speaker.status == Status::Unreachable {
             ui.multiply_opacity(UNREACHABLE_OPACITY);
         }
@@ -211,6 +213,7 @@ fn contents(
             &mut commands,
             &mut wishes,
         );
+        fader_line::align(ui, top);
         // While editing the fader is as still as the other controls.
         fader = ui
             .add_enabled_ui(!editing, |ui| {

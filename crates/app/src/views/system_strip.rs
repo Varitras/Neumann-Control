@@ -6,6 +6,7 @@ use std::ops::RangeInclusive;
 use eframe::egui::{self, Align, Layout, RichText, Ui};
 
 use super::fader::{self, Orientation, FADER_HEIGHT};
+use super::fader_line;
 use super::group_strip::{frame, mute_button};
 use super::meters::{self, Meters};
 use crate::groups::SharedLevel;
@@ -37,11 +38,13 @@ pub fn show(ui: &mut Ui, strip: &SystemStrip) -> SystemStripResponse {
     let tokens = Tokens::current(ui.ctx());
     let mut response = SystemStripResponse::default();
     frame(ui, tokens.border, |ui| {
+        let top = ui.cursor().top();
         ui.add(egui::Label::new(RichText::new(strip.name).strong()).truncate());
         let Some(volume) = strip.volume else {
             ui.weak(texts::SYSTEM_AUDIO_UNAVAILABLE);
             return;
         };
+        fader_line::align(ui, top);
         ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
             let level = SharedLevel {
                 reference: volume,

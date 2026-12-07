@@ -10,6 +10,7 @@ use neumann_control_core::catalog::Catalog;
 use neumann_control_core::settings::{ButtonLabels, GroupSettings, Linkable};
 
 use super::fader::{self, Orientation};
+use super::fader_line;
 use super::layout_menu::{popup, right_clicked};
 use super::named_region;
 use super::strip::{BORDER_WIDTH, STRIP_MARGIN, STRIP_RADIUS};
@@ -61,6 +62,7 @@ fn group_contents(
     let tokens = Tokens::current(ui.ctx());
     let mut response = GroupStripResponse::default();
     let rect = frame(ui, color.unwrap_or(tokens.border), |ui| {
+        let top = ui.cursor().top();
         let mut name = RichText::new(&group.name).strong();
         if let Some(color) = color {
             name = name.color(color);
@@ -104,6 +106,7 @@ fn group_contents(
         }
         let label = texts::group_level(&group.name);
         let vertical = Orientation::Vertical;
+        fader_line::align(ui, top);
         response.level = fader::shared(ui, &label, level, range, vertical, texts::level_move);
         let readout = shared_readout(level);
         ui.add(egui::Label::new(RichText::new(readout).monospace()));
@@ -135,9 +138,11 @@ pub fn master(
     let tokens = Tokens::current(ui.ctx());
     let mut response = MasterResponse::default();
     frame(ui, tokens.accent, |ui| {
+        let top = ui.cursor().top();
         ui.add(egui::Label::new(RichText::new(texts::MASTER).strong()));
         let label = texts::MASTER_LEVEL.get();
         let vertical = Orientation::Vertical;
+        fader_line::align(ui, top);
         response.level = fader::shared(ui, label, level, range, vertical, texts::level_move);
         let readout = shared_readout(level);
         ui.add(egui::Label::new(RichText::new(readout).monospace()));

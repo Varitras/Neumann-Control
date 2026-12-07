@@ -12,6 +12,7 @@ pub mod eq_graph;
 pub mod eq_table;
 pub mod eq_window;
 pub mod fader;
+pub mod fader_line;
 pub mod group_settings;
 pub mod group_strip;
 pub mod groups_window;
