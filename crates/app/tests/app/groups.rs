@@ -352,7 +352,7 @@ fn order_and_group_saved_by_address_follow_the_speaker_once_it_connects() {
     let mut harness = harness(path.clone(), Vec::new());
     harness.set_size(TWO_STRIP_WINDOW.into());
     wait_until(&mut harness, "both strips connected", |harness| {
-        harness.query_all_by_label(&readout(100.0)).count() == 2
+        readouts(harness) == 2
     });
     harness.run_steps(2);
     let saved = settings::load(&path);

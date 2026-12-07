@@ -6,6 +6,7 @@ use std::ops::RangeInclusive;
 use eframe::egui::{
     self, Button, Color32, CornerRadius, Rect, RichText, Role, Stroke, Ui, WidgetInfo,
 };
+use neumann_control_core::catalog::Catalog;
 use neumann_control_core::settings::{GroupSettings, Linkable};
 
 use super::fader::{self, Orientation};
@@ -13,6 +14,7 @@ use super::layout_menu::{popup, right_clicked};
 use super::named_region;
 use super::strip::{BORDER_WIDTH, STRIP_MARGIN, STRIP_RADIUS};
 use crate::groups::{linkable_label, SharedLevel, LINKABLE};
+use crate::paths;
 use crate::texts;
 use crate::ui_kit::theme::{self, Tokens};
 
@@ -121,9 +123,13 @@ pub fn master(
     response
 }
 
+/// The loudest member's level, with the unit the speakers' own strips show.
 pub(super) fn shared_readout(level: Option<&SharedLevel>) -> String {
+    let unit = paths::catalog_entry(Catalog::embedded(), &paths::path(paths::OUTPUT_LEVEL))
+        .and_then(|entry| entry.unit.clone())
+        .unwrap_or_default();
     level
-        .map(|level| texts::shared_readout(level.reference))
+        .map(|level| texts::readout(level.reference, &unit))
         .unwrap_or_default()
 }
 

@@ -147,6 +147,11 @@ pub const SETTINGS_UNTOUCHABLE: Text = Text::new(
     "Einstellungsdatei nicht lesbar; Änderungen werden nicht gespeichert",
     "Settings file cannot be read; changes are not saved",
 );
+pub const RESPONSE_TIME: Text = Text::new("Antwortzeit", "Response time");
+pub const RESPONSE_TIME_HINT: Text = Text::new(
+    "Mittlere Antwortzeit der Lautsprecher",
+    "Average response time of the speakers",
+);
 pub const NO_SPEAKERS: Text = Text::new("Noch keine Lautsprecher", "No speakers yet");
 pub const START_HINT: Text = Text::new(
     "Lautsprecher im selben Netz findet die Suche von selbst.",
@@ -692,7 +697,7 @@ pub fn meter_floor(db: f64) -> String {
 
 /// The toolbar's average over all connected speakers.
 pub fn average_response_time(milliseconds: u128) -> String {
-    format!("Ø {milliseconds} ms")
+    format!("{RESPONSE_TIME} {milliseconds} ms")
 }
 
 /// Names a group's link button for screen readers, apart from the strips' own buttons.
@@ -727,11 +732,6 @@ pub fn response_time(milliseconds: u128) -> String {
 /// How far a group or master fader has moved while it is dragged.
 pub fn level_move(moved: f64) -> String {
     number_text(format!("{moved:+.1} dB"))
-}
-
-/// A group's or the master's level, without unit: it moves several speakers by the same amount.
-pub fn shared_readout(value: f64) -> String {
-    one_decimal(value)
 }
 
 pub fn readout(value: f64, unit: &str) -> String {

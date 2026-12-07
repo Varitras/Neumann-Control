@@ -335,7 +335,7 @@ fn known_speaker_is_marked_and_not_selectable() {
     harness.get_by_label(&texts::speaker_count(1));
     assert_eq!(settings::load(&path).manual.len(), 1);
     // The strip kept its values, so it was not recreated.
-    harness.get_by_label(&readout(100.0));
+    level_readout(&harness, 100.0);
 }
 
 #[test]
@@ -550,7 +550,7 @@ fn cancel_remove_keeps_speaker() {
     harness.run_steps(2);
     assert!(harness.query_by_label(texts::REMOVE_TITLE.get()).is_none());
     harness.get_by_label(&texts::speaker_count(1));
-    harness.get_by_label(&readout(100.0));
+    level_readout(&harness, 100.0);
     assert_eq!(settings::load(&path).manual.len(), 1);
 }
 

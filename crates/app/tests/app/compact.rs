@@ -35,7 +35,7 @@ fn right_click_button(harness: &mut Harness<'static, NeumannApp>, label: &str) {
 #[test]
 fn ctrl_k_in_a_text_field_keeps_the_desk() {
     let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.get_by_role(Role::TextInput);
     press_compact_shortcut(&mut harness);
@@ -48,7 +48,7 @@ fn ctrl_k_in_a_text_field_keeps_the_desk() {
 #[test]
 fn a_typed_value_does_not_come_back_with_its_view() {
     let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.get_by_role(Role::TextInput).type_text("5");
     harness.run_steps(1);
@@ -57,7 +57,7 @@ fn a_typed_value_does_not_come_back_with_its_view() {
         harness.run_steps(3);
     }
     assert!(harness.query_by_role(Role::TextInput).is_none());
-    harness.get_by_label(&readout(100.0));
+    level_readout(&harness, 100.0);
 }
 
 fn choose(harness: &mut Harness<'static, NeumannApp>, item: &str) {
@@ -224,13 +224,15 @@ fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice) {
     let mut harness = harness(path, Vec::new());
     harness.set_size(min_size(false).into());
     wait_until(&mut harness, "the average response time", |harness| {
-        harness.query_by_label_contains("Ø ").is_some()
+        harness
+            .query_by_label_contains(&format!("{} ", texts::RESPONSE_TIME))
+            .is_some()
     });
     harness.key_press_modifiers(Modifiers::COMMAND, Key::D);
     wait_for_label(&mut harness, texts::DIM.get());
     harness.run_steps(2);
     let response_time = harness
-        .query_by_label_contains("Ø ")
+        .query_by_label_contains(&format!("{} ", texts::RESPONSE_TIME))
         .and_then(|node| node.value())
         .expect("the average response time");
     let toolbar = [

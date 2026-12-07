@@ -375,8 +375,8 @@ writable_on = ["KH 120 II", "KH 750"]
 
 [[entry]]
 path = "device/standby/countdown"
-label = "Countdown"
-label_en = "Countdown"
+label = "Standby in"
+label_en = "Standby in"
 group = "standby"
 kind = "display"
 poll = "fast"

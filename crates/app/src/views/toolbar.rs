@@ -15,6 +15,7 @@ use eframe::egui::{
 
 use super::busy;
 use crate::texts;
+use crate::ui_kit::icons;
 
 const PANEL_ID: &str = "toolbar";
 /// The drawn pen on the edit button, in points.
@@ -143,9 +144,20 @@ fn right_side(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
     if !facts.compact && edit_button(ui, facts.editing) {
         action = ToolbarAction::ToggleEditing;
     }
+    // A symbol, not the word: "Antwortzeit 5 ms" ran under "Gruppen" in the narrowest window.
+    // Screen readers and the tooltip get the words.
     if let Some(time) = facts.average_response_time {
-        let text = texts::average_response_time(time.as_millis());
-        ui.label(RichText::new(text).monospace().weak());
+        let milliseconds = time.as_millis();
+        let shown = format!(
+            "{} {}",
+            icons::RESPONSE_TIME,
+            texts::response_time(milliseconds)
+        );
+        let named = texts::average_response_time(milliseconds);
+        let response = ui
+            .label(RichText::new(shown).weak())
+            .on_hover_text(texts::RESPONSE_TIME_HINT);
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &named));
     }
     action
 }

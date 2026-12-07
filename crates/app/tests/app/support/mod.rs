@@ -456,10 +456,24 @@ pub fn readout(value: f64) -> String {
     texts::readout(value, "dB SPL")
 }
 
+/// The first readout of `value`: the speakers' strips and rows come before the group and master
+/// ones, which show their loudest member's level with the same unit.
+pub fn level_readout<'tree>(
+    harness: &'tree Harness<'static, NeumannApp>,
+    value: f64,
+) -> egui_kittest::Node<'tree> {
+    // The query borrows its label as long as the node it returns.
+    let label: &'static str = Box::leak(readout(value).into_boxed_str());
+    harness
+        .query_all_by_label(label)
+        .next()
+        .unwrap_or_else(|| panic!("no readout {label}"))
+}
+
 pub fn wait_for_level(harness: &mut Harness<'static, NeumannApp>, value: f64) {
     let label = readout(value);
     wait_until(harness, &label, |harness| {
-        harness.query_by_label(&label).is_some()
+        harness.query_all_by_label(&label).next().is_some()
     });
 }
 
@@ -575,9 +589,32 @@ pub fn wait_for_initial_read(harness: &mut Harness<'static, NeumannApp>, simulat
     harness.step();
 }
 
+/// Readouts of 100 dB in a speaker's strip or row; group and master ones are not counted.
 pub fn readouts(harness: &Harness<'static, NeumannApp>) -> usize {
-    harness.query_all_by_label(&readout(100.0)).count()
+    speaker_readouts(harness, 100.0)
 }
+
+/// Readouts of `value` in a speaker's strip or row (the fader's own while dragged included).
+pub fn speaker_readouts(harness: &Harness<'static, NeumannApp>, value: f64) -> usize {
+    let speaker_regions = [
+        texts::strip_region(SIMULATED_PREFIX),
+        texts::row_region(SIMULATED_PREFIX),
+    ];
+    harness
+        .query_all_by_label(&readout(value))
+        .filter(|node| {
+            std::iter::successors(node.parent(), |parent| parent.parent()).any(|parent| {
+                let label = parent.accesskit_node().label().unwrap_or_default();
+                speaker_regions
+                    .iter()
+                    .any(|region| label.starts_with(region.as_str()))
+            })
+        })
+        .count()
+}
+
+/// The start of every simulated speaker's name.
+const SIMULATED_PREFIX: &str = "Simulated";
 
 pub fn shows_one_speaker(harness: &Harness<'static, NeumannApp>) -> bool {
     readouts(harness) == 1 && harness.query_by_label(&texts::speaker_count(1)).is_some()
@@ -692,7 +729,7 @@ pub fn two_speakers(
     wait_until(&mut harness, "both strips connected", |harness| {
         harness.query_by_label(KH120_DEVICE_NAME).is_some()
             && harness.query_by_label(KH750_DEVICE_NAME).is_some()
-            && harness.query_all_by_label(&readout(100.0)).count() == 2
+            && readouts(harness) == 2
     });
     wait_for_initial_read(&mut harness, &kh120);
     wait_for_initial_read(&mut harness, &kh750);
