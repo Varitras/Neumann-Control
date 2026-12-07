@@ -14,7 +14,7 @@ use super::named_region;
 use super::strip::{BORDER_WIDTH, STRIP_MARGIN, STRIP_RADIUS};
 use crate::groups::{linkable_label, SharedLevel, LINKABLE};
 use crate::texts;
-use crate::ui_kit::theme::Tokens;
+use crate::ui_kit::theme::{self, Tokens};
 
 const GROUP_MENU_ID: &str = "group_strip_menu";
 const STRIP_WIDTH: f32 = 96.0;
@@ -160,7 +160,11 @@ pub(super) fn framed<R>(
 /// Shows whether all are muted; a click asks for the opposite for all.
 pub(super) fn mute_button(ui: &mut Ui, label: &str, muted: Option<bool>) -> Option<bool> {
     let all = muted.unwrap_or(false);
-    let button = ui.add_enabled(muted.is_some(), Button::new(texts::MUTE).selected(all));
+    let tokens = Tokens::current(ui.ctx());
+    let button = ui.add_enabled(
+        muted.is_some(),
+        theme::mute_button(texts::MUTE, all, &tokens),
+    );
     button.widget_info(|| WidgetInfo::selected(Role::Button, muted.is_some(), all, label));
     button.clicked().then_some(!all)
 }

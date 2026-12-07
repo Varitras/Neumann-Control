@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use eframe::egui::style::{ScrollStyle, Selection, WidgetVisuals};
 use eframe::egui::{
-    vec2, Color32, Context, CornerRadius, FontId, Id, Stroke, Style, TextStyle, Theme,
-    ThemePreference, Visuals,
+    vec2, Button, Color32, Context, CornerRadius, FontId, Id, RichText, Stroke, Style, TextStyle,
+    Theme, ThemePreference, Visuals, WidgetText,
 };
 
 use neumann_control_core::settings::{DeskSettings, ThemeChoice};
@@ -31,6 +31,9 @@ pub struct Tokens {
     pub accent: Color32,
     pub accent_text: Color32,
     pub danger: Color32,
+    /// The fill of a mute that is on, with white text: the state to see across the room when
+    /// nothing is heard. `danger` is a text colour, too light to carry white text in the dark theme.
+    pub muted: Color32,
     pub connected: Color32,
     pub connecting: Color32,
     pub unreachable: Color32,
@@ -125,6 +128,7 @@ impl Tokens {
             accent: Color32::from_rgb(34, 110, 220),
             accent_text: Color32::WHITE,
             danger: Color32::from_rgb(248, 113, 120),
+            muted: Color32::from_rgb(200, 58, 58),
             connected: Color32::from_rgb(74, 200, 110),
             connecting: Color32::from_rgb(230, 180, 60),
             unreachable: Color32::from_gray(110),
@@ -149,6 +153,7 @@ impl Tokens {
             accent: Color32::from_rgb(29, 98, 216),
             accent_text: Color32::WHITE,
             danger: Color32::from_rgb(200, 40, 50),
+            muted: Color32::from_rgb(200, 40, 50),
             connected: Color32::from_rgb(30, 150, 70),
             connecting: Color32::from_rgb(200, 140, 20),
             unreachable: Color32::from_gray(150),
@@ -298,6 +303,23 @@ const GROUP_COLORS: [Color32; 6] = [
 ];
 
 /// The colour a strip is drawn in; `None` for a strip without one.
+/// A mute button: red with white text while `on`, plain otherwise. Every mute (speaker, group,
+/// master, Windows) looks the same, apart from the selected state of other switches.
+pub fn mute_button(text: impl Into<WidgetText>, on: bool, tokens: &Tokens) -> Button<'static> {
+    if !on {
+        return Button::new(text);
+    }
+    let text = match text.into() {
+        WidgetText::Text(text) => WidgetText::from(RichText::new(text).color(MUTED_TEXT)),
+        WidgetText::RichText(text) => WidgetText::from((*text).clone().color(MUTED_TEXT)),
+        other => other,
+    };
+    Button::new(text).fill(tokens.muted)
+}
+
+/// The text on a mute that is on.
+pub const MUTED_TEXT: Color32 = Color32::WHITE;
+
 pub fn tint_color(context: &Context, tint: &Tint) -> Option<Color32> {
     match tint {
         Tint::Palette(index) => Some(group_color(context, *index)),
@@ -342,6 +364,27 @@ pub fn preference(choice: ThemeChoice) -> ThemePreference {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// White text on a mute that is on keeps the contrast body text needs (WCAG AA, 4.5:1), in
+    /// both themes.
+    #[test]
+    fn a_mute_that_is_on_carries_readable_white_text() {
+        let luminance = |color: Color32| {
+            let linear = |channel: u8| {
+                let value = f32::from(channel) / 255.0;
+                if value <= 0.04045 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
+        };
+        for tokens in [Tokens::dark(), Tokens::light()] {
+            let contrast = (luminance(MUTED_TEXT) + 0.05) / (luminance(tokens.muted) + 0.05);
+            assert!(contrast >= 4.5, "{contrast}");
+        }
+    }
 
     #[test]
     fn each_egui_theme_gets_its_own_tokens() {

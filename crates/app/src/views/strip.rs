@@ -31,7 +31,7 @@ use crate::state::{SpeakerState, Status};
 use crate::status_leds::{self, status_leds, ConnectionLed};
 use crate::strip_layout::{self, Area, LayoutChange, StripLayout};
 use crate::texts;
-use crate::ui_kit::theme::Tokens;
+use crate::ui_kit::theme::{self, Tokens};
 use crate::writes::{self, Intent};
 
 pub const STRIP_WIDTH: f32 = 140.0;
@@ -814,13 +814,25 @@ pub(super) fn toggle(
 ) -> Response {
     let current = speaker.values.get(&path).and_then(Value::as_bool);
     let enabled = usable && current.is_some() && writes::can_write(speaker, catalog, &path);
-    let button = Button::new(text).selected(current.unwrap_or(false));
+    let on = current.unwrap_or(false);
+    let button = if is_mute(&path) {
+        theme::mute_button(text, on, &Tokens::current(ui.ctx()))
+    } else {
+        Button::new(text).selected(on)
+    };
     let response = ui.add_enabled(enabled, button);
     if response.clicked() {
         let now = ui.input(|input| input.time);
         commands.extend(speaker.request(Intent::Toggle(path), catalog, now));
     }
     response
+}
+
+/// One of the speaker's mutes: all outputs, or the KH 750's A and B.
+pub(super) fn is_mute(path: &SscPath) -> bool {
+    [paths::MUTE, paths::MUTE_OUTPUT_A, paths::MUTE_OUTPUT_B]
+        .into_iter()
+        .any(|mute| *path == paths::path(mute))
 }
 
 fn message(ui: &mut Ui, speaker: &SpeakerState, tokens: &Tokens) {
