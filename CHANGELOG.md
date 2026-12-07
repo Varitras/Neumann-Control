@@ -19,7 +19,8 @@
   smaller round buttons below it.
 - All faders of the desk start on one line, those of the group and master strips too.
 - Group and master strips show their level with its unit, like the speaker strips.
-- The toolbar shows the average response time with a small symbol instead of "Ø".
+- The toolbar shows the average response time with a small symbol instead of "Ø", and no longer
+  the number of speakers.
 - The standby countdown on the strip is now called **Standby in**.
 - The EQ graph starts at ±12 dB instead of ±24 dB, so small corrections are easier to see; it
   still widens when bands need more.

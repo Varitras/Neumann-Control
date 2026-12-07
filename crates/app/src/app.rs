@@ -592,7 +592,6 @@ impl NeumannApp {
             compact: self.settings.desk.compact,
             editing: self.editing,
             scanning: self.scan.is_some(),
-            speaker_count: self.speakers.len(),
             notice: self.notice,
             average_response_time: self.average_response_time(),
             dimmed: self.is_dimmed(),

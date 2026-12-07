@@ -92,7 +92,7 @@ fn scan_shows_choices_without_adding_speakers() {
     harness.get_by_label(KH750_PRODUCT);
     harness.get_by_label(&mask_host(&simulator.address()));
     harness.run_steps(5);
-    harness.get_by_label(&texts::speaker_count(0));
+    assert_eq!(speaker_strips(&harness), 0);
     assert!(settings::load(&path).manual.is_empty());
     assert!(simulator.requests().is_empty());
 }
@@ -282,7 +282,7 @@ fn only_checked_speakers_are_added() {
         .is_none());
     wait_for_level(&mut harness, 100.0);
     wait_for_initial_read(&mut harness, &chosen);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     let saved = settings::load(&path).manual;
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].serial.as_deref(), Some(KH750_SERIAL));
@@ -305,7 +305,7 @@ fn cancel_adds_nothing() {
     assert!(harness
         .query_by_label(texts::SCAN_CHOICE_TITLE.get())
         .is_none());
-    harness.get_by_label(&texts::speaker_count(0));
+    assert_eq!(speaker_strips(&harness), 0);
     assert!(settings::load(&path).manual.is_empty());
     assert!(simulator.requests().is_empty());
 }
@@ -332,7 +332,7 @@ fn known_speaker_is_marked_and_not_selectable() {
     harness.get_by_label(texts::SCAN_CHOICE_TITLE.get());
     harness.get_by_label(texts::CANCEL.get()).click();
     harness.run_steps(2);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     assert_eq!(settings::load(&path).manual.len(), 1);
     // The strip kept its values, so it was not recreated.
     level_readout(&harness, 100.0);
@@ -350,7 +350,7 @@ fn chosen_speaker_survives_restart() {
     let mut harness = harness(path.clone(), Vec::new());
     wait_for_level(&mut harness, 100.0);
     wait_for_initial_read(&mut harness, &simulator);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     harness.get_by_label(KH750_DEVICE_NAME);
     assert!(saved_at(&path, &simulator));
 }
@@ -369,7 +369,7 @@ fn rescan_updates_saved_address() {
     // it found from the start the test passed on the silent scan alone.
     let shared: SharedScan = std::sync::Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
     let mut harness = harness_with_shared_scan(path.clone(), shared.clone());
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     harness.run_steps(5);
     assert!(!saved_at(&path, &simulator));
     *shared.lock().unwrap() = Ok(vec![kh120_found(&simulator)]);
@@ -379,7 +379,7 @@ fn rescan_updates_saved_address() {
     assert!(saved_at(&path, &simulator));
     assert_eq!(settings::load(&path).manual.len(), 1);
     wait_for_level(&mut harness, 100.0);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
 }
 
 #[test]
@@ -401,7 +401,7 @@ fn add_address_refuses_ipv4_with_hint() {
         &AddressError::Ipv4NotSupported,
     ));
     assert!(settings::load(&path).manual.is_empty());
-    harness.get_by_label(&texts::speaker_count(0));
+    assert_eq!(speaker_strips(&harness), 0);
 }
 
 #[test]
@@ -426,7 +426,7 @@ fn add_address_saves_the_speaker_and_shows_it() {
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].address, LOOPBACK);
     assert_eq!(saved[0].port, SSC_PORT);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
 }
 
 #[test]
@@ -510,11 +510,11 @@ fn remove_needs_confirmation_and_forgets_speaker() {
     let (_simulator, directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     let path = directory.path().join(SETTINGS_FILE);
     ask_to_remove(&mut harness);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     assert_eq!(settings::load(&path).manual.len(), 1);
     confirm_remove(&mut harness);
     assert!(harness.query_by_label(texts::REMOVE_TITLE.get()).is_none());
-    harness.get_by_label(&texts::speaker_count(0));
+    assert_eq!(speaker_strips(&harness), 0);
     assert!(settings::load(&path).manual.is_empty());
     assert!(
         settings::load(&path).known.is_empty(),
@@ -523,7 +523,7 @@ fn remove_needs_confirmation_and_forgets_speaker() {
     drop(harness);
     let mut restarted = crate::support::harness(path, Vec::new());
     restarted.run_steps(2);
-    restarted.get_by_label(&texts::speaker_count(0));
+    assert_eq!(speaker_strips(&restarted), 0);
 }
 
 /// Off at the next start, a speaker is still called by the name it last reported, not by its
@@ -549,7 +549,7 @@ fn cancel_remove_keeps_speaker() {
     harness.get_by_label(texts::CANCEL.get()).click();
     harness.run_steps(2);
     assert!(harness.query_by_label(texts::REMOVE_TITLE.get()).is_none());
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     level_readout(&harness, 100.0);
     assert_eq!(settings::load(&path).manual.len(), 1);
 }
@@ -670,10 +670,10 @@ fn removing_one_of_two_serials_at_an_address_removes_that_one() {
     let mut harness = harness(path.clone(), Vec::new());
     harness.set_size(EXPANDED_WINDOW_SIZE.into());
     wait_for_label(&mut harness, KH120_DEVICE_NAME);
-    harness.get_by_label(&texts::speaker_count(2));
+    assert_eq!(speaker_strips(&harness), 2);
     remove_named(&mut harness, KH120_DEVICE_NAME);
     harness.run_steps(3);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     assert!(harness.query_by_label(KH120_DEVICE_NAME).is_none());
     let left: Vec<Option<String>> = settings::load(&path)
         .manual
@@ -690,7 +690,7 @@ fn removing_the_second_speaker_keeps_the_first() {
         BTreeMap::new(),
     );
     remove_named(&mut harness, KH750_DEVICE_NAME);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     harness.get_by_label(KH120_DEVICE_NAME);
     assert!(harness.query_by_label(KH750_DEVICE_NAME).is_none());
 }
@@ -715,7 +715,7 @@ fn a_speaker_that_connects_while_asked_about_is_removed() {
     simulator.set_reply_delay(REPLY_DELAY);
     wait_for_label(&mut harness, KH750_DEVICE_NAME);
     confirm_remove(&mut harness);
-    harness.get_by_label(&texts::speaker_count(0));
+    assert_eq!(speaker_strips(&harness), 0);
 }
 
 /// A worker can wait up to the client's reply timeout (`RESPONSE_TIMEOUT`) before it sees the
@@ -730,7 +730,7 @@ fn removing_a_speaker_that_does_not_answer_does_not_stall_the_window() {
     let started = Instant::now();
     confirm_remove(&mut harness);
     let took = started.elapsed();
-    harness.get_by_label(&texts::speaker_count(0));
+    assert_eq!(speaker_strips(&harness), 0);
     assert!(took < STALL_LIMIT, "the window waited {took:?}");
 }
 

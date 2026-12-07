@@ -114,3 +114,31 @@ fn the_toolbar_never_overlaps_while_falling_back() {
         }
     }
 }
+
+/// The toolbar names no speaker count: the strips show how many there are.
+#[test]
+fn the_toolbar_shows_no_speaker_count() {
+    let (_simulator, _directory, harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    assert!(harness.query_by_label("1 Lautsprecher").is_none());
+}
+
+/// Short of room, the left buttons (search, address, groups) drop their words first; the right
+/// ones keep theirs as long as they fit.
+#[test]
+fn the_left_buttons_drop_their_words_first() {
+    let (_simulator, _directory, mut harness) = desk_with(ButtonLabels::TextAndSymbols);
+    let symbol_only = |harness: &Harness<'static, NeumannApp>, name: &str| {
+        let rect = harness.get_by_role_and_label(Role::Button, name).rect();
+        rect.width() < 2.0 * rect.height()
+    };
+    let mut left_alone_shortened = false;
+    for width in (660..=1100).step_by(20) {
+        harness.set_size(eframe::egui::vec2(width as f32, 700.0));
+        harness.run_steps(4);
+        let left = symbol_only(&harness, texts::SCAN.get());
+        let right = symbol_only(&harness, texts::SETTINGS.get());
+        assert!(!right || left, "the right side shortened first at {width}");
+        left_alone_shortened |= left && !right;
+    }
+    assert!(left_alone_shortened, "never only the left side shortened");
+}

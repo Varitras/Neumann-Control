@@ -613,11 +613,16 @@ pub fn speaker_readouts(harness: &Harness<'static, NeumannApp>, value: f64) -> u
         .count()
 }
 
+/// The speakers on the desk: each strip has one grip to move it.
+pub fn speaker_strips(harness: &Harness<'static, NeumannApp>) -> usize {
+    harness.query_all_by_label(texts::MOVE_STRIP.get()).count()
+}
+
 /// The start of every simulated speaker's name.
 const SIMULATED_PREFIX: &str = "Simulated";
 
 pub fn shows_one_speaker(harness: &Harness<'static, NeumannApp>) -> bool {
-    readouts(harness) == 1 && harness.query_by_label(&texts::speaker_count(1)).is_some()
+    readouts(harness) == 1 && speaker_strips(harness) == 1
 }
 
 pub fn serials_remembered(path: &Path, count: usize) -> bool {

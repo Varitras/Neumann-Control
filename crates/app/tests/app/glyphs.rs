@@ -90,7 +90,6 @@ fn every_symbol_has_its_glyph() {
 /// The texts made by formatting, in the current language.
 fn formatted_texts() -> Vec<String> {
     let mut texts_to_check = vec![
-        texts::speaker_count(12),
         texts::port(45),
         texts::readout(-12.5, "dB SPL"),
         texts::status_line("1_7_3", &mask_serial(SIMULATED_SERIAL)),

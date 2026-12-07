@@ -270,13 +270,6 @@ fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice, labels:
             );
         }
     }
-    if let Some(count) = harness.query_by_label(&texts::speaker_count(1)) {
-        let count = count.rect();
-        assert!(
-            rects.iter().all(|rect| !rect.intersects(count)),
-            "{count:?}"
-        );
-    }
 }
 
 #[test]

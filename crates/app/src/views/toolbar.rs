@@ -1,9 +1,8 @@
-//! The top bar: "Suchen", "+ Adresse", "Gruppen", the speaker count, a notice when something
-//! failed, and at the right the average response time, the pen (edit the strips), "Dim" while
+//! The top bar: "Suchen", "+ Adresse", "Gruppen", a notice when something failed, and at the right the average response time, the pen (edit the strips), "Dim" while
 //! dimmed, "Kompakt", "Verlauf", "Einstellungen" and "?" with the manual, the wiki and "Über
 //! Neumann Control" (one small button:
 //! the narrowest window has no room for two). The compact window is narrow, so there only the
-//! count, notice and the right side without the pen remain; adding speakers and groups and
+//! notice and the right side without the pen remain; adding speakers and groups and
 //! editing the strips are the desk's job.
 
 use std::time::Duration;
@@ -50,7 +49,6 @@ pub struct ToolbarFacts {
     /// Whether the strips are being customized.
     pub editing: bool,
     pub scanning: bool,
-    pub speaker_count: usize,
     pub notice: Option<texts::Text>,
     /// None while no speaker has measured one or the settings hide it.
     pub average_response_time: Option<Duration>,
@@ -65,16 +63,16 @@ pub fn show(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
 }
 
 /// The right side is placed first, so in a narrow window a notice on the left is cut (whole on
-/// hover) and the count left out instead of being drawn under the buttons.
+/// hover) instead of being drawn under the buttons.
 fn controls(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
-    let labels = fitting_labels(ui, facts);
+    let (left_labels, right_labels) = fitting_labels(ui, facts);
     let (left, right) = Sides::new()
         .shrink_left()
         .wrap_mode(TextWrapMode::Truncate)
         .show(
             ui,
-            |ui| left_side(ui, facts, labels),
-            |ui| right_side(ui, facts, labels),
+            |ui| left_side(ui, facts, left_labels),
+            |ui| right_side(ui, facts, right_labels),
         );
     if right == ToolbarAction::None {
         left
@@ -88,33 +86,13 @@ fn left_side(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> Toolbar
     if !facts.compact {
         action = adding(ui, facts, labels);
     }
-    // Cut to "…" the count would still run under the right side's buttons in the narrowest
-    // window; there it is left out, the strips show how many there are.
-    let count = texts::speaker_count(facts.speaker_count);
-    let needed = text_width(ui, &count) + SEPARATOR_ROOM;
-    if facts.compact || needed <= ui.available_width() {
+    if let Some(notice) = facts.notice {
         if !facts.compact {
             ui.separator();
         }
-        ui.label(count);
-    }
-    if let Some(notice) = facts.notice {
-        ui.separator();
         ui.colored_label(ui.visuals().error_fg_color, notice);
     }
     action
-}
-
-fn text_width(ui: &Ui, text: &str) -> f32 {
-    WidgetText::from(text)
-        .into_galley(
-            ui,
-            Some(TextWrapMode::Extend),
-            f32::INFINITY,
-            TextStyle::Body,
-        )
-        .size()
-        .x
 }
 
 fn right_side(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> ToolbarAction {
@@ -227,49 +205,56 @@ fn shown(ui: &Ui, labels: ButtonLabels, symbol: char, word: &str) -> (WidgetText
     }
 }
 
-/// The labels the toolbar can show: words and symbols fall back to symbols alone where the window
-/// is too narrow for them, instead of cutting buttons off.
-fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> ButtonLabels {
+/// The labels of the toolbar's two sides. With words and symbols chosen and too little room,
+/// the left side (search, address, groups) drops its words first, then the right side too,
+/// instead of cutting buttons off.
+fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> (ButtonLabels, ButtonLabels) {
     let chosen = labels::current();
     if chosen != ButtonLabels::TextAndSymbols {
-        return chosen;
+        return (chosen, chosen);
     }
-    // Every button as it would be drawn with words and symbols, measured, not estimated: an
-    // estimate fell back to symbols in windows with room for both.
-    let mut buttons = vec![
+    let mut right = vec![
         (icons::HELP, texts::HELP_WORD.get()),
         (icons::SETTINGS, texts::SETTINGS.get()),
         (icons::HISTORY, texts::HISTORY.get()),
         (icons::COMPACT, texts::COMPACT.get()),
     ];
     if facts.dimmed {
-        buttons.push((icons::DIM, texts::DIM.get()));
+        right.push((icons::DIM, texts::DIM.get()));
     }
+    let mut left = Vec::new();
     if !facts.compact {
-        buttons.extend([
-            (icons::EDIT, texts::CUSTOMIZE_WORD.get()),
+        right.push((icons::EDIT, texts::CUSTOMIZE_WORD.get()));
+        left.extend([
             (icons::SEARCH, texts::SCAN.get()),
             (icons::ADD, texts::ADD_ADDRESS.get()),
             (icons::GROUPS, texts::GROUPS.get()),
         ]);
     }
-    let spacing = ui.spacing();
-    let padding = 2.0 * spacing.button_padding.x;
-    let widths: f32 = buttons
-        .iter()
-        .map(|(symbol, word)| galley_width(ui, shown(ui, chosen, *symbol, word).0) + padding)
-        .sum();
+    // Every button measured as it would be drawn, not estimated: an estimate fell back in
+    // windows with room for words.
+    let width_of = |buttons: &[(char, &str)], labels: ButtonLabels| -> f32 {
+        let padding = 2.0 * ui.spacing().button_padding.x;
+        buttons
+            .iter()
+            .map(|(symbol, word)| galley_width(ui, shown(ui, labels, *symbol, word).0) + padding)
+            .sum()
+    };
     let response_time = facts.average_response_time.map_or(0.0, |_| {
         galley_width(ui, format!("{} 999 ms", icons::RESPONSE_TIME).into())
     });
-    let count = text_width(ui, &texts::speaker_count(facts.speaker_count));
-    // One gap after every widget, the separators, and the gap between the two sides.
-    let gaps = spacing.item_spacing.x * (buttons.len() as f32 + 3.0);
-    let needed = widths + response_time + count + gaps + 2.0 * SEPARATOR_ROOM;
-    match needed <= ui.available_width() {
-        true => chosen,
-        false => ButtonLabels::Symbols,
+    // One gap after every widget, and the separator between the two sides.
+    let gaps = ui.spacing().item_spacing.x * (left.len() + right.len() + 2) as f32;
+    let fixed = response_time + gaps + SEPARATOR_ROOM;
+    let room = ui.available_width();
+    let right_words = width_of(&right, chosen);
+    if width_of(&left, chosen) + right_words + fixed <= room {
+        return (chosen, chosen);
     }
+    if width_of(&left, ButtonLabels::Symbols) + right_words + fixed <= room {
+        return (ButtonLabels::Symbols, chosen);
+    }
+    (ButtonLabels::Symbols, ButtonLabels::Symbols)
 }
 
 fn galley_width(ui: &Ui, text: WidgetText) -> f32 {

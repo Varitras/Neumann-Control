@@ -27,7 +27,7 @@ fn strip_shows_name_and_level_and_panel_the_masked_serial() {
     let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     harness.get_by_label(KH120_DEVICE_NAME);
     level_readout(&harness, 100.0);
-    harness.get_by_label(&texts::speaker_count(1));
+    assert_eq!(speaker_strips(&harness), 1);
     open_panel(&mut harness, KH120_DEVICE_NAME);
     harness.get_by_label_contains("KH 120 II ·");
     harness.get_by_label_contains(&mask_serial(SIMULATED_SERIAL));

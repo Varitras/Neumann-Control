@@ -634,16 +634,6 @@ pub fn eq_input_sum(input: &str) -> String {
     pick(format!("Summe {input}"), format!("Sum {input}"))
 }
 
-pub fn speaker_count(count: usize) -> String {
-    pick(
-        format!("{count} Lautsprecher"),
-        match count {
-            1 => format!("{count} speaker"),
-            _ => format!("{count} speakers"),
-        },
-    )
-}
-
 pub fn all_values_title(name: &str) -> String {
     pick(
         format!("Alle Werte – {name}"),
@@ -1359,7 +1349,6 @@ mod tests {
         assert_eq!(MUTE.get(), "Stumm");
         set_language(Language::English);
         assert_eq!(MUTE.get(), "Mute");
-        assert_eq!(speaker_count(1), "1 speaker");
         set_language(Language::German);
         assert_eq!(MUTE.to_string(), "Stumm");
         assert_eq!(readout(87.5, "dB SPL"), "87,5 dB SPL");

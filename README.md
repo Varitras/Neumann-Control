@@ -192,8 +192,7 @@ window is made as large as the desk or the compact rows need and grows with them
 added, a strip that widens once its model is known) until you size it yourself; from then on the
 app keeps the size you chose.
 
-The toolbar shows the number of speakers (not in the narrowest window) and, after a small
-symbol, the average response time of the connected ones. So that it fits, the desk's window is at least 660 pixels wide at
+The toolbar shows, after a small symbol, the average response time of the connected speakers. So that it fits, the desk's window is at least 660 pixels wide at
 100 % scaling; the compact window can be narrower.
 
 ### Faders and knobs
@@ -443,7 +442,8 @@ it). Its settings stand in tabs:
   comma; typed values take a comma or a point.
 - the button labels of the strips, the compact rows and the toolbar: text, text and symbols, or
   symbols only (pointing at a button then shows its word). Where the window is too narrow for
-  text and symbols, the toolbar shows symbols only.
+  text and symbols, the toolbar's left buttons show their symbols only, and if that is not
+  enough, the right ones too.
 
 **Colours** — each colour is a swatch; a click opens a colour wheel with a brightness slider and
 a field for a hex code such as `#a3a0d8` below it. Every section has a button that brings its
