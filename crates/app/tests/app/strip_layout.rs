@@ -601,7 +601,10 @@ fn the_mute_of_all_outputs_leads_the_bar_in_any_order() {
     let output_a = rect(texts::MUTE_OUTPUT_A.get());
     let output_b = rect(texts::MUTE_OUTPUT_B.get());
     assert!(all.right() < output_a.left(), "{all:?} {output_a:?}");
-    assert!(output_a.right() < output_b.left(), "{output_a:?} {output_b:?}");
+    assert!(
+        output_a.right() < output_b.left(),
+        "{output_a:?} {output_b:?}"
+    );
     assert!(all.width() > output_a.width());
 }
 
