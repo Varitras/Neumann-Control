@@ -616,8 +616,9 @@ fn button_row(
             }
         });
     }
-    ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
     ui.horizontal_wrapped(|ui| {
+        // Inside the row only: set on the strip, it kept the text below from wrapping.
+        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
         ui.spacing_mut().item_spacing = switches::CHIP_GAP;
         // While customising each chip's grip stands in the gap before it.
         if arrange.editing {
