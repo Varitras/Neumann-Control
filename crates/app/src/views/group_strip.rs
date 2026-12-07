@@ -22,7 +22,11 @@ use crate::ui_kit::theme::Tokens;
 use crate::ui_kit::{icons, labels};
 
 const GROUP_MENU_ID: &str = "group_strip_menu";
-const STRIP_WIDTH: f32 = 96.0;
+/// A link's symbol beside its word, with the gap, in text sizes.
+const LINK_SYMBOL_ROOM: f32 = 1.7;
+/// Wide enough for a level with its unit on one line ("100,0 dB SPL"); at 96 it broke after
+/// "dB".
+const STRIP_WIDTH: f32 = 106.0;
 
 #[derive(Default)]
 pub struct GroupStripResponse {
@@ -83,9 +87,13 @@ fn group_contents(
                     let (shown, _) = labels::shown(link_symbol(linkable), word, small, None);
                     switches::button(ui, shown, word, true, on, false, true, Look::Chip)
                 } else {
+                    let symbol = link_symbol(linkable);
                     let shown = match labels::current() {
                         ButtonLabels::Text => RichText::new(word).small().into(),
-                        _ => labels::shown(link_symbol(linkable), word, small, None).0,
+                        _ if fits_beside(ui, word, small) => {
+                            labels::shown(symbol, word, small, None).0
+                        }
+                        _ => labels::stacked(symbol, word, small),
                     };
                     ui.add(Button::new(shown).wrap().selected(on))
                 };
@@ -199,6 +207,17 @@ pub(super) fn mute_button(ui: &mut Ui, label: &str, muted: Option<bool>) -> Opti
     let enabled = muted.is_some();
     let button = switches::button(ui, shown, label, hidden, all, true, enabled, Look::Plain);
     button.clicked().then_some(!all)
+}
+
+/// Whether `word` and its symbol fit side by side on a link button of the strip.
+fn fits_beside(ui: &Ui, word: &str, size: f32) -> bool {
+    let font = egui::FontId::proportional(size);
+    let word_width = ui
+        .fonts_mut(|fonts| fonts.layout_no_wrap(word.to_owned(), font, Color32::WHITE))
+        .size()
+        .x;
+    let room = ui.available_width() - 2.0 * ui.spacing().button_padding.x;
+    word_width + size * LINK_SYMBOL_ROOM <= room
 }
 
 /// The symbol of a group's link, as its switch on the strips has it.

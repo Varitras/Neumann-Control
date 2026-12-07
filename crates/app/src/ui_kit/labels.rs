@@ -75,6 +75,25 @@ fn shown_as(
     }
 }
 
+/// The symbol above its word, for a button too narrow for both side by side: beside it, a long
+/// word broke in its middle ("Eingang|s-Interface").
+pub fn stacked(symbol: char, word: &str, size: f32) -> WidgetText {
+    let format = |size: f32| TextFormat {
+        font_id: FontId::proportional(size),
+        color: Color32::PLACEHOLDER,
+        valign: Align::Center,
+        ..Default::default()
+    };
+    let mut job = LayoutJob::default();
+    job.append(
+        &format!("{symbol}\n"),
+        0.0,
+        format(size * SYMBOL_BESIDE_TEXT),
+    );
+    job.append(word, 0.0, format(size));
+    WidgetText::LayoutJob(job.into())
+}
+
 /// Names a button that shows a symbol by its word, for screen readers, and in the tooltip when
 /// the word is not on it.
 pub fn named(

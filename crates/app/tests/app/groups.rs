@@ -144,6 +144,22 @@ fn every_fader_of_the_desk_starts_on_one_line() {
     }
 }
 
+/// The group's and the master's level carry the unit on one line, as the speakers' do: in the
+/// narrow strips "100,0 dB SPL" broke after "dB".
+#[test]
+fn every_level_readout_stays_on_one_line() {
+    let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
+    harness.run_steps(4);
+    let heights: Vec<f32> = harness
+        .query_all_by_label(&readout(100.0))
+        .map(|node| node.rect().height())
+        .collect();
+    assert_eq!(heights.len(), 4, "two speakers, the group and the master");
+    for height in &heights {
+        assert_eq!(*height, heights[0], "{heights:?}");
+    }
+}
+
 /// A change in the groups window counts at once; deleting asks first.
 #[test]
 fn the_groups_window_renames_and_deletes() {
