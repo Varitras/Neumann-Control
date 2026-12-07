@@ -44,7 +44,7 @@ fn a_click_on_a_group_fader_without_moving_writes_nothing() {
     kh120.set_value(paths::OUTPUT_LEVEL, json!(90.3));
     wait_for_level(&mut harness, 80.0);
     wait_until(&mut harness, "the off-grid level", |harness| {
-        harness.query_by_label(&readout(90.3)).is_some()
+        harness.query_all_by_label(&readout(90.3)).next().is_some()
     });
     let center = slider_center(&harness, &texts::group_level(GROUP_NAME));
     click_at(&mut harness, center);
@@ -56,7 +56,7 @@ fn a_click_on_a_group_fader_without_moving_writes_nothing() {
 #[test]
 fn a_typed_level_outside_the_range_is_refused_not_clamped() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     harness.get_by_role(Role::TextInput).type_text("1000");
@@ -233,7 +233,7 @@ fn a_typed_delay_outside_the_range_is_refused_on_the_strip_knob() {
 #[test]
 fn a_typed_level_just_outside_the_range_is_refused_too() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     harness.get_by_role(Role::TextInput).type_text("120,2");
@@ -284,7 +284,7 @@ fn escape_in_a_knob_entry_writes_nothing() {
 #[test]
 fn clicking_away_from_the_level_entry_writes_nothing() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     harness.get_by_role(Role::TextInput).type_text("87,5");

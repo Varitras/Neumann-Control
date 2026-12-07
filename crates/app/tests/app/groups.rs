@@ -122,6 +122,75 @@ fn the_group_strips_details_button_opens_the_groups_window_on_its_group() {
     );
 }
 
+/// As on a mixing desk the faders start on one line, the group's and the master's too, though
+/// those strips have fewer controls above their fader.
+#[test]
+fn every_fader_of_the_desk_starts_on_one_line() {
+    let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
+    harness.run_steps(4);
+    let top = |label: &str| {
+        harness
+            .query_all_by_role_and_label(Role::Slider, label)
+            .map(|node| node.rect().top())
+            .collect::<Vec<f32>>()
+    };
+    let mut tops = top(texts::LEVEL.get());
+    assert_eq!(tops.len(), 2, "both speakers' faders");
+    tops.extend(top(&texts::group_level(GROUP_NAME)));
+    tops.extend(top(texts::MASTER_LEVEL.get()));
+    assert_eq!(tops.len(), 4);
+    for other in &tops {
+        assert!((other - tops[0]).abs() < 0.5, "{tops:?}");
+    }
+}
+
+/// The group's and the master's level look like the speakers': the number, its unit below. In
+/// the narrow strips "100,0 dB SPL" once broke after "dB" instead.
+#[test]
+fn every_level_readout_has_the_same_shape() {
+    let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
+    harness.run_steps(4);
+    let heights: Vec<f32> = harness
+        .query_all_by_label(&readout(100.0))
+        .map(|node| node.rect().height())
+        .collect();
+    assert_eq!(heights.len(), 4, "two speakers, the group and the master");
+    for height in &heights {
+        assert_eq!(*height, heights[0], "{heights:?}");
+    }
+}
+
+/// Every level stands right under its own fader, the speakers' too: it used to stand under the
+/// meters, a block away from the fader it belongs to.
+#[test]
+fn every_level_stands_right_under_its_fader() {
+    let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
+    harness.run_steps(4);
+    let faders: Vec<egui::Rect> = [
+        texts::LEVEL.get().to_owned(),
+        texts::group_level(GROUP_NAME),
+    ]
+    .iter()
+    .flat_map(|label| {
+        harness
+            .query_all_by_role_and_label(Role::Slider, label)
+            .map(|node| node.rect())
+            .collect::<Vec<_>>()
+    })
+    .collect();
+    let readouts: Vec<egui::Rect> = harness
+        .query_all_by_label(&readout(100.0))
+        .map(|node| node.rect())
+        .collect();
+    for fader in &faders {
+        let below = readouts.iter().find(|readout| {
+            readout.left() <= fader.center().x && fader.center().x <= readout.right()
+        });
+        let below = below.unwrap_or_else(|| panic!("no level under the fader at {fader:?}"));
+        assert!(below.top() - fader.bottom() < 12.0, "{fader:?} {below:?}");
+    }
+}
+
 /// A change in the groups window counts at once; deleting asks first.
 #[test]
 fn the_groups_window_renames_and_deletes() {
@@ -380,7 +449,7 @@ fn order_and_group_saved_by_address_follow_the_speaker_once_it_connects() {
     let mut harness = harness(path.clone(), Vec::new());
     harness.set_size(TWO_STRIP_WINDOW.into());
     wait_until(&mut harness, "both strips connected", |harness| {
-        harness.query_all_by_label(&readout(100.0)).count() == 2
+        readouts(harness) == 2
     });
     harness.run_steps(2);
     let saved = settings::load(&path);

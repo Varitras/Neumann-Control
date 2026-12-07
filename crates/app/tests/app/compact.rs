@@ -9,7 +9,7 @@ use neumann_control_app::app::NeumannApp;
 use neumann_control_app::paths;
 use neumann_control_app::texts;
 use neumann_control_app::window_placement::{min_size, COMPACT_WINDOW_SIZE};
-use neumann_control_core::settings::{self, CompactButton, SETTINGS_FILE};
+use neumann_control_core::settings::{self, ButtonLabels, CompactButton, SETTINGS_FILE};
 use neumann_control_core::simulator::{SimulatedModel, Simulator};
 use neumann_control_core::ssc::wire::DeviceError;
 use serde_json::Value;
@@ -35,7 +35,7 @@ fn right_click_button(harness: &mut Harness<'static, NeumannApp>, label: &str) {
 #[test]
 fn ctrl_k_in_a_text_field_keeps_the_desk() {
     let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.get_by_role(Role::TextInput);
     press_compact_shortcut(&mut harness);
@@ -48,7 +48,7 @@ fn ctrl_k_in_a_text_field_keeps_the_desk() {
 #[test]
 fn a_typed_value_does_not_come_back_with_its_view() {
     let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.get_by_role(Role::TextInput).type_text("5");
     harness.run_steps(1);
@@ -57,7 +57,7 @@ fn a_typed_value_does_not_come_back_with_its_view() {
         harness.run_steps(3);
     }
     assert!(harness.query_by_role(Role::TextInput).is_none());
-    harness.get_by_label(&readout(100.0));
+    level_readout(&harness, 100.0);
 }
 
 fn choose(harness: &mut Harness<'static, NeumannApp>, item: &str) {
@@ -207,30 +207,37 @@ fn the_toolbar_does_not_overlap_itself_in_the_narrowest_window() {
         settings::LanguageChoice::German,
         settings::LanguageChoice::English,
     ] {
-        toolbar_fits_the_narrowest_window(language);
+        toolbar_fits_the_narrowest_window(language, ButtonLabels::Text);
+    }
+    // Words with symbols are wider than the narrowest window: the toolbar falls back to symbols.
+    for labels in [ButtonLabels::TextAndSymbols, ButtonLabels::Symbols] {
+        toolbar_fits_the_narrowest_window(settings::LanguageChoice::German, labels);
     }
 }
 
 /// The widest toolbar in `language`: with the average response time, which comes after a
 /// measurement, and "Dim" while dimmed. At 480 points both ran under the left buttons.
-fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice) {
+fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice, labels: ButtonLabels) {
     let simulator = Simulator::start(SimulatedModel::Kh120Ii);
     simulator.set_reply_delay(REPLY_DELAY);
     let directory = tempfile::tempdir().unwrap();
     let path = settings_file(directory.path(), vec![manual_for(&simulator)]);
     let mut stored = settings::load(&path);
     stored.desk.language = language;
+    stored.desk.button_labels = labels;
     settings::save(&stored, &path).unwrap();
     let mut harness = harness(path, Vec::new());
     harness.set_size(min_size(false).into());
     wait_until(&mut harness, "the average response time", |harness| {
-        harness.query_by_label_contains("Ø ").is_some()
+        harness
+            .query_by_label_contains(&format!("{} ", texts::RESPONSE_TIME))
+            .is_some()
     });
     harness.key_press_modifiers(Modifiers::COMMAND, Key::D);
     wait_for_label(&mut harness, texts::DIM.get());
     harness.run_steps(2);
     let response_time = harness
-        .query_by_label_contains("Ø ")
+        .query_by_label_contains(&format!("{} ", texts::RESPONSE_TIME))
         .and_then(|node| node.value())
         .expect("the average response time");
     let toolbar = [
@@ -262,13 +269,6 @@ fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice) {
                 "{one} {rect:?} and {two} {other:?}"
             );
         }
-    }
-    if let Some(count) = harness.query_by_label(&texts::speaker_count(1)) {
-        let count = count.rect();
-        assert!(
-            rects.iter().all(|rect| !rect.intersects(count)),
-            "{count:?}"
-        );
     }
 }
 

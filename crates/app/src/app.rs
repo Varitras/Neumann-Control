@@ -47,7 +47,7 @@ use crate::targets::{
 };
 use crate::texts;
 use crate::ui_kit::eq_palette::{curve_key, CURVE_KEYS};
-use crate::ui_kit::{fonts, theme};
+use crate::ui_kit::{fonts, labels, theme};
 use crate::views::about::{self, AboutAction, UpdateView};
 use crate::views::add_address::{self, AddAddressAction, AddAddressForm};
 use crate::views::group_settings::{GroupEdit, MemberChoice};
@@ -592,18 +592,12 @@ impl NeumannApp {
             compact: self.settings.desk.compact,
             editing: self.editing,
             scanning: self.scan.is_some(),
-            speaker_count: self.speakers.len(),
             notice: self.notice,
             average_response_time: self.average_response_time(),
             dimmed: self.is_dimmed(),
         };
         match toolbar::show(ui, &facts) {
-            ToolbarAction::Scan => {
-                self.notice = None;
-                self.scan = Some(self.spawner.scan());
-                self.scan_silent = false;
-                self.scan_choice = Some(ScanChoice::Scanning);
-            }
+            ToolbarAction::Scan => self.start_scan(),
             ToolbarAction::AddAddress => self.add_address = Some(AddAddressForm::default()),
             ToolbarAction::Groups => self.open_groups(None, false),
             ToolbarAction::Settings => {
@@ -927,6 +921,14 @@ impl NeumannApp {
                 self.save_settings();
             }
         }
+    }
+
+    /// A scan from the toolbar or the empty desk: its choices show in the scan dialog.
+    pub(super) fn start_scan(&mut self) {
+        self.notice = None;
+        self.scan = Some(self.spawner.scan());
+        self.scan_silent = false;
+        self.scan_choice = Some(ScanChoice::Scanning);
     }
 
     fn average_response_time(&self) -> Option<Duration> {
@@ -1253,6 +1255,7 @@ impl eframe::App for NeumannApp {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         texts::set_language(self.settings.desk.language.resolve(self.system_language));
         display::set_delay_unit(self.settings.desk.delay_unit);
+        labels::set(self.settings.desk.button_labels);
         wheel::track_burst(ui.ctx());
         let now = ui.input(|input| input.time);
         self.keep_system_meters_moving(ui.ctx(), now);

@@ -3,7 +3,7 @@
 use crate::support::SIMULATED_SERIAL;
 use eframe::egui::{self, FontFamily, FontId};
 use neumann_control_app::texts;
-use neumann_control_app::ui_kit::fonts;
+use neumann_control_app::ui_kit::{fonts, icons};
 use neumann_control_core::address::AddressError;
 use neumann_control_core::catalog::{Catalog, ValueError};
 use neumann_control_core::mask::mask_serial;
@@ -62,10 +62,34 @@ fn all_ui_texts_have_glyphs() {
         .any(|text| text == texts::NO_SPEAKERS.get()));
 }
 
+/// Every button symbol is in the embedded subset (rebuilt from the list in `icons.rs`).
+#[test]
+fn every_symbol_has_its_glyph() {
+    let subset = include_bytes!("../../assets/fonts/TablerIcons-subset.ttf");
+    let context = egui::Context::default();
+    let mut definitions = egui::FontDefinitions::empty();
+    definitions.font_data.insert(
+        "subset".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(subset)),
+    );
+    definitions
+        .families
+        .insert(FontFamily::Proportional, vec!["subset".to_owned()]);
+    context.set_fonts(definitions);
+    context
+        .run_ui(egui::RawInput::default(), |_| {})
+        .textures_delta
+        .clear();
+    let font = FontId::proportional(14.0);
+    for symbol in icons::ALL {
+        let covered = context.fonts_mut(|fonts| fonts.has_glyphs(&font, &symbol.to_string()));
+        assert!(covered, "U+{:04X}", u32::from(symbol));
+    }
+}
+
 /// The texts made by formatting, in the current language.
 fn formatted_texts() -> Vec<String> {
     let mut texts_to_check = vec![
-        texts::speaker_count(12),
         texts::port(45),
         texts::readout(-12.5, "dB SPL"),
         texts::status_line("1_7_3", &mask_serial(SIMULATED_SERIAL)),

@@ -546,12 +546,66 @@ fn everything_hidden_keeps_the_way_back() {
         .is_some());
 }
 
+/// While customising, the grips of the elements stand in a margin of their own: the strip's
+/// content keeps its width (a list box squeezed by them wrapped its text).
+#[test]
+fn customising_keeps_the_width_of_the_strips_content() {
+    let (_simulators, _directory, mut harness) =
+        desk_of(&[SimulatedModel::Kh120Ii], BTreeMap::new());
+    let width =
+        |harness: &Harness<'static, NeumannApp>| harness.get_by_role(Role::ComboBox).rect().width();
+    let before = width(&harness);
+    start_editing(&mut harness);
+    harness.run_steps(2);
+    assert_eq!(width(&harness), before);
+}
+
 #[test]
 fn the_hint_names_the_model() {
     let (_simulators, _directory, mut harness) =
         desk_of(&[SimulatedModel::Kh120Ii], BTreeMap::new());
     start_editing(&mut harness);
     harness.get_by_label(&texts::applies_to_every(MONITOR));
+}
+
+/// Mute is the switch to hit blind: a strip's mutes stand together in one bar, above its other
+/// switches, wherever the layout puts them among the buttons.
+#[test]
+fn a_strips_mutes_stand_in_one_bar_above_the_other_switches() {
+    let (_simulators, _directory, harness) = desk_of(&[SimulatedModel::Kh750], BTreeMap::new());
+    let rect = |label: &str| harness.get_by_role_and_label(Role::Button, label).rect();
+    let mutes = [
+        texts::MUTE.get(),
+        texts::MUTE_OUTPUT_A.get(),
+        texts::MUTE_OUTPUT_B.get(),
+    ];
+    let bar_top = rect(mutes[0]).top();
+    for mute in mutes {
+        assert_eq!(rect(mute).top(), bar_top, "{mute}");
+    }
+    assert!(rect(texts::IDENTIFY.get()).top() > rect(mutes[0]).bottom());
+}
+
+/// The wide segment of the mute bar is the mute of all outputs, wherever the layout puts it: the
+/// segments after the first showed "A" for any mute but B, the mute of all outputs too.
+#[test]
+fn the_mute_of_all_outputs_leads_the_bar_in_any_order() {
+    let stored = layouts(
+        SUBWOOFER,
+        &[],
+        &[paths::MUTE_OUTPUT_B, paths::MUTE, paths::MUTE_OUTPUT_A],
+    );
+    let (_simulators, _directory, harness) = desk_of(&[SimulatedModel::Kh750], stored);
+    let rect = |label: &str| harness.get_by_role_and_label(Role::Button, label).rect();
+    let all = rect(texts::MUTE.get());
+    let output_a = rect(texts::MUTE_OUTPUT_A.get());
+    let output_b = rect(texts::MUTE_OUTPUT_B.get());
+    assert!(all.right() < output_a.left(), "{all:?} {output_a:?}");
+    assert!(
+        output_a.right() < output_b.left(),
+        "{output_a:?} {output_b:?}"
+    );
+    assert!(all.width() > output_a.width());
 }
 
 #[test]
@@ -570,10 +624,10 @@ fn the_button_row_keeps_its_size_and_its_words() {
         harness.step();
         assert_eq!(rects(&harness), first, "the buttons moved between frames");
     }
-    let one_line = first[0].height();
-    for (label, rect) in buttons.iter().zip(&first) {
-        assert_eq!(rect.height(), one_line, "{label} wraps its text");
-    }
+    // The mute bar is a little taller on purpose; no button is two lines high.
+    let one_line = first[1].height();
+    assert_eq!(first[2].height(), one_line, "EQ wraps its text");
+    assert!(first[0].height() < 2.0 * one_line, "mute wraps its text");
 }
 
 /// A right click opens the element's menu; with the button held and moved it does not drag the
@@ -815,6 +869,22 @@ fn switch_to_own_layouts(harness: &mut Harness<'static, NeumannApp>) {
     harness.run_steps(1);
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);
+}
+
+/// Text under the button row wraps inside the strip: the row's no-wrap setting for its chips
+/// reached the hint below, which ran past the strip's edge.
+#[test]
+fn the_hint_under_the_buttons_wraps_inside_the_strip() {
+    let (_simulators, _directory, mut harness) =
+        desk_of(&[SimulatedModel::Kh120Ii], BTreeMap::new());
+    switch_to_own_layouts(&mut harness);
+    start_editing(&mut harness);
+    harness.run_steps(2);
+    let content = harness.get_by_role(Role::ComboBox).rect();
+    let hint = harness
+        .get_by_label(texts::APPLIES_TO_THIS_SPEAKER.get())
+        .rect();
+    assert!(hint.right() <= content.right(), "{hint:?} past {content:?}");
 }
 
 /// With own layouts an edit is this speaker's only, and the hint says so.

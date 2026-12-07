@@ -449,7 +449,7 @@ fn a_typed_value_stays_when_the_speaker_gets_its_serial() {
         connected_speaker_with(SimulatedModel::Kh120Ii, |simulator| {
             simulator.set_value("device/identity/serial", json!(7));
         });
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.get_by_role(Role::TextInput).type_text("5");
     harness.run_steps(1);
@@ -482,7 +482,7 @@ fn ctrl_z_in_a_text_field_does_not_take_back() {
     // click of the double click.
     let past_double_click = (TEST_DOUBLE_CLICK_SECONDS / FRAME_SECONDS) as usize + 4;
     harness.run_steps(past_double_click);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.get_by_role(Role::TextInput);
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);

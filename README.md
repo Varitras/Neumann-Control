@@ -109,7 +109,8 @@ another's window forward.
 
 ## Getting started
 
-1. Start the app (`neumann-control.exe`, on Linux `./neumann-control`) and press **Scan**. The
+1. Start the app (`neumann-control.exe`, on Linux `./neumann-control`) and press **Find
+   speakers** (or **Scan** in the toolbar). The
    scan takes 4 seconds. The dialog "Speakers found" lists every speaker found with its name,
    model and masked address. Check the ones you want and press **Add**; each gets a strip.
    Speakers that already have one are marked "already added". **Scan again** looks once more, for
@@ -148,18 +149,19 @@ Each speaker has a channel strip:
 
 - its name (click it to open the device panel) and a grip to drag the strip elsewhere,
 - four LEDs: connection, clip, device warning, and LOCAL (the rear CONTROL switch locks writing),
-- by default the **Input interface** (a choice), the **Current input** and the standby
-  **Countdown**; set-up values such as the delay, the standby time and the logo brightness are in
-  the device panel,
+- by default the **Input interface** (a choice), the **Current input** and the standby countdown
+  (**Standby in**); set-up values such as the delay, the standby time and the logo brightness are
+  in the device panel,
 - the output level fader (0–120 dB SPL in 0.5 dB steps) with its value below,
 - input meters for channels A and B with clip lamps; the KH 750 also shows its output meters A, B
   and Sub, captioned "Out". A thin line marks each meter's peak of the last 1.5 seconds, and the
   number under the channel shows it in whole dB ("–" below the meter range),
-- the response time, and by default **Mute**, **Ident.** (identify) and **EQ**, which opens the
-  speaker's EQ window once the speaker has reported its model; on the KH 120 II and on the
-  read-only models also **Auto standby** (greyed out where it cannot be changed), on the KH 750
-  **Mute A** and **Mute B** for its outputs A and B and its **Temperature**. Above the fader
-  every model shows the same, so the faders of a mixed desk stand level,
+- the response time, and by default the mutes as one bar (red while muted; on the KH 750
+  **Mute** and, for its outputs A and B, **A** and **B**), below it **Ident.** (identify) and
+  **EQ** as small round buttons; **EQ** opens the speaker's EQ window once the speaker has
+  reported its model. On the KH 120 II and on the read-only models also **Auto standby** (greyed
+  out where it cannot be changed), on the KH 750 its **Temperature**. The faders of all strips,
+  the group and master strips included, start on one line,
 - **Details** at the foot, which opens the device panel.
 
 What a strip shows besides its name, LEDs, fader, meters and message is set per model, for every
@@ -171,13 +173,13 @@ speaker shows its model's layout; the own ones are kept for the next time.
 - Right-click a knob or button on a strip to **Hide** it, **Swap for…** another setting, or move it
   up or down (past the fader too). Right-click a row in the device panel to put it on the strip
   (**Add to strip**) or take it off.
-- The pen in the toolbar (**Customize strips**) switches every strip into edit mode: **+ Add**
-  adds an element, dragging one with the left button moves it (also across the fader; while you
-  drag, the strip already shows it where it would land, faded, and the others make room; it
-  goes to strips of the same model only, with own layouts to its own strip only; the note under
-  the strip says which), right-click hides it, and **Default** brings back the
-  model's default strip. The controls write nothing while you edit; the pen again (**Done**) ends
-  it.
+- The pen in the toolbar (**Customize strips**) switches every strip into edit mode: six dots before
+  each element show what can be dragged, **+ Add** adds an element, dragging one with the left
+  button moves it (also across the fader; while you drag, the strip already shows it where it would
+  land, faded, and the others make room; it goes to strips of the same model only, with own layouts
+  to its own strip only; the note under the strip says which), right-click hides it, and **Default**
+  brings back the model's default strip. The controls write nothing while you edit; the pen again
+  (**Done**) ends it.
 - Any number, switch, choice or read-only value of the device panel can go on a strip; the
   device name and lists such as the input mix stay in the panel.
 
@@ -190,9 +192,9 @@ window is made as large as the desk or the compact rows need and grows with them
 added, a strip that widens once its model is known) until you size it yourself; from then on the
 app keeps the size you chose.
 
-The toolbar shows the number of speakers (not in the narrowest window) and the average response
-time of the connected ones. So that it fits, the desk's window is at least 660 pixels wide at
-100 % scaling; the compact window can be narrower.
+The toolbar shows, after a small symbol, the average response time of the connected speakers. So
+that it fits, the desk's window is at least 660 pixels wide at 100 % scaling; the compact window
+can be narrower.
 
 ### Faders and knobs
 
@@ -215,7 +217,8 @@ which you can move anywhere, also beside the main window or onto another screen;
 opening it again brings it to the front. Its header shows name, model, firmware and the masked
 serial number; below it, tabs sort every setting the catalog knows for that model:
 
-- **Overview**: strip colour, the device name to change, presets, **EQ** and **Remove**,
+- **Overview**: strip colour, the device name to change, **EQ** and presets, and apart below
+  them **Remove**,
 - **Group**: which group the speaker is in and **Manage groups…**; while it is in one, also that
   group's settings (as in the groups window, without deleting) and **Apply to group** for each
   linked setting,
@@ -329,12 +332,13 @@ input B ("Crossover A", "Crossover B").
 ![The EQ window of a KH 750: the curves of EQ 2, EQ 3 and the crossovers with their sum, and the band table](docs/images/eq.png)
 
 - The graph shows every EQ of the output as its own curve and their sum as a thicker line, from
-  10 Hz to 24 kHz. The KH 750's crossovers lie one per input, so it shows a sum per input (input
-  B dashed). The curves are computed from the settings, not measured, as the speakers'
-  digital filters at 48 kHz (checked against measurements of every filter type). Each band has two
-  levels: **Level** lifts or lowers every frequency while the band is on, **Boost** is the
-  height of its filter (the peak or shelf); at the band's frequency both add up. For a shelving
-  filter the speakers' **Q** is its slope (1 is the steepest without overshoot), as measured.
+  10 Hz to 24 kHz, and at least ±12 dB, more where the bands need it. The KH 750's crossovers lie
+  one per input, so it shows a sum per input (input B dashed). The curves are computed from the
+  settings, not measured, as the speakers' digital filters at 48 kHz (checked against measurements
+  of every filter type). Each band has two levels: **Level** lifts or lowers every frequency while
+  the band is on, **Boost** is the height of its filter (the peak or shelf); at the band's frequency
+  both add up. For a shelving filter the speakers' **Q** is its slope (1 is the steepest without
+  overshoot), as measured.
 - Each band of the chosen EQ that is on is a point in its band's colour with its number inside;
   bands that are off have none and are switched on in the table. Drag a point to change
   frequency and boost, turn the mouse wheel over it to change Q. Level is changed in the table
@@ -438,6 +442,10 @@ it). Its settings stand in tabs:
 - the theme: like Windows (on Linux: like the system), light or dark,
 - the language: like Windows (on Linux: like the system), German or English. It changes at once. German shows a decimal
   comma; typed values take a comma or a point.
+- the button labels of the strips, the compact rows and the toolbar: text, text and symbols, or
+  symbols only (pointing at a button then shows its word). Where the window is too narrow for
+  text and symbols, the toolbar's left buttons show their symbols only, and if that is not
+  enough, the right ones too.
 
 **Colours** — each colour is a swatch; a click opens a colour wheel with a brightness slider and
 a field for a hex code such as `#a3a0d8` below it. Every section has a button that brings its
@@ -631,4 +639,5 @@ settings and a speaker simulator for the tests), `crates/app` (the window) and `
 ## Licence
 
 MIT, see [`LICENSE`](LICENSE). The licences of the bundled dependencies are in
-`THIRD-PARTY-LICENSES.html`; the Inter font is under the SIL Open Font License.
+`THIRD-PARTY-LICENSES.html`; the Inter font is under the SIL Open Font License, the button
+symbols come from Tabler Icons (MIT).

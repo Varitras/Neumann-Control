@@ -5,7 +5,8 @@
 
 use eframe::egui::{
     self, vec2, Align, Button, Color32, ComboBox, CornerRadius, CursorIcon, DragAndDrop, Label,
-    Layout, PointerButton, Rect, Response, RichText, Role, Sense, Ui, Vec2, WidgetInfo,
+    Layout, PointerButton, Rect, Response, RichText, Role, Sense, TextWrapMode, Ui, Vec2,
+    WidgetInfo, WidgetText,
 };
 use neumann_control_core::catalog::{Catalog, Entry, Kind};
 use neumann_control_core::settings::{DeskSettings, StripElement};
@@ -14,12 +15,14 @@ use neumann_control_core::ssc::wire::SscPath;
 use serde_json::Value;
 
 use super::fader::{self, Orientation, Scale, FADER_HEIGHT};
+use super::fader_line;
 use super::group_strip;
 use super::knob;
 use super::layout_menu::{self, Offer};
 use super::meters::{self, Meters};
 use super::named_region;
 use super::strip_drop::{self, Dragged, Geometry, Slot};
+use super::switches::{self, Look};
 use crate::display::shown_value;
 use crate::eq::has_eq;
 use crate::fader::{output_level_range, WHEEL_STEP_DB};
@@ -32,6 +35,7 @@ use crate::status_leds::{self, status_leds, ConnectionLed};
 use crate::strip_layout::{self, Area, LayoutChange, StripLayout};
 use crate::texts;
 use crate::ui_kit::theme::Tokens;
+use crate::ui_kit::{icons, labels};
 use crate::writes::{self, Intent};
 
 pub const STRIP_WIDTH: f32 = 140.0;
@@ -46,6 +50,8 @@ const GRIP_DOT_SPACING: f32 = 4.0;
 const GRIP_DOT_RADIUS: f32 = 1.2;
 const GRIP_WIDTH: f32 = GRIP_COLUMNS as f32 * GRIP_DOT_SPACING;
 const GRIP_HEIGHT: f32 = GRIP_ROWS as f32 * GRIP_DOT_SPACING;
+/// Between a chip and the grip of the next one while customising.
+const GRIP_GAP: f32 = 5.0;
 pub(super) const BORDER_WIDTH: f32 = 1.0;
 const LED_RADIUS: f32 = 3.5;
 const LED_SPACING: f32 = 6.0;
@@ -188,53 +194,59 @@ fn contents(
     let mut edit_group = false;
     // Framed in the strip's colour (its own, else its group's); none leaves the plain border.
     let color = color.unwrap_or(tokens.border);
-    let frame = group_strip::framed(ui, STRIP_WIDTH, color, |ui| {
-        if speaker.status == Status::Unreachable {
-            ui.multiply_opacity(UNREACHABLE_OPACITY);
-        }
-        let header = ui.horizontal(|ui| {
-            grip(ui, member, &tokens);
-            name(ui, speaker)
-        });
-        if let Some(group) = group {
-            edit_group = group_menu(ui, header.response.rect, group);
-        }
-        let open_panel = header.inner;
-        leds(ui, speaker, &tokens);
-        elements(
-            ui,
-            speaker,
-            &arrange(Area::Above),
-            &mut commands,
-            &mut wishes,
-        );
-        // While editing the fader is as still as the other controls.
-        fader = ui
-            .add_enabled_ui(!editing, |ui| {
-                level(ui, speaker, catalog, desk, &mut commands, &tokens);
-            })
-            .response
-            .rect;
-        if desk.show_response_times {
-            response_time(ui, speaker);
-        }
-        elements(
-            ui,
-            speaker,
-            &arrange(Area::Below),
-            &mut commands,
-            &mut wishes,
-        );
-        if let (true, Some(offers)) = (editing, offers) {
-            let applies = match desk.layouts_per_speaker {
-                true => texts::APPLIES_TO_THIS_SPEAKER.get().to_owned(),
-                false => texts::applies_to_every(speaker.product()),
-            };
-            edit_controls(ui, &applies, offers, &mut wishes);
-        }
-        message(ui, speaker, &tokens);
-        let details = ui.button(texts::DETAILS).clicked();
-        open_panel || details
+    // While customising, the grips stand in a margin of their own; the content keeps its width.
+    let gutter = if editing { EDIT_GUTTER } else { 0.0 };
+    let frame = group_strip::framed(ui, STRIP_WIDTH + gutter, color, |ui| {
+        with_gutter(ui, gutter, |ui| {
+            let top = ui.cursor().top();
+            if speaker.status == Status::Unreachable {
+                ui.multiply_opacity(UNREACHABLE_OPACITY);
+            }
+            let header = ui.horizontal(|ui| {
+                grip(ui, member, &tokens);
+                name(ui, speaker)
+            });
+            if let Some(group) = group {
+                edit_group = group_menu(ui, header.response.rect, group);
+            }
+            let open_panel = header.inner;
+            leds(ui, speaker, &tokens);
+            elements(
+                ui,
+                speaker,
+                &arrange(Area::Above),
+                &mut commands,
+                &mut wishes,
+            );
+            fader_line::align(ui, top);
+            // While editing the fader is as still as the other controls.
+            fader = ui
+                .add_enabled_ui(!editing, |ui| {
+                    level(ui, speaker, catalog, desk, &mut commands, &tokens);
+                })
+                .response
+                .rect;
+            if desk.show_response_times {
+                response_time(ui, speaker);
+            }
+            elements(
+                ui,
+                speaker,
+                &arrange(Area::Below),
+                &mut commands,
+                &mut wishes,
+            );
+            if let (true, Some(offers)) = (editing, offers) {
+                let applies = match desk.layouts_per_speaker {
+                    true => texts::APPLIES_TO_THIS_SPEAKER.get().to_owned(),
+                    false => texts::applies_to_every(speaker.product()),
+                };
+                edit_controls(ui, &applies, offers, &mut wishes);
+            }
+            message(ui, speaker, &tokens);
+            let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get()).clicked();
+            open_panel || details
+        })
     });
     if landing.is_some() && ui.input(|input| input.pointer.primary_released()) {
         wishes.layout = landing;
@@ -277,22 +289,27 @@ fn grip(ui: &mut Ui, member: &str, tokens: &Tokens) {
         .dnd_drag_source(id, member.to_owned(), |ui| {
             let size = vec2(GRIP_WIDTH, GRIP_HEIGHT);
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-            for row in 0..GRIP_ROWS {
-                for column in 0..GRIP_COLUMNS {
-                    let center = rect.left_top()
-                        + vec2(
-                            GRIP_DOT_SPACING * (column as f32 + 0.5),
-                            GRIP_DOT_SPACING * (row as f32 + 0.5),
-                        );
-                    ui.painter()
-                        .circle_filled(center, GRIP_DOT_RADIUS, tokens.text_dim);
-                }
-            }
+            paint_dots(ui, rect, tokens);
         })
         .response;
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, texts::MOVE_STRIP));
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+}
+
+/// The six dots of a grip in `rect`.
+fn paint_dots(ui: &Ui, rect: Rect, tokens: &Tokens) {
+    for row in 0..GRIP_ROWS {
+        for column in 0..GRIP_COLUMNS {
+            let center = rect.left_top()
+                + vec2(
+                    GRIP_DOT_SPACING * (column as f32 + 0.5),
+                    GRIP_DOT_SPACING * (row as f32 + 0.5),
+                );
+            ui.painter()
+                .circle_filled(center, GRIP_DOT_RADIUS, tokens.text_dim);
+        }
     }
 }
 
@@ -451,6 +468,7 @@ fn arrange_while_editing(
         ui.painter()
             .rect_filled(rect, CornerRadius::same(STRIP_RADIUS), cover);
     }
+    grip_beside(ui, rect);
     drag_handle(ui, rect, element, arrange.layout_key);
 }
 
@@ -572,8 +590,43 @@ fn button_row(
 ) {
     let catalog = arrange.catalog;
     let mut open_eq = false;
+    let in_bar = |drawn: &&Drawn| matches!(drawn, Drawn::Entry(entry) if is_mute(&entry.path));
+    // While editing, the row keeps the layout's order, so a dragged element lands where it shows.
+    let (mut bar, chips): (Vec<&Drawn>, Vec<&Drawn>) = match arrange.editing {
+        true => (Vec::new(), run.iter().collect()),
+        false => run.iter().partition(in_bar),
+    };
+    // The wide first segment is the mute of all outputs, the letters follow it.
+    bar.sort_by_key(|drawn| drawn.entry().and_then(|entry| mute_rank(&entry.path)));
+    if !bar.is_empty() {
+        let widths = switches::bar_widths(ui.available_width(), bar.len());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = switches::BAR_GAP;
+            for (place, (drawn, width)) in bar.iter().zip(widths).enumerate() {
+                let Drawn::Entry(entry) = drawn else {
+                    continue;
+                };
+                let name = button_text(entry);
+                let letter = (place > 0).then(|| bar_letter(entry));
+                let look = Look::Bar(width);
+                inline_cell(ui, drawn.element(), arrange, wishes, |ui, usable| {
+                    let path = entry.path.clone();
+                    switch(
+                        ui, speaker, catalog, commands, path, name, letter, usable, look,
+                    )
+                });
+            }
+        });
+    }
     ui.horizontal_wrapped(|ui| {
-        for drawn in run {
+        // Inside the row only: set on the strip, it kept the text below from wrapping.
+        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
+        ui.spacing_mut().item_spacing = switches::CHIP_GAP;
+        // While customising each chip's grip stands in the gap before it.
+        if arrange.editing {
+            ui.spacing_mut().item_spacing.x += GRIP_WIDTH + GRIP_GAP;
+        }
+        for drawn in chips {
             inline_cell(
                 ui,
                 drawn.element(),
@@ -581,20 +634,32 @@ fn button_row(
                 wishes,
                 |ui, usable| match drawn {
                     Drawn::Eq => {
-                        let eq = ui.add_enabled(usable, Button::new(texts::EQ));
+                        let eq = switches::chip_action(ui, icons::EQ, texts::EQ.get(), usable);
                         open_eq |= eq.clicked();
                         eq
                     }
                     Drawn::Entry(entry) => {
-                        let text = button_text(entry);
+                        let name = button_text(entry);
                         let path = entry.path.clone();
-                        toggle(ui, speaker, catalog, commands, path, text, usable)
+                        let look = Look::Chip;
+                        switch(
+                            ui, speaker, catalog, commands, path, name, None, usable, look,
+                        )
                     }
                 },
             );
         }
     });
     wishes.open_eq |= open_eq;
+}
+
+/// The KH 750's output mutes beside the wide one in the bar.
+fn bar_letter(entry: &Entry) -> &'static str {
+    if entry.path == paths::path(paths::MUTE_OUTPUT_B) {
+        texts::OUTPUT_B_LETTER.get()
+    } else {
+        texts::OUTPUT_A_LETTER.get()
+    }
 }
 
 /// The name from the panel, but some keep a short one of the strip's: identify to fit beside
@@ -678,7 +743,7 @@ fn level(
         .unwrap_or_default();
     // Top-aligned: the meter groups are taller than the fader (names, caption) and a centred
     // row would shift them against it and against each other.
-    let shown = ui
+    let (shown, response) = ui
         .with_layout(Layout::left_to_right(Align::Min), |ui| {
             let range = output_level_range();
             let scale = Scale {
@@ -686,16 +751,17 @@ fn level(
                 unit: &unit,
                 orientation: Orientation::Vertical,
             };
-            let shown = fader::show(ui, speaker, catalog, commands, device, scale);
+            let column = ui.vertical(|ui| {
+                let shown = fader::show(ui, speaker, catalog, commands, device, scale);
+                let value = device.map(|_| shown);
+                let response = fader::value_under(ui, value, &unit, Sense::click());
+                (shown, response)
+            });
             meters(ui, speaker, desk, tokens);
-            shown
+            column.inner
         })
         .inner;
-    let readout = device
-        .map(|_| texts::readout(shown, &unit))
-        .unwrap_or_default();
-    let label = Label::new(RichText::new(readout).monospace()).sense(Sense::click());
-    let response = ui.add(label).on_hover_text(texts::CONTROL_HINT);
+    let response = response.on_hover_text(texts::CONTROL_HINT);
     let entry_id = response.id.with(LEVEL_ENTRY_ID);
     let open_now = response.double_clicked() && device.is_some();
     let label = texts::LEVEL.get();
@@ -812,15 +878,79 @@ pub(super) fn toggle(
     text: &str,
     usable: bool,
 ) -> Response {
+    switch(
+        ui,
+        speaker,
+        catalog,
+        commands,
+        path,
+        text,
+        None,
+        usable,
+        Look::Plain,
+    )
+}
+
+/// A switch of the speaker in `look`, named `name` and showing it with its symbol as the labels
+/// setting says, or `letter` alone (the bar's "A"); a click asks for the opposite.
+#[allow(clippy::too_many_arguments)]
+fn switch(
+    ui: &mut Ui,
+    speaker: &mut SpeakerState,
+    catalog: &Catalog,
+    commands: &mut Vec<Command>,
+    path: SscPath,
+    name: &str,
+    letter: Option<&str>,
+    usable: bool,
+    look: Look,
+) -> Response {
     let current = speaker.values.get(&path).and_then(Value::as_bool);
     let enabled = usable && current.is_some() && writes::can_write(speaker, catalog, &path);
-    let button = Button::new(text).selected(current.unwrap_or(false));
-    let response = ui.add_enabled(enabled, button);
+    let on = current.unwrap_or(false);
+    let size = match look {
+        Look::Chip => switches::CHIP_TEXT_SIZE,
+        Look::Plain | Look::Bar(_) => labels::body_size(ui),
+    };
+    let (shown, hidden) = match (letter, symbol_of(&path)) {
+        (Some(letter), _) => (WidgetText::from(letter), false),
+        (None, Some(symbol)) => labels::shown(symbol, name, size, None),
+        (None, None) => (WidgetText::from(name), false),
+    };
+    let mute = is_mute(&path);
+    let response = switches::button(ui, shown, name, hidden, on, mute, enabled, look);
     if response.clicked() {
         let now = ui.input(|input| input.time);
         commands.extend(speaker.request(Intent::Toggle(path), catalog, now));
     }
     response
+}
+
+/// The symbol of a switch, where there is one; the others keep their word in every labels
+/// setting.
+pub(super) fn symbol_of(path: &SscPath) -> Option<char> {
+    if is_mute(path) {
+        return Some(icons::MUTE);
+    }
+    [
+        (paths::IDENTIFY, icons::IDENTIFY),
+        (paths::STANDBY_ENABLED, icons::STANDBY),
+    ]
+    .into_iter()
+    .find(|(switch, _)| *path == paths::path(switch))
+    .map(|(_, symbol)| symbol)
+}
+
+/// One of the speaker's mutes: all outputs, or the KH 750's A and B.
+pub(super) fn is_mute(path: &SscPath) -> bool {
+    mute_rank(path).is_some()
+}
+
+/// Where a mute stands in the bar: all outputs first, then A and B.
+fn mute_rank(path: &SscPath) -> Option<usize> {
+    [paths::MUTE, paths::MUTE_OUTPUT_A, paths::MUTE_OUTPUT_B]
+        .into_iter()
+        .position(|mute| *path == paths::path(mute))
 }
 
 fn message(ui: &mut Ui, speaker: &SpeakerState, tokens: &Tokens) {
@@ -832,4 +962,43 @@ fn message(ui: &mut Ui, speaker: &SpeakerState, tokens: &Tokens) {
 
 fn small_font(ui: &Ui) -> egui::FontId {
     egui::TextStyle::Small.resolve(ui.style())
+}
+
+/// Room left of the strip's content while customising, for the grips of its elements.
+const EDIT_GUTTER: f32 = 10.0;
+/// From an element's left edge to the middle of its grip.
+const GRIP_OFFSET: f32 = GRIP_WIDTH / 2.0 + 3.0;
+/// A grip stands at the middle of its element, but no lower than this below its top.
+const GRIP_MAX_DROP: f32 = 10.0;
+
+/// The six dots that mark an element as draggable while customising, left of it in the margin
+/// or the gap before it: the elements are still, and nothing else showed that they move.
+fn grip_beside(ui: &Ui, rect: Rect) {
+    let tokens = Tokens::current(ui.ctx());
+    let center = egui::pos2(
+        rect.left() - GRIP_OFFSET,
+        rect.center().y.min(rect.top() + GRIP_MAX_DROP),
+    );
+    paint_dots(
+        ui,
+        Rect::from_center_size(center, vec2(GRIP_WIDTH, GRIP_HEIGHT)),
+        &tokens,
+    );
+}
+
+/// Draws the strip's content `gutter` to the right, at its usual width.
+fn with_gutter<R>(ui: &mut Ui, gutter: f32, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    if gutter == 0.0 {
+        return contents(ui);
+    }
+    let width = STRIP_WIDTH - 2.0 * (f32::from(STRIP_MARGIN) + BORDER_WIDTH);
+    ui.horizontal_top(|ui| {
+        ui.add_space(gutter);
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            contents(ui)
+        })
+        .inner
+    })
+    .inner
 }

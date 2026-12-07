@@ -26,8 +26,8 @@ use serde_json::Value;
 fn strip_shows_name_and_level_and_panel_the_masked_serial() {
     let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     harness.get_by_label(KH120_DEVICE_NAME);
-    harness.get_by_label(&readout(100.0));
-    harness.get_by_label(&texts::speaker_count(1));
+    level_readout(&harness, 100.0);
+    assert_eq!(speaker_strips(&harness), 1);
     open_panel(&mut harness, KH120_DEVICE_NAME);
     harness.get_by_label_contains("KH 120 II ·");
     harness.get_by_label_contains(&mask_serial(SIMULATED_SERIAL));
@@ -86,12 +86,25 @@ fn fader_value_is_shown_at_the_handle_while_dragging() {
         .numeric_value()
         .unwrap();
     assert!(dragged < 100.0);
-    // Once under the fader, once at its handle.
-    assert_eq!(harness.query_all_by_label(&readout(dragged)).count(), 2);
+    // Once under the fader, once at its handle (drawn above the strip, outside its region).
+    let label = readout(dragged);
+    let shown: Vec<egui::Rect> = harness
+        .query_all_by_label(&label)
+        .map(|node| node.rect())
+        .collect();
+    assert_eq!(shown.len(), 2);
+    assert_eq!(speaker_readouts(&harness, dragged), 1);
     harness.drop_at(start + egui::vec2(0.0, 20.0));
     harness.run_steps(2);
     barrier(&simulator);
-    assert_eq!(harness.query_all_by_label(&readout(dragged)).count(), 1);
+    // Let go, the handle's is gone; the master now shows the new level as its loudest member's.
+    let after: Vec<egui::Rect> = harness
+        .query_all_by_label(&label)
+        .map(|node| node.rect())
+        .collect();
+    let at_handle = shown.iter().filter(|rect| !after.contains(rect)).count();
+    assert_eq!(at_handle, 1, "{shown:?} {after:?}");
+    assert_eq!(speaker_readouts(&harness, dragged), 1);
 }
 
 #[test]
@@ -149,7 +162,7 @@ fn escape_during_a_drag_sends_nothing() {
         "{:?}",
         level_sets(&simulator)
     );
-    harness.get_by_label(&readout(100.0));
+    level_readout(&harness, 100.0);
     // The next drag is a normal one again.
     harness.drag_at(start);
     harness.hover_at(start + egui::vec2(0.0, 20.0));
@@ -583,7 +596,7 @@ fn strip_shows_leds_knobs_fader_and_buttons() {
     harness.get_by_role_and_label(Role::Slider, STANDBY_TIME_LABEL);
     harness.get_by_label(texts::MUTE.get());
     harness.get_by_label(texts::IDENTIFY.get());
-    harness.get_by_label(&readout(100.0));
+    level_readout(&harness, 100.0);
 }
 
 #[test]
@@ -962,14 +975,18 @@ fn english_applies_at_once_and_is_saved() {
 fn toolbar_shows_average_response_time_until_turned_off() {
     let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     wait_until(&mut harness, "the average response time", |harness| {
-        harness.query_by_label_contains("Ø ").is_some()
+        harness
+            .query_by_label_contains(&format!("{} ", texts::RESPONSE_TIME))
+            .is_some()
     });
     open_settings_tab(&mut harness, texts::SETTINGS_DESK.get());
     harness
         .get_by_label(texts::SHOW_RESPONSE_TIMES.get())
         .click();
     harness.run_steps(2);
-    assert!(harness.query_by_label_contains("Ø ").is_none());
+    assert!(harness
+        .query_by_label_contains(&format!("{} ", texts::RESPONSE_TIME))
+        .is_none());
 }
 
 #[test]
@@ -1055,7 +1072,7 @@ fn fader_moves_ten_times_finer_with_shift() {
 #[test]
 fn double_click_on_the_level_readout_enters_a_value() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    let position = harness.get_by_label(&readout(100.0)).rect().center();
+    let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     harness.get_by_role(Role::TextInput).type_text("87.5");
@@ -1207,9 +1224,11 @@ fn input_source_caption_stays_on_one_line() {
     let (_simulator, _directory, harness) = connected_speaker(SimulatedModel::Kh120Ii);
     let caption = harness.get_by_label(texts::SOURCE_ANALOG.get()).rect();
     assert!(caption.width() > caption.height(), "{caption:?}");
-    let level = harness.get_by_label(&readout(100.0)).rect();
+    // The level stands under the fader, beside the meters' caption: they must not run into
+    // each other.
+    let level = level_readout(&harness, 100.0).rect();
     assert!(
-        caption.bottom() <= level.top(),
+        !caption.intersects(level),
         "caption {caption:?}, level {level:?}"
     );
 }

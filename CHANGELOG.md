@@ -2,10 +2,31 @@
 
 ## [Unreleased]
 
+### Added
+
+- Buttons can show their word, a symbol with the word, or the symbol alone: **Settings** →
+  **Appearance** → **Button labels**. With symbols alone, pointing at a button shows its word.
+- While you customize the strips, six dots before each element show what can be dragged.
+- An empty desk now offers **Find speakers** and **Enter an address by hand** in its middle.
+
 ### Changed
 
 - An own strip colour, in the groups window and in a speaker's panel, is chosen on the same
   colour wheel as the colours in the settings.
+- A muted speaker, group or master shows its **Mute** in red, so it stands out from other
+  switches that are on.
+- A strip's mutes stand together in one bar under the level; identify, auto standby and EQ are
+  smaller round buttons below it.
+- All faders of the desk start on one line, those of the group and master strips too.
+- Each strip shows its level right under its fader, the number large and the unit below it;
+  group and master strips show the unit too.
+- The toolbar shows the average response time with a small symbol instead of "Ø", and no longer
+  the number of speakers.
+- The standby countdown on the strip is now called **Standby in**.
+- The EQ graph starts at ±12 dB instead of ±24 dB, so small corrections are easier to see; it
+  still widens when bands need more.
+- In the device panel, **Remove** stands apart at the bottom, in red, and says that it only
+  forgets the speaker in this app.
 
 ### Fixed
 

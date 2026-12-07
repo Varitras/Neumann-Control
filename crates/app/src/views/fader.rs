@@ -4,9 +4,10 @@
 
 use std::ops::RangeInclusive;
 
+use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{
-    self, vec2, Align2, Area, CornerRadius, CursorIcon, Frame, Id, Label, Order, Rect, Response,
-    Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    self, vec2, Align2, Area, CornerRadius, CursorIcon, FontId, Frame, Id, Label, Order, Rect,
+    Response, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
 use neumann_control_core::catalog::Catalog;
 use neumann_control_core::speaker::Command;
@@ -38,6 +39,8 @@ const HANDLE_LABEL_GAP: f32 = 6.0;
 
 /// The upright fader's length; the whole range spans it.
 pub const FADER_HEIGHT: f32 = 200.0;
+/// The number of a fader's value under it, a little larger than body text.
+const VALUE_SIZE: f32 = 13.0;
 /// The lying fader's length in a compact row.
 const BAR_LENGTH: f32 = 160.0;
 /// Space between a lying fader and the value shown above its handle while dragging.
@@ -354,4 +357,35 @@ fn floating_value(ui: &Ui, id: Id, anchor: egui::Pos2, pivot: Align2, text: &str
             // One line: the area is narrow and would wrap the value letter by letter.
             Frame::popup(ui.style()).show(ui, |ui| ui.add(Label::new(text).extend()));
         });
+}
+
+/// A fader's value right under it: the number large, its unit small below, read out as one
+/// ("100,0 dB SPL"). Under the meters it stood a block away from the fader it belongs to.
+pub fn value_under(ui: &mut Ui, value: Option<f64>, unit: &str, sense: Sense) -> Response {
+    let Some(value) = value else {
+        return ui.add(Label::new("").sense(sense));
+    };
+    let tokens = Tokens::current(ui.ctx());
+    let small = egui::TextStyle::Small.resolve(ui.style()).size;
+    let line = |font_id: FontId, color| TextFormat {
+        font_id,
+        color,
+        ..Default::default()
+    };
+    let mut job = LayoutJob::default();
+    let number = texts::readout(value, "");
+    job.append(
+        number.trim(),
+        0.0,
+        line(FontId::monospace(VALUE_SIZE), tokens.text),
+    );
+    job.append(
+        &format!("\n{unit}"),
+        0.0,
+        line(FontId::proportional(small), tokens.text_dim),
+    );
+    let response = ui.add(Label::new(job).sense(sense).extend());
+    let spoken = texts::readout(value, unit);
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, &spoken));
+    response
 }

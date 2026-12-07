@@ -147,10 +147,26 @@ pub const SETTINGS_UNTOUCHABLE: Text = Text::new(
     "Einstellungsdatei nicht lesbar; Änderungen werden nicht gespeichert",
     "Settings file cannot be read; changes are not saved",
 );
-pub const NO_SPEAKERS: Text = Text::new(
-    "Keine Lautsprecher. „Suchen“ findet sie im Netz, „+ Adresse“ fügt einen von Hand hinzu.",
-    "No speakers. “Scan” finds them on the network, “+ Address” adds one by hand.",
+pub const BUTTON_LABELS: Text = Text::new("Beschriftung der Knöpfe", "Button labels");
+pub const LABELS_TEXT: Text = Text::new("Text", "Text");
+pub const LABELS_BOTH: Text = Text::new("Text und Symbole", "Text and symbols");
+pub const LABELS_SYMBOLS: Text = Text::new("Nur Symbole", "Symbols only");
+/// The help menu's word beside its symbol; alone the button keeps its "?".
+pub const HELP_WORD: Text = Text::new("Hilfe", "Help");
+/// The edit button's word beside its symbol; screen readers keep "Züge anpassen".
+pub const CUSTOMIZE_WORD: Text = Text::new("Anpassen", "Customize");
+pub const RESPONSE_TIME: Text = Text::new("Antwortzeit", "Response time");
+pub const RESPONSE_TIME_HINT: Text = Text::new(
+    "Mittlere Antwortzeit der Lautsprecher",
+    "Average response time of the speakers",
 );
+pub const NO_SPEAKERS: Text = Text::new("Noch keine Lautsprecher", "No speakers yet");
+pub const START_HINT: Text = Text::new(
+    "Lautsprecher im selben Netz findet die Suche von selbst.",
+    "The search finds speakers on the same network by itself.",
+);
+pub const START_SCAN: Text = Text::new("Lautsprecher suchen", "Find speakers");
+pub const START_ADDRESS: Text = Text::new("Adresse von Hand eingeben", "Enter an address by hand");
 pub const NO_SPEAKERS_COMPACT: Text = Text::new(
     "Keine Lautsprecher. „Kompakt“ (Strg+K) führt zurück zum Pult, dort „Suchen“ oder „+ Adresse“.",
     "No speakers. “Compact” (Ctrl+K) goes back to the desk, where “Scan” or “+ Address” add them.",
@@ -160,6 +176,9 @@ pub const MUTE: Text = Text::new("Stumm", "Mute");
 pub const IDENTIFY: Text = Text::new("Ident.", "Ident.");
 /// The KH 750's outputs A and B on a strip, beside its own mute.
 pub const MUTE_OUTPUT_A: Text = Text::new("Stumm A", "Mute A");
+/// "Mute A" and "Mute B" beside the wide "Mute" in a strip's mute bar.
+pub const OUTPUT_A_LETTER: Text = Text::new("A", "A");
+pub const OUTPUT_B_LETTER: Text = Text::new("B", "B");
 pub const MUTE_OUTPUT_B: Text = Text::new("Stumm B", "Mute B");
 pub const LEVEL: Text = Text::new("Pegel", "Level");
 pub const CLIP: Text = Text::new("Übersteuert", "Clipping");
@@ -535,6 +554,10 @@ pub const ALREADY_ADDED: Text = Text::new("bereits hinzugefügt", "already added
 
 pub const REMOVE: Text = Text::new("Entfernen", "Remove");
 pub const REMOVE_TITLE: Text = Text::new("Lautsprecher entfernen?", "Remove speaker?");
+pub const REMOVE_HINT: Text = Text::new(
+    "Vergisst den Lautsprecher in diesem Programm; am Gerät ändert sich nichts.",
+    "Forgets the speaker in this program; nothing changes on the device.",
+);
 
 pub const UNREACHABLE: Text = Text::new(
     "nicht erreichbar (aus oder Standby)",
@@ -611,16 +634,6 @@ pub fn eq_input_sum(input: &str) -> String {
     pick(format!("Summe {input}"), format!("Sum {input}"))
 }
 
-pub fn speaker_count(count: usize) -> String {
-    pick(
-        format!("{count} Lautsprecher"),
-        match count {
-            1 => format!("{count} speaker"),
-            _ => format!("{count} speakers"),
-        },
-    )
-}
-
 pub fn all_values_title(name: &str) -> String {
     pick(
         format!("Alle Werte – {name}"),
@@ -685,7 +698,7 @@ pub fn meter_floor(db: f64) -> String {
 
 /// The toolbar's average over all connected speakers.
 pub fn average_response_time(milliseconds: u128) -> String {
-    format!("Ø {milliseconds} ms")
+    format!("{RESPONSE_TIME} {milliseconds} ms")
 }
 
 /// Names a group's link button for screen readers, apart from the strips' own buttons.
@@ -720,11 +733,6 @@ pub fn response_time(milliseconds: u128) -> String {
 /// How far a group or master fader has moved while it is dragged.
 pub fn level_move(moved: f64) -> String {
     number_text(format!("{moved:+.1} dB"))
-}
-
-/// A group's or the master's level, without unit: it moves several speakers by the same amount.
-pub fn shared_readout(value: f64) -> String {
-    one_decimal(value)
 }
 
 pub fn readout(value: f64, unit: &str) -> String {
@@ -1341,7 +1349,6 @@ mod tests {
         assert_eq!(MUTE.get(), "Stumm");
         set_language(Language::English);
         assert_eq!(MUTE.get(), "Mute");
-        assert_eq!(speaker_count(1), "1 speaker");
         set_language(Language::German);
         assert_eq!(MUTE.to_string(), "Stumm");
         assert_eq!(readout(87.5, "dB SPL"), "87,5 dB SPL");
