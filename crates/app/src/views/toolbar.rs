@@ -25,10 +25,6 @@ const PEN_WIDTH: f32 = 3.5;
 const PEN_TIP_LENGTH: f32 = 3.5;
 /// A separator with the item spacing on both sides.
 const SEPARATOR_ROOM: f32 = 16.0;
-/// A symbol beside a word, in body text sizes, with the gap to the word.
-const SYMBOL_ROOM: f32 = 1.6;
-/// The response time with its symbol, about "⚡ 99 ms".
-const RESPONSE_TIME_ROOM: f32 = 60.0;
 /// The plus of "+ Adresse", left out beside the plus symbol.
 const ADD_PREFIX: &str = "+ ";
 
@@ -238,35 +234,53 @@ fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> ButtonLabels {
     if chosen != ButtonLabels::TextAndSymbols {
         return chosen;
     }
-    let mut words = vec![
-        texts::HELP_WORD.get(),
-        texts::SETTINGS.get(),
-        texts::HISTORY.get(),
-        texts::COMPACT.get(),
+    // Every button as it would be drawn with words and symbols, measured, not estimated: an
+    // estimate fell back to symbols in windows with room for both.
+    let mut buttons = vec![
+        (icons::HELP, texts::HELP_WORD.get()),
+        (icons::SETTINGS, texts::SETTINGS.get()),
+        (icons::HISTORY, texts::HISTORY.get()),
+        (icons::COMPACT, texts::COMPACT.get()),
     ];
     if facts.dimmed {
-        words.push(texts::DIM.get());
+        buttons.push((icons::DIM, texts::DIM.get()));
     }
     if !facts.compact {
-        words.extend([
-            texts::SCAN.get(),
-            texts::ADD_ADDRESS.get(),
-            texts::GROUPS.get(),
-            texts::CUSTOMIZE_WORD.get(),
+        buttons.extend([
+            (icons::EDIT, texts::CUSTOMIZE_WORD.get()),
+            (icons::SEARCH, texts::SCAN.get()),
+            (icons::ADD, texts::ADD_ADDRESS.get()),
+            (icons::GROUPS, texts::GROUPS.get()),
         ]);
     }
-    let padding = ui.spacing().button_padding.x * 2.0 + ui.spacing().item_spacing.x;
-    let symbol = labels::body_size(ui) * SYMBOL_ROOM;
-    let buttons: f32 = words
+    let spacing = ui.spacing();
+    let padding = 2.0 * spacing.button_padding.x;
+    let widths: f32 = buttons
         .iter()
-        .map(|word| text_width(ui, word) + symbol + padding)
+        .map(|(symbol, word)| galley_width(ui, shown(ui, chosen, *symbol, word).0) + padding)
         .sum();
+    let response_time = facts.average_response_time.map_or(0.0, |_| {
+        galley_width(ui, format!("{} 999 ms", icons::RESPONSE_TIME).into())
+    });
     let count = text_width(ui, &texts::speaker_count(facts.speaker_count));
-    let needed = buttons + count + SEPARATOR_ROOM * 2.0 + RESPONSE_TIME_ROOM;
+    // One gap after every widget, the separators, and the gap between the two sides.
+    let gaps = spacing.item_spacing.x * (buttons.len() as f32 + 3.0);
+    let needed = widths + response_time + count + gaps + 2.0 * SEPARATOR_ROOM;
     match needed <= ui.available_width() {
         true => chosen,
         false => ButtonLabels::Symbols,
     }
+}
+
+fn galley_width(ui: &Ui, text: WidgetText) -> f32 {
+    text.into_galley(
+        ui,
+        Some(TextWrapMode::Extend),
+        f32::INFINITY,
+        TextStyle::Button,
+    )
+    .size()
+    .x
 }
 
 /// "Züge anpassen" / "Fertig" as a drawn pen, not a word: the narrowest window has no room for

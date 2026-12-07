@@ -3,6 +3,7 @@
 
 use crate::support::*;
 use eframe::egui::accesskit::Role;
+use eframe::egui::{Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use neumann_control_app::app::NeumannApp;
@@ -57,5 +58,59 @@ fn buttons_with_symbols_alone_keep_their_words() {
                 .is_some(),
             "{word}"
         );
+    }
+}
+
+/// Where the window has room, the toolbar shows words and symbols; it fell back to symbols alone
+/// already in windows that had room for both (its estimate was a sixth too high).
+#[test]
+fn the_toolbar_shows_words_with_symbols_where_they_fit() {
+    let (_simulator, _directory, mut harness) = desk_with(ButtonLabels::TextAndSymbols);
+    harness.set_size(eframe::egui::vec2(1000.0, 700.0));
+    // The widest toolbar: with "Dim", which shows while dimmed.
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::D);
+    wait_for_label(&mut harness, texts::DIM.get());
+    harness.run_steps(4);
+    let scan = harness
+        .get_by_role_and_label(Role::Button, texts::SCAN.get())
+        .rect();
+    assert!(
+        scan.width() > 2.0 * scan.height(),
+        "only the symbol: {scan:?}"
+    );
+}
+
+/// Around the width where words and symbols just fit, no toolbar button runs into another or
+/// past the window: the measurement errs on the safe side.
+#[test]
+fn the_toolbar_never_overlaps_while_falling_back() {
+    let (_simulator, _directory, mut harness) = desk_with(ButtonLabels::TextAndSymbols);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::D);
+    wait_for_label(&mut harness, texts::DIM.get());
+    let names = [
+        texts::SCAN.get(),
+        texts::ADD_ADDRESS.get(),
+        texts::GROUPS.get(),
+        texts::CUSTOMIZE_STRIPS.get(),
+        texts::DIM.get(),
+        texts::COMPACT.get(),
+        texts::HISTORY.get(),
+        texts::SETTINGS.get(),
+        texts::HELP.get(),
+    ];
+    for width in (860..=1100).step_by(20) {
+        harness.set_size(eframe::egui::vec2(width as f32, 700.0));
+        harness.run_steps(4);
+        let rects: Vec<eframe::egui::Rect> = names
+            .iter()
+            .map(|name| harness.get_by_role_and_label(Role::Button, name).rect())
+            .collect();
+        for (index, rect) in rects.iter().enumerate() {
+            assert!(rect.right() <= width as f32, "{} at {width}", names[index]);
+            for (later, other) in rects.iter().enumerate().skip(index + 1) {
+                let message = format!("{} and {} at {width}", names[index], names[later]);
+                assert!(!rect.intersects(*other), "{message}");
+            }
+        }
     }
 }
