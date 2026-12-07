@@ -26,7 +26,9 @@ use crate::state::{SpeakerKey, SpeakerState, Status};
 use crate::strip_layout::{self, LayoutChange};
 use crate::texts;
 use crate::ui_kit::theme::{group_color_count, tint_color};
+use crate::views::add_address::AddAddressForm;
 use crate::views::group_strip::{self, GroupStripResponse, MasterResponse};
+use crate::views::start::{self, StartAction};
 use crate::views::strip::{self, StripView};
 use crate::views::system_strip::{self, SystemStrip, SystemStripResponse};
 use crate::window_fit::wanted_size;
@@ -101,7 +103,12 @@ impl NeumannApp {
     pub(super) fn show_desk(&mut self, ui: &mut Ui) {
         let no_speakers = self.speakers.is_empty();
         if no_speakers {
-            ui.weak(texts::NO_SPEAKERS);
+            let centred = !self.system_strip_on();
+            match start::show(ui, centred, self.scan.is_some()) {
+                StartAction::Scan => self.start_scan(),
+                StartAction::AddAddress => self.add_address = Some(AddAddressForm::default()),
+                StartAction::None => {}
+            }
             // The Windows strip needs no speaker.
             if !self.system_strip_on() {
                 self.watch_fit(ui.ctx());

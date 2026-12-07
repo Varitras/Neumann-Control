@@ -147,10 +147,13 @@ pub const SETTINGS_UNTOUCHABLE: Text = Text::new(
     "Einstellungsdatei nicht lesbar; Änderungen werden nicht gespeichert",
     "Settings file cannot be read; changes are not saved",
 );
-pub const NO_SPEAKERS: Text = Text::new(
-    "Keine Lautsprecher. „Suchen“ findet sie im Netz, „+ Adresse“ fügt einen von Hand hinzu.",
-    "No speakers. “Scan” finds them on the network, “+ Address” adds one by hand.",
+pub const NO_SPEAKERS: Text = Text::new("Noch keine Lautsprecher", "No speakers yet");
+pub const START_HINT: Text = Text::new(
+    "Lautsprecher im selben Netz findet die Suche von selbst.",
+    "The search finds speakers on the same network by itself.",
 );
+pub const START_SCAN: Text = Text::new("Lautsprecher suchen", "Find speakers");
+pub const START_ADDRESS: Text = Text::new("Adresse von Hand eingeben", "Enter an address by hand");
 pub const NO_SPEAKERS_COMPACT: Text = Text::new(
     "Keine Lautsprecher. „Kompakt“ (Strg+K) führt zurück zum Pult, dort „Suchen“ oder „+ Adresse“.",
     "No speakers. “Compact” (Ctrl+K) goes back to the desk, where “Scan” or “+ Address” add them.",

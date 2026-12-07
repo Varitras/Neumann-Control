@@ -598,12 +598,7 @@ impl NeumannApp {
             dimmed: self.is_dimmed(),
         };
         match toolbar::show(ui, &facts) {
-            ToolbarAction::Scan => {
-                self.notice = None;
-                self.scan = Some(self.spawner.scan());
-                self.scan_silent = false;
-                self.scan_choice = Some(ScanChoice::Scanning);
-            }
+            ToolbarAction::Scan => self.start_scan(),
             ToolbarAction::AddAddress => self.add_address = Some(AddAddressForm::default()),
             ToolbarAction::Groups => self.open_groups(None, false),
             ToolbarAction::Settings => {
@@ -927,6 +922,14 @@ impl NeumannApp {
                 self.save_settings();
             }
         }
+    }
+
+    /// A scan from the toolbar or the empty desk: its choices show in the scan dialog.
+    pub(super) fn start_scan(&mut self) {
+        self.notice = None;
+        self.scan = Some(self.spawner.scan());
+        self.scan_silent = false;
+        self.scan_choice = Some(ScanChoice::Scanning);
     }
 
     fn average_response_time(&self) -> Option<Duration> {

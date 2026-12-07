@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::support::*;
+use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use neumann_control_app::app::NeumannApp;
@@ -94,6 +95,25 @@ fn scan_shows_choices_without_adding_speakers() {
     harness.get_by_label(&texts::speaker_count(0));
     assert!(settings::load(&path).manual.is_empty());
     assert!(simulator.requests().is_empty());
+}
+
+/// A desk without speakers leads to the first step itself: the search, or an address by hand.
+#[test]
+fn an_empty_desk_offers_the_search_and_an_address() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = settings_file(directory.path(), Vec::new());
+    let mut harness = harness(path, Vec::new());
+    harness.get_by_label(texts::NO_SPEAKERS.get());
+    harness
+        .get_by_role_and_label(Role::Button, texts::START_SCAN.get())
+        .click();
+    wait_for_label(&mut harness, texts::NOTHING_FOUND.get());
+    harness.get_by_label(texts::CANCEL.get()).click();
+    harness.run_steps(2);
+    harness
+        .get_by_role_and_label(Role::Button, texts::START_ADDRESS.get())
+        .click();
+    wait_for_label(&mut harness, texts::ADD_ADDRESS_TITLE.get());
 }
 
 #[test]
