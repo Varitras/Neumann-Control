@@ -20,9 +20,13 @@ use neumann_control_core::catalog::{EQ_FREQUENCY_MAX_HZ, EQ_FREQUENCY_MIN_HZ};
 use neumann_control_core::settings::BandCurves;
 
 const GRAPH_HEIGHT: f32 = 300.0;
-/// The dB axis shows at least ±24 dB and grows in 6 dB steps to fit the curves.
-const DB_SPAN_MIN: f64 = 24.0;
+/// The dB axis shows at least ±12 dB and grows in 6 dB steps to fit the curves: room corrections
+/// of a few dB were a flat line on ±24 dB.
+const DB_SPAN_MIN: f64 = 12.0;
 const DB_GRID: f64 = 6.0;
+/// Up to this span a grid line every `DB_GRID`; wider axes get a coarser grid so the labels stay
+/// apart.
+const DB_GRID_FINE_UP_TO: f64 = 24.0;
 const FREQUENCY_MARKS: [f64; 10] = [
     20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0,
 ];
@@ -219,7 +223,7 @@ fn db_span(graph: &Graph) -> f64 {
 
 /// A grid line every 6 dB up to ±24 dB, coarser on a wider axis so the labels stay apart.
 fn db_grid(span: f64) -> f64 {
-    DB_GRID * (span / DB_SPAN_MIN).ceil()
+    DB_GRID * (span / DB_GRID_FINE_UP_TO).ceil()
 }
 
 fn paint_grid(ui: &Ui, axes: &Axes, tokens: &Tokens) {
@@ -554,5 +558,41 @@ mod tests {
         let mut off = points;
         off[1].enabled = false;
         assert_eq!(topmost_band_at(&off, &axes, spot), Some(0));
+    }
+
+    fn graph_of(points: &[GraphPoint]) -> Graph<'_> {
+        Graph {
+            id: Id::NULL,
+            frequencies: &[],
+            curves: &[],
+            sums: &[],
+            compared: &[],
+            band_curves: &[],
+            band_curve_mode: BandCurves::default(),
+            points,
+            selected: 0,
+            editable: false,
+            gain_range: -18.0..=18.0,
+            q_range: 0.1..=10.0,
+        }
+    }
+
+    /// Room corrections of a few dB fill the graph: the axis starts at ±12 dB, not ±24, and
+    /// grows in 6 dB steps where bands ask for more.
+    #[test]
+    fn small_corrections_get_a_narrow_axis() {
+        assert_eq!(
+            db_span(&graph_of(&[point(100.0, -3.0), point(1000.0, 2.0)])),
+            12.0
+        );
+        assert_eq!(db_span(&graph_of(&[point(100.0, 15.0)])), 18.0);
+    }
+
+    /// A grid line every 6 dB up to ±24 dB, coarser beyond.
+    #[test]
+    fn the_grid_stays_fine_up_to_24_db() {
+        assert_eq!(db_grid(12.0), 6.0);
+        assert_eq!(db_grid(24.0), 6.0);
+        assert_eq!(db_grid(30.0), 12.0);
     }
 }
