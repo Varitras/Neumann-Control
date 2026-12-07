@@ -150,8 +150,8 @@ Each speaker has a channel strip:
 - its name (click it to open the device panel) and a grip to drag the strip elsewhere,
 - four LEDs: connection, clip, device warning, and LOCAL (the rear CONTROL switch locks writing),
 - by default the **Input interface** (a choice), the **Current input** and the standby countdown
-  (**Standby in**); set-up values such as the delay, the standby time and the logo brightness are in
-  the device panel,
+  (**Standby in**); set-up values such as the delay, the standby time and the logo brightness are
+  in the device panel,
 - the output level fader (0–120 dB SPL in 0.5 dB steps) with its value below,
 - input meters for channels A and B with clip lamps; the KH 750 also shows its output meters A, B
   and Sub, captioned "Out". A thin line marks each meter's peak of the last 1.5 seconds, and the
@@ -173,13 +173,13 @@ speaker shows its model's layout; the own ones are kept for the next time.
 - Right-click a knob or button on a strip to **Hide** it, **Swap for…** another setting, or move it
   up or down (past the fader too). Right-click a row in the device panel to put it on the strip
   (**Add to strip**) or take it off.
-- The pen in the toolbar (**Customize strips**) switches every strip into edit mode: six dots
-  before each element show what can be dragged, **+ Add** adds an element, dragging one with the left button moves it (also across the fader; while you
-  drag, the strip already shows it where it would land, faded, and the others make room; it
-  goes to strips of the same model only, with own layouts to its own strip only; the note under
-  the strip says which), right-click hides it, and **Default** brings back the
-  model's default strip. The controls write nothing while you edit; the pen again (**Done**) ends
-  it.
+- The pen in the toolbar (**Customize strips**) switches every strip into edit mode: six dots before
+  each element show what can be dragged, **+ Add** adds an element, dragging one with the left
+  button moves it (also across the fader; while you drag, the strip already shows it where it would
+  land, faded, and the others make room; it goes to strips of the same model only, with own layouts
+  to its own strip only; the note under the strip says which), right-click hides it, and **Default**
+  brings back the model's default strip. The controls write nothing while you edit; the pen again
+  (**Done**) ends it.
 - Any number, switch, choice or read-only value of the device panel can go on a strip; the
   device name and lists such as the input mix stay in the panel.
 
@@ -192,8 +192,9 @@ window is made as large as the desk or the compact rows need and grows with them
 added, a strip that widens once its model is known) until you size it yourself; from then on the
 app keeps the size you chose.
 
-The toolbar shows, after a small symbol, the average response time of the connected speakers. So that it fits, the desk's window is at least 660 pixels wide at
-100 % scaling; the compact window can be narrower.
+The toolbar shows, after a small symbol, the average response time of the connected speakers. So
+that it fits, the desk's window is at least 660 pixels wide at 100 % scaling; the compact window
+can be narrower.
 
 ### Faders and knobs
 
@@ -331,12 +332,13 @@ input B ("Crossover A", "Crossover B").
 ![The EQ window of a KH 750: the curves of EQ 2, EQ 3 and the crossovers with their sum, and the band table](docs/images/eq.png)
 
 - The graph shows every EQ of the output as its own curve and their sum as a thicker line, from
-  10 Hz to 24 kHz, and at least ±12 dB, more where the bands need it. The KH 750's crossovers lie one per input, so it shows a sum per input (input
-  B dashed). The curves are computed from the settings, not measured, as the speakers'
-  digital filters at 48 kHz (checked against measurements of every filter type). Each band has two
-  levels: **Level** lifts or lowers every frequency while the band is on, **Boost** is the
-  height of its filter (the peak or shelf); at the band's frequency both add up. For a shelving
-  filter the speakers' **Q** is its slope (1 is the steepest without overshoot), as measured.
+  10 Hz to 24 kHz, and at least ±12 dB, more where the bands need it. The KH 750's crossovers lie
+  one per input, so it shows a sum per input (input B dashed). The curves are computed from the
+  settings, not measured, as the speakers' digital filters at 48 kHz (checked against measurements
+  of every filter type). Each band has two levels: **Level** lifts or lowers every frequency while
+  the band is on, **Boost** is the height of its filter (the peak or shelf); at the band's frequency
+  both add up. For a shelving filter the speakers' **Q** is its slope (1 is the steepest without
+  overshoot), as measured.
 - Each band of the chosen EQ that is on is a point in its band's colour with its number inside;
   bands that are off have none and are switched on in the table. Drag a point to change
   frequency and boost, turn the mouse wheel over it to change Q. Level is changed in the table

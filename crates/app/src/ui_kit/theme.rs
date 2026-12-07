@@ -302,10 +302,10 @@ const GROUP_COLORS: [Color32; 6] = [
     Color32::from_rgb(212, 83, 126),
 ];
 
-/// The colour a strip is drawn in; `None` for a strip without one.
 /// The text on a mute that is on.
 pub const MUTED_TEXT: Color32 = Color32::WHITE;
 
+/// The colour a strip is drawn in; `None` for a strip without one.
 pub fn tint_color(context: &Context, tint: &Tint) -> Option<Color32> {
     match tint {
         Tint::Palette(index) => Some(group_color(context, *index)),

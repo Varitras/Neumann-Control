@@ -144,10 +144,10 @@ fn every_fader_of_the_desk_starts_on_one_line() {
     }
 }
 
-/// The group's and the master's level carry the unit on one line, as the speakers' do: in the
-/// narrow strips "100,0 dB SPL" broke after "dB".
+/// The group's and the master's level look like the speakers': the number, its unit below. In
+/// the narrow strips "100,0 dB SPL" once broke after "dB" instead.
 #[test]
-fn every_level_readout_stays_on_one_line() {
+fn every_level_readout_has_the_same_shape() {
     let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
     harness.run_steps(4);
     let heights: Vec<f32> = harness

@@ -1,9 +1,10 @@
-//! The top bar: "Suchen", "+ Adresse", "Gruppen", a notice when something failed, and at the right the average response time, the pen (edit the strips), "Dim" while
-//! dimmed, "Kompakt", "Verlauf", "Einstellungen" and "?" with the manual, the wiki and "Über
-//! Neumann Control" (one small button:
-//! the narrowest window has no room for two). The compact window is narrow, so there only the
-//! notice and the right side without the pen remain; adding speakers and groups and
-//! editing the strips are the desk's job.
+//! The top bar: "Suchen", "+ Adresse", "Gruppen", a notice when something failed, and at the
+//! right the average response time, customising the strips, "Dim" while dimmed, "Kompakt",
+//! "Verlauf", "Einstellungen" and help with the manual, the wiki and "Über Neumann Control".
+//! With words alone, help is a "?" and customising a drawn pen: the narrowest window has no room
+//! for two more words. The compact window is narrow, so there only the notice and the right side
+//! without customising remain; adding speakers and groups and editing the strips are the desk's
+//! job.
 
 use std::time::Duration;
 
