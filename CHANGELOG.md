@@ -18,7 +18,8 @@
 - A strip's mutes stand together in one bar under the level; identify, auto standby and EQ are
   smaller round buttons below it.
 - All faders of the desk start on one line, those of the group and master strips too.
-- Group and master strips show their level with its unit, like the speaker strips.
+- Each strip shows its level right under its fader, the number large and the unit below it;
+  group and master strips show the unit too.
 - The toolbar shows the average response time with a small symbol instead of "Ø", and no longer
   the number of speakers.
 - The standby countdown on the strip is now called **Standby in**.

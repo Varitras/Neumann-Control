@@ -160,6 +160,37 @@ fn every_level_readout_stays_on_one_line() {
     }
 }
 
+/// Every level stands right under its own fader, the speakers' too: it used to stand under the
+/// meters, a block away from the fader it belongs to.
+#[test]
+fn every_level_stands_right_under_its_fader() {
+    let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
+    harness.run_steps(4);
+    let faders: Vec<egui::Rect> = [
+        texts::LEVEL.get().to_owned(),
+        texts::group_level(GROUP_NAME),
+    ]
+    .iter()
+    .flat_map(|label| {
+        harness
+            .query_all_by_role_and_label(Role::Slider, label)
+            .map(|node| node.rect())
+            .collect::<Vec<_>>()
+    })
+    .collect();
+    let readouts: Vec<egui::Rect> = harness
+        .query_all_by_label(&readout(100.0))
+        .map(|node| node.rect())
+        .collect();
+    for fader in &faders {
+        let below = readouts.iter().find(|readout| {
+            readout.left() <= fader.center().x && fader.center().x <= readout.right()
+        });
+        let below = below.unwrap_or_else(|| panic!("no level under the fader at {fader:?}"));
+        assert!(below.top() - fader.bottom() < 12.0, "{fader:?} {below:?}");
+    }
+}
+
 /// A change in the groups window counts at once; deleting asks first.
 #[test]
 fn the_groups_window_renames_and_deletes() {

@@ -1224,9 +1224,11 @@ fn input_source_caption_stays_on_one_line() {
     let (_simulator, _directory, harness) = connected_speaker(SimulatedModel::Kh120Ii);
     let caption = harness.get_by_label(texts::SOURCE_ANALOG.get()).rect();
     assert!(caption.width() > caption.height(), "{caption:?}");
+    // The level stands under the fader, beside the meters' caption: they must not run into
+    // each other.
     let level = level_readout(&harness, 100.0).rect();
     assert!(
-        caption.bottom() <= level.top(),
+        !caption.intersects(level),
         "caption {caption:?}, level {level:?}"
     );
 }

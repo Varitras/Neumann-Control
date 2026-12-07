@@ -116,8 +116,8 @@ fn group_contents(
         let vertical = Orientation::Vertical;
         fader_line::align(ui, top);
         response.level = fader::shared(ui, &label, level, range, vertical, texts::level_move);
-        let readout = shared_readout(level);
-        ui.add(egui::Label::new(RichText::new(readout).monospace()));
+        let value = level.map(|level| level.reference);
+        fader::value_under(ui, value, &level_unit(), egui::Sense::hover());
         response.mute = mute_button(ui, &texts::group_mute(&group.name), muted);
         let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get());
         let label = texts::group_details(&group.name);
@@ -152,8 +152,8 @@ pub fn master(
         let vertical = Orientation::Vertical;
         fader_line::align(ui, top);
         response.level = fader::shared(ui, label, level, range, vertical, texts::level_move);
-        let readout = shared_readout(level);
-        ui.add(egui::Label::new(RichText::new(readout).monospace()));
+        let value = level.map(|level| level.reference);
+        fader::value_under(ui, value, &level_unit(), egui::Sense::hover());
         response.mute = mute_button(ui, texts::MUTE_ALL.get(), muted);
     });
     response
@@ -161,11 +161,15 @@ pub fn master(
 
 /// The loudest member's level, with the unit the speakers' own strips show.
 pub(super) fn shared_readout(level: Option<&SharedLevel>) -> String {
-    let unit = paths::catalog_entry(Catalog::embedded(), &paths::path(paths::OUTPUT_LEVEL))
-        .and_then(|entry| entry.unit.clone())
-        .unwrap_or_default();
     level
-        .map(|level| texts::readout(level.reference, &unit))
+        .map(|level| texts::readout(level.reference, &level_unit()))
+        .unwrap_or_default()
+}
+
+/// The unit of the speakers' level, as the catalog has it.
+fn level_unit() -> String {
+    paths::catalog_entry(Catalog::embedded(), &paths::path(paths::OUTPUT_LEVEL))
+        .and_then(|entry| entry.unit.clone())
         .unwrap_or_default()
 }
 

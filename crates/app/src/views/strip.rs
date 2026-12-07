@@ -740,7 +740,7 @@ fn level(
         .unwrap_or_default();
     // Top-aligned: the meter groups are taller than the fader (names, caption) and a centred
     // row would shift them against it and against each other.
-    let shown = ui
+    let (shown, response) = ui
         .with_layout(Layout::left_to_right(Align::Min), |ui| {
             let range = output_level_range();
             let scale = Scale {
@@ -748,16 +748,17 @@ fn level(
                 unit: &unit,
                 orientation: Orientation::Vertical,
             };
-            let shown = fader::show(ui, speaker, catalog, commands, device, scale);
+            let column = ui.vertical(|ui| {
+                let shown = fader::show(ui, speaker, catalog, commands, device, scale);
+                let value = device.map(|_| shown);
+                let response = fader::value_under(ui, value, &unit, Sense::click());
+                (shown, response)
+            });
             meters(ui, speaker, desk, tokens);
-            shown
+            column.inner
         })
         .inner;
-    let readout = device
-        .map(|_| texts::readout(shown, &unit))
-        .unwrap_or_default();
-    let label = Label::new(RichText::new(readout).monospace()).sense(Sense::click());
-    let response = ui.add(label).on_hover_text(texts::CONTROL_HINT);
+    let response = response.on_hover_text(texts::CONTROL_HINT);
     let entry_id = response.id.with(LEVEL_ENTRY_ID);
     let open_now = response.double_clicked() && device.is_some();
     let label = texts::LEVEL.get();
