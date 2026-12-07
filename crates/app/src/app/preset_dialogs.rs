@@ -14,7 +14,7 @@ use crate::presets::{capture, chosen_by_default, plan, presettable, saved_value}
 use crate::state::SpeakerKey;
 use crate::texts;
 use crate::views::preset_dialog::{
-    self, Changes, ComparedChange, LoadAction, LoadView, SaveAction, SaveRow,
+    self, Changes, ComparedChange, LoadAction, LoadView, SaveAction, SaveContents, SaveRow,
 };
 use crate::writes::{self, Intent};
 
@@ -147,7 +147,8 @@ impl NeumannApp {
             .iter()
             .any(|preset| preset.name == name.trim() && preset.product == product);
         let title = texts::SAVE_PRESET_TITLE.get();
-        match preset_dialog::save_body(ui, title, &rows, &mut name, replacing) {
+        match preset_dialog::save_body(ui, title, SaveContents::Chosen(&rows), &mut name, replacing)
+        {
             SaveAction::None => {}
             SaveAction::Toggle(place, on) => {
                 let path = entries[place].path.clone();

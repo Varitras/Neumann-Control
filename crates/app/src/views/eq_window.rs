@@ -10,7 +10,9 @@ use super::eq_graph::{self, Graph, GraphAction};
 use super::eq_table::{self, Table, TableAction};
 use super::escape_closes;
 use super::history::UNDO_SHORTCUT;
-use super::preset_dialog::{self, Changes, ComparedChange, LoadAction, LoadView, SaveAction};
+use super::preset_dialog::{
+    self, Changes, ComparedChange, LoadAction, LoadView, SaveAction, SaveContents,
+};
 use super::wheel;
 use super::{placed, Opening};
 use crate::eq::{self, ResetKind};
@@ -259,7 +261,8 @@ fn preset_dialog(ui: &mut Ui, dialog: &PresetDialogView) -> Option<EqAction> {
         PresetDialogView::Save { name, replacing } => {
             let mut typed = (*name).to_owned();
             let title = texts::EQ_PRESET_SAVE_TITLE.get();
-            let action = preset_dialog::save(ui, title, &[], &mut typed, *replacing);
+            let action =
+                preset_dialog::save(ui, title, SaveContents::Fixed, &mut typed, *replacing);
             if typed != *name {
                 return Some(EqAction::PresetName(typed));
             }

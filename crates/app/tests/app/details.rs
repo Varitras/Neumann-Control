@@ -1077,6 +1077,43 @@ fn a_settings_preset_waits_for_its_unread_values() {
     assert!(saved.presets[0].values.contains_key(paths::OUTPUT_LEVEL));
 }
 
+/// A speaker that does not report its model offers no setting to save: a preset of it would
+/// hold no values and change nothing when loaded.
+#[test]
+fn a_settings_preset_without_any_value_cannot_be_saved() {
+    let simulator = Simulator::start(SimulatedModel::Kh120Ii);
+    simulator.set_value(paths::PRODUCT, json!(""));
+    let directory = tempfile::tempdir().unwrap();
+    let path = settings_file(directory.path(), Vec::new());
+    let found = Found {
+        name: String::new(),
+        product: Some(KH120_PRODUCT.to_owned()),
+        serial: Some(SIMULATED_SERIAL.to_owned()),
+        address: simulator.address(),
+    };
+    let mut harness = harness(path, vec![found]);
+    harness.set_size(EXPANDED_WINDOW_SIZE.into());
+    scan_and_add(&mut harness, &[KH120_PRODUCT]);
+    wait_for_level(&mut harness, 100.0);
+    wait_for_initial_read(&mut harness, &simulator);
+    open_panel_on(&mut harness, KH120_DEVICE_NAME, PanelTab::Overview);
+    scroll_to_and_click(&mut harness, texts::SAVE_PRESET.get());
+    harness.run_steps(3);
+    harness
+        .get_by_role_and_label(Role::TextInput, texts::PRESET_NAME.get())
+        .click();
+    harness.run_steps(1);
+    harness
+        .get_by_role_and_label(Role::TextInput, texts::PRESET_NAME.get())
+        .type_text("Evening");
+    harness.run_steps(2);
+    assert_eq!(harness.query_all_by_role(Role::CheckBox).count(), 0);
+    assert!(harness
+        .get_by_label(texts::SAVE.get())
+        .accesskit_node()
+        .is_disabled());
+}
+
 /// The speaker goes while the load dialog shows a preset it holds: nothing is known to be on it
 /// any more, and the dialog says why.
 #[test]
