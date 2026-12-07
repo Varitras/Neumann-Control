@@ -1,4 +1,5 @@
-//! Inter for all text, egui's default fonts behind it for symbols and emoji.
+//! Inter for all text, the Tabler subset right behind it for the buttons' symbols, egui's
+//! default fonts behind those for other symbols and emoji.
 
 use std::sync::Arc;
 
@@ -6,6 +7,7 @@ use eframe::egui::{Context, FontData, FontDefinitions, FontFamily, FontId};
 
 const FONT_INTER: &str = "Inter";
 const FONT_INTER_SEMIBOLD: &str = "Inter-SemiBold";
+const FONT_SYMBOLS: &str = "TablerIcons";
 
 fn font_data(bytes: &'static [u8]) -> Arc<FontData> {
     Arc::new(FontData::from_static(bytes))
@@ -21,8 +23,14 @@ pub fn definitions() -> FontDefinitions {
         FONT_INTER_SEMIBOLD.to_owned(),
         font_data(include_bytes!("../../assets/fonts/Inter-SemiBold.ttf")),
     );
+    definitions.font_data.insert(
+        FONT_SYMBOLS.to_owned(),
+        font_data(include_bytes!("../../assets/fonts/TablerIcons-subset.ttf")),
+    );
     let default_fallbacks = definitions.families[&FontFamily::Proportional].clone();
-    let semibold_family = std::iter::once(FONT_INTER_SEMIBOLD.to_owned())
+    // Before egui's defaults: their symbol font has glyphs in the same private range.
+    let semibold_family = [FONT_INTER_SEMIBOLD.to_owned(), FONT_SYMBOLS.to_owned()]
+        .into_iter()
         .chain(default_fallbacks)
         .collect();
     definitions.families.insert(
@@ -31,6 +39,7 @@ pub fn definitions() -> FontDefinitions {
     );
     if let Some(names) = definitions.families.get_mut(&FontFamily::Proportional) {
         names.insert(0, FONT_INTER.to_owned());
+        names.insert(1, FONT_SYMBOLS.to_owned());
     }
     definitions
 }
@@ -49,7 +58,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn inter_comes_first_and_egui_defaults_stay_as_fallbacks() {
+    fn inter_comes_first_then_the_symbols_and_egui_defaults_stay_as_fallbacks() {
         let definitions = definitions();
         let proportional = &definitions.families[&FontFamily::Proportional];
         assert_eq!(proportional[0], FONT_INTER);
@@ -57,6 +66,8 @@ mod tests {
         let semibold = &definitions.families[&semibold(12.0).family];
         assert_eq!(semibold[0], FONT_INTER_SEMIBOLD);
         assert!(semibold.len() > 1);
+        assert_eq!(proportional[1], FONT_SYMBOLS);
+        assert_eq!(semibold[1], FONT_SYMBOLS);
     }
 
     /// cargo about only knows crates, so the release's THIRD-PARTY-LICENSES.html carries the
