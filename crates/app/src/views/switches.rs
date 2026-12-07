@@ -89,6 +89,7 @@ pub fn chip_action(ui: &mut Ui, symbol: char, name: &str, enabled: bool) -> Resp
     let (shown, hidden) = labels::shown(symbol, name, CHIP_TEXT_SIZE, None);
     let chip = styled(ui, shown, false, false, Look::Chip, &tokens);
     let response = ui.add_enabled(enabled, chip);
+    marked(ui, &response, false, Look::Chip, &tokens);
     labels::named(response, name, hidden, Role::Button, None)
 }
 
