@@ -2,10 +2,9 @@
 //! other switches (identify, auto standby) and EQ as small round chips. Mute is the switch to hit
 //! blind on a desk; the others are side matters and look like it.
 
-use eframe::egui::{
-    vec2, Button, CornerRadius, Response, Role, Stroke, Ui, Vec2, WidgetInfo, WidgetText,
-};
+use eframe::egui::{vec2, Button, CornerRadius, Response, Role, Stroke, Ui, Vec2, WidgetText};
 
+use crate::ui_kit::labels;
 use crate::ui_kit::theme::{Tokens, MUTED_TEXT};
 
 /// Taller than the other buttons, so the bar reads as the strip's main switch.
@@ -13,7 +12,7 @@ const BAR_EXTRA_HEIGHT: f32 = 4.0;
 /// The KH 750's "A" and "B" beside the wide "Mute".
 const BAR_NARROW_WIDTH: f32 = 34.0;
 pub(super) const BAR_GAP: f32 = 2.0;
-const CHIP_TEXT_SIZE: f32 = 11.0;
+pub(super) const CHIP_TEXT_SIZE: f32 = 11.0;
 const CHIP_RADIUS: u8 = 9;
 pub(super) const CHIP_GAP: Vec2 = Vec2::new(3.0, 4.0);
 
@@ -42,11 +41,14 @@ pub fn bar_widths(total: f32, count: usize) -> Vec<f32> {
 }
 
 /// A switch in `look`: `shown` on it, `name` for screen readers (the bar shows "A" for
-/// "Mute A"). A mute that is on is red, any other switch that is on is filled.
+/// "Mute A") and in the tooltip when `shown` is a symbol alone. A mute that is on is red, any
+/// other switch that is on is filled.
+#[allow(clippy::too_many_arguments)]
 pub fn button(
     ui: &mut Ui,
     shown: WidgetText,
     name: &str,
+    word_hidden: bool,
     on: bool,
     mute: bool,
     enabled: bool,
@@ -54,19 +56,17 @@ pub fn button(
 ) -> Response {
     let tokens = Tokens::current(ui.ctx());
     let response = ui.add_enabled(enabled, styled(ui, shown, on, mute, look, &tokens));
-    response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, on, name));
-    response
+    labels::named(response, name, word_hidden, Role::Button, Some(on))
 }
 
-/// EQ and other plain actions among the chips: a chip that is never on.
-pub fn chip_action(ui: &mut Ui, shown: WidgetText, name: &str, enabled: bool) -> Response {
+/// EQ and other plain actions among the chips: a chip that is never on, with `symbol` and
+/// `name` as the labels setting says.
+pub fn chip_action(ui: &mut Ui, symbol: char, name: &str, enabled: bool) -> Response {
     let tokens = Tokens::current(ui.ctx());
-    let response = ui.add_enabled(
-        enabled,
-        styled(ui, shown, false, false, Look::Chip, &tokens),
-    );
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
-    response
+    let (shown, hidden) = labels::shown(symbol, name, CHIP_TEXT_SIZE, None);
+    let chip = styled(ui, shown, false, false, Look::Chip, &tokens);
+    let response = ui.add_enabled(enabled, chip);
+    labels::named(response, name, hidden, Role::Button, None)
 }
 
 fn styled(

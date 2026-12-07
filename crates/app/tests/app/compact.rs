@@ -9,7 +9,7 @@ use neumann_control_app::app::NeumannApp;
 use neumann_control_app::paths;
 use neumann_control_app::texts;
 use neumann_control_app::window_placement::{min_size, COMPACT_WINDOW_SIZE};
-use neumann_control_core::settings::{self, CompactButton, SETTINGS_FILE};
+use neumann_control_core::settings::{self, ButtonLabels, CompactButton, SETTINGS_FILE};
 use neumann_control_core::simulator::{SimulatedModel, Simulator};
 use neumann_control_core::ssc::wire::DeviceError;
 use serde_json::Value;
@@ -207,19 +207,24 @@ fn the_toolbar_does_not_overlap_itself_in_the_narrowest_window() {
         settings::LanguageChoice::German,
         settings::LanguageChoice::English,
     ] {
-        toolbar_fits_the_narrowest_window(language);
+        toolbar_fits_the_narrowest_window(language, ButtonLabels::Text);
+    }
+    // Words with symbols are wider than the narrowest window: the toolbar falls back to symbols.
+    for labels in [ButtonLabels::TextAndSymbols, ButtonLabels::Symbols] {
+        toolbar_fits_the_narrowest_window(settings::LanguageChoice::German, labels);
     }
 }
 
 /// The widest toolbar in `language`: with the average response time, which comes after a
 /// measurement, and "Dim" while dimmed. At 480 points both ran under the left buttons.
-fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice) {
+fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice, labels: ButtonLabels) {
     let simulator = Simulator::start(SimulatedModel::Kh120Ii);
     simulator.set_reply_delay(REPLY_DELAY);
     let directory = tempfile::tempdir().unwrap();
     let path = settings_file(directory.path(), vec![manual_for(&simulator)]);
     let mut stored = settings::load(&path);
     stored.desk.language = language;
+    stored.desk.button_labels = labels;
     settings::save(&stored, &path).unwrap();
     let mut harness = harness(path, Vec::new());
     harness.set_size(min_size(false).into());

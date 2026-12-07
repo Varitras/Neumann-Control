@@ -10,6 +10,7 @@ mod glyphs;
 mod groups;
 mod help;
 mod history;
+mod labels;
 mod shortcuts;
 mod source_guards;
 mod speakers;

@@ -8,8 +8,8 @@ use eframe::egui::{
     ViewportBuilder, ViewportClass, ViewportId, WidgetText,
 };
 use neumann_control_core::settings::{
-    BandCurves, CrossoverGuard, DelayUnit, DeskSettings, EqDisplaySettings, LanguageChoice,
-    MeterFloor, Settings, SystemAudioSettings, ThemeChoice,
+    BandCurves, ButtonLabels, CrossoverGuard, DelayUnit, DeskSettings, EqDisplaySettings,
+    LanguageChoice, MeterFloor, Settings, SystemAudioSettings, ThemeChoice,
 };
 
 use super::{escape_closes, placed, Opening};
@@ -186,6 +186,13 @@ fn appearance(ui: &mut Ui, desk: &mut DeskSettings) {
         ui.radio_value(language, LanguageChoice::System, texts::LIKE_SYSTEM);
         ui.radio_value(language, LanguageChoice::German, texts::LANGUAGE_GERMAN);
         ui.radio_value(language, LanguageChoice::English, texts::LANGUAGE_ENGLISH);
+    });
+    ui.label(texts::BUTTON_LABELS);
+    ui.horizontal(|ui| {
+        let labels = &mut desk.button_labels;
+        ui.radio_value(labels, ButtonLabels::Text, texts::LABELS_TEXT);
+        ui.radio_value(labels, ButtonLabels::TextAndSymbols, texts::LABELS_BOTH);
+        ui.radio_value(labels, ButtonLabels::Symbols, texts::LABELS_SYMBOLS);
     });
 }
 

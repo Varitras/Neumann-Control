@@ -7,16 +7,18 @@ use eframe::egui::{
     self, Button, Color32, CornerRadius, Rect, RichText, Role, Stroke, Ui, WidgetInfo,
 };
 use neumann_control_core::catalog::Catalog;
-use neumann_control_core::settings::{GroupSettings, Linkable};
+use neumann_control_core::settings::{ButtonLabels, GroupSettings, Linkable};
 
 use super::fader::{self, Orientation};
 use super::layout_menu::{popup, right_clicked};
 use super::named_region;
 use super::strip::{BORDER_WIDTH, STRIP_MARGIN, STRIP_RADIUS};
+use super::switches::{self, Look};
 use crate::groups::{linkable_label, SharedLevel, LINKABLE};
 use crate::paths;
 use crate::texts;
-use crate::ui_kit::theme::{self, Tokens};
+use crate::ui_kit::theme::Tokens;
+use crate::ui_kit::{icons, labels};
 
 const GROUP_MENU_ID: &str = "group_strip_menu";
 const STRIP_WIDTH: f32 = 96.0;
@@ -67,17 +69,38 @@ fn group_contents(
         ui.add(egui::Label::new(
             RichText::new(texts::LINKED).small().weak(),
         ));
-        for linkable in LINKABLE {
-            let text = linkable_label(linkable);
-            let on = group.linked.contains(&linkable);
-            // Wrapped: the panel's names ("Eingangs-Interface") are wider than the strip.
-            let button = Button::new(RichText::new(text).small()).wrap().selected(on);
-            let button = ui.add(button);
-            let label = texts::link_label(text);
-            button.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, &label));
-            if button.clicked() {
-                response.toggled_link = Some(linkable);
+        // Symbols alone fit two to a row; words wrap, the panel's names ("Eingangs-Interface")
+        // are wider than the strip.
+        let symbols_only = labels::current() == ButtonLabels::Symbols;
+        let mut links = |ui: &mut Ui| {
+            for linkable in LINKABLE {
+                let word = linkable_label(linkable);
+                let on = group.linked.contains(&linkable);
+                let small = egui::TextStyle::Small.resolve(ui.style()).size;
+                let button = if symbols_only {
+                    let (shown, _) = labels::shown(link_symbol(linkable), word, small, None);
+                    switches::button(ui, shown, word, true, on, false, true, Look::Chip)
+                } else {
+                    let shown = match labels::current() {
+                        ButtonLabels::Text => RichText::new(word).small().into(),
+                        _ => labels::shown(link_symbol(linkable), word, small, None).0,
+                    };
+                    ui.add(Button::new(shown).wrap().selected(on))
+                };
+                let label = texts::link_label(word);
+                button.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, &label));
+                if button.clicked() {
+                    response.toggled_link = Some(linkable);
+                }
             }
+        };
+        if symbols_only {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = switches::CHIP_GAP;
+                links(ui);
+            });
+        } else {
+            links(ui);
         }
         let label = texts::group_level(&group.name);
         let vertical = Orientation::Vertical;
@@ -85,7 +108,7 @@ fn group_contents(
         let readout = shared_readout(level);
         ui.add(egui::Label::new(RichText::new(readout).monospace()));
         response.mute = mute_button(ui, &texts::group_mute(&group.name), muted);
-        let details = ui.button(texts::DETAILS);
+        let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get());
         let label = texts::group_details(&group.name);
         details.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
         response.open_settings |= details.clicked();
@@ -166,11 +189,19 @@ pub(super) fn framed<R>(
 /// Shows whether all are muted; a click asks for the opposite for all.
 pub(super) fn mute_button(ui: &mut Ui, label: &str, muted: Option<bool>) -> Option<bool> {
     let all = muted.unwrap_or(false);
-    let tokens = Tokens::current(ui.ctx());
-    let button = ui.add_enabled(
-        muted.is_some(),
-        theme::mute_button(texts::MUTE, all, &tokens),
-    );
-    button.widget_info(|| WidgetInfo::selected(Role::Button, muted.is_some(), all, label));
+    let size = labels::body_size(ui);
+    let (shown, hidden) = labels::shown(icons::MUTE, texts::MUTE.get(), size, None);
+    let enabled = muted.is_some();
+    let button = switches::button(ui, shown, label, hidden, all, true, enabled, Look::Plain);
     button.clicked().then_some(!all)
+}
+
+/// The symbol of a group's link, as its switch on the strips has it.
+fn link_symbol(linkable: Linkable) -> char {
+    match linkable {
+        Linkable::Level => icons::LEVEL,
+        Linkable::Mute => icons::MUTE,
+        Linkable::Standby => icons::STANDBY,
+        Linkable::Input => icons::INPUT,
+    }
 }

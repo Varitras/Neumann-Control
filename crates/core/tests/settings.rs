@@ -1,5 +1,5 @@
 use neumann_control_core::settings::{
-    load, load_checked, load_untouched, save, BandCurves, ColorChoice, ColorSettings,
+    load, load_checked, load_untouched, save, BandCurves, ButtonLabels, ColorChoice, ColorSettings,
     CompactButton, CrossoverGuard, DelayUnit, DeskSettings, EqPreset, GroupSettings, GroupStrip,
     Language, LanguageChoice, Linkable, LoadOutcome, ManualSpeaker, MeterFloor, Settings,
     SettingsPreset, StoredStripLayout, StripElement, SystemAudioSettings, ThemeChoice,
@@ -353,6 +353,20 @@ fn each_mode_keeps_its_own_window() {
     assert!(!settings.desk.compact);
     assert_eq!(settings.switch_mode(None), Some(compact));
     assert_eq!(settings.window_of_mode(), Some(compact));
+}
+
+/// The button labels are kept; a choice this version does not know reads as words.
+#[test]
+fn the_button_labels_are_kept_and_an_unknown_choice_reads_as_text() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    let mut settings = Settings::default();
+    assert_eq!(settings.desk.button_labels, ButtonLabels::Text);
+    settings.desk.button_labels = ButtonLabels::Symbols;
+    save(&settings, &path).unwrap();
+    assert_eq!(load(&path).desk.button_labels, ButtonLabels::Symbols);
+    fs::write(&path, r#"{"desk": {"button_labels": "Emoji"}}"#).unwrap();
+    assert_eq!(load(&path).desk.button_labels, ButtonLabels::Text);
 }
 
 #[test]

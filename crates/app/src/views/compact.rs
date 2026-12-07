@@ -30,6 +30,7 @@ use crate::paths;
 use crate::state::{SpeakerState, Status};
 use crate::texts;
 use crate::ui_kit::theme::Tokens;
+use crate::ui_kit::{icons, labels};
 
 const ROW_MARGIN: i8 = 4;
 const ROW_RADIUS: u8 = 4;
@@ -110,12 +111,12 @@ pub fn speaker(
                     strip::toggle(ui, speaker, catalog, &mut commands, path, &text, true)
                 }
                 CompactButton::Eq => {
-                    let eq = ui.button(texts::EQ);
+                    let eq = labels::button(ui, icons::EQ, texts::EQ.get());
                     open_eq |= eq.clicked();
                     eq
                 }
                 CompactButton::Details => {
-                    let details = ui.button(texts::DETAILS);
+                    let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get());
                     open_details |= details.clicked();
                     details
                 }

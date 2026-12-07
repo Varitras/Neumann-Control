@@ -15,7 +15,8 @@ use eframe::egui::{
 
 use super::busy;
 use crate::texts;
-use crate::ui_kit::icons;
+use crate::ui_kit::{icons, labels};
+use neumann_control_core::settings::ButtonLabels;
 
 const PANEL_ID: &str = "toolbar";
 /// The drawn pen on the edit button, in points.
@@ -24,6 +25,12 @@ const PEN_WIDTH: f32 = 3.5;
 const PEN_TIP_LENGTH: f32 = 3.5;
 /// A separator with the item spacing on both sides.
 const SEPARATOR_ROOM: f32 = 16.0;
+/// A symbol beside a word, in body text sizes, with the gap to the word.
+const SYMBOL_ROOM: f32 = 1.6;
+/// The response time with its symbol, about "⚡ 99 ms".
+const RESPONSE_TIME_ROOM: f32 = 60.0;
+/// The plus of "+ Adresse", left out beside the plus symbol.
+const ADD_PREFIX: &str = "+ ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolbarAction {
@@ -64,10 +71,15 @@ pub fn show(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
 /// The right side is placed first, so in a narrow window a notice on the left is cut (whole on
 /// hover) and the count left out instead of being drawn under the buttons.
 fn controls(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
+    let labels = fitting_labels(ui, facts);
     let (left, right) = Sides::new()
         .shrink_left()
         .wrap_mode(TextWrapMode::Truncate)
-        .show(ui, |ui| left_side(ui, facts), |ui| right_side(ui, facts));
+        .show(
+            ui,
+            |ui| left_side(ui, facts, labels),
+            |ui| right_side(ui, facts, labels),
+        );
     if right == ToolbarAction::None {
         left
     } else {
@@ -75,10 +87,10 @@ fn controls(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
     }
 }
 
-fn left_side(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
+fn left_side(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> ToolbarAction {
     let mut action = ToolbarAction::None;
     if !facts.compact {
-        action = adding(ui, facts);
+        action = adding(ui, facts, labels);
     }
     // Cut to "…" the count would still run under the right side's buttons in the narrowest
     // window; there it is left out, the strips show how many there are.
@@ -109,9 +121,14 @@ fn text_width(ui: &Ui, text: &str) -> f32 {
         .x
 }
 
-fn right_side(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
+fn right_side(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> ToolbarAction {
     let mut action = ToolbarAction::None;
-    let help = ui.menu_button(texts::HELP, |ui| {
+    let (help_label, _) = shown(ui, labels, icons::HELP, texts::HELP_WORD.get());
+    let help_label = match labels {
+        ButtonLabels::Text => WidgetText::from(texts::HELP),
+        _ => help_label,
+    };
+    let help = ui.menu_button(help_label, |ui| {
         if ui.button(texts::MANUAL).clicked() {
             action = ToolbarAction::Manual;
         }
@@ -122,26 +139,34 @@ fn right_side(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
             action = ToolbarAction::About;
         }
     });
-    help.response.on_hover_text(texts::HELP_HINT);
-    if ui.button(texts::SETTINGS).clicked() {
+    let help = help.response;
+    help.widget_info(|| WidgetInfo::labeled(Role::Button, true, texts::HELP.get()));
+    help.on_hover_text(texts::HELP_HINT);
+    if tool_button(ui, labels, icons::SETTINGS, texts::SETTINGS.get(), None).clicked() {
         action = ToolbarAction::Settings;
     }
-    if ui.button(texts::HISTORY).clicked() {
+    if tool_button(ui, labels, icons::HISTORY, texts::HISTORY.get(), None).clicked() {
         action = ToolbarAction::History;
     }
-    let compact = Button::new(texts::COMPACT).selected(facts.compact);
-    if ui.add(compact).on_hover_text(texts::COMPACT_HINT).clicked() {
+    let compact = tool_button(
+        ui,
+        labels,
+        icons::COMPACT,
+        texts::COMPACT.get(),
+        Some(facts.compact),
+    );
+    if compact.on_hover_text(texts::COMPACT_HINT).clicked() {
         action = ToolbarAction::ToggleCompact;
     }
     // Only while dim is on, to turn it off: Ctrl+D turns it on, and the narrowest toolbar has no
     // room for one more button.
     if facts.dimmed {
-        let dim = Button::new(texts::DIM).selected(true);
-        if ui.add(dim).on_hover_text(texts::DIM_HINT).clicked() {
+        let dim = tool_button(ui, labels, icons::DIM, texts::DIM.get(), Some(true));
+        if dim.on_hover_text(texts::DIM_HINT).clicked() {
             action = ToolbarAction::Dim;
         }
     }
-    if !facts.compact && edit_button(ui, facts.editing) {
+    if !facts.compact && edit_button(ui, facts.editing, labels) {
         action = ToolbarAction::ToggleEditing;
     }
     // A symbol, not the word: "Antwortzeit 5 ms" ran under "Gruppen" in the narrowest window.
@@ -163,33 +188,108 @@ fn right_side(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
 }
 
 /// "Suchen", "+ Adresse" and "Gruppen".
-fn adding(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
+fn adding(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> ToolbarAction {
     let mut action = ToolbarAction::None;
-    if ui
-        .add_enabled(!facts.scanning, Button::new(texts::SCAN))
-        .clicked()
-    {
+    let scan = ui.add_enabled_ui(!facts.scanning, |ui| {
+        tool_button(ui, labels, icons::SEARCH, texts::SCAN.get(), None)
+    });
+    if scan.inner.clicked() {
         action = ToolbarAction::Scan;
     }
     if facts.scanning {
         busy::spinner(ui);
     }
-    if ui.button(texts::ADD_ADDRESS).clicked() {
+    if tool_button(ui, labels, icons::ADD, texts::ADD_ADDRESS.get(), None).clicked() {
         action = ToolbarAction::AddAddress;
     }
-    if ui.button(texts::GROUPS).clicked() {
+    if tool_button(ui, labels, icons::GROUPS, texts::GROUPS.get(), None).clicked() {
         action = ToolbarAction::Groups;
     }
     action
 }
 
+/// A toolbar button named `word`, showing it, its symbol or both. "+ Adresse" drops its plus
+/// beside the plus symbol.
+fn tool_button(
+    ui: &mut Ui,
+    labels: ButtonLabels,
+    symbol: char,
+    word: &str,
+    selected: Option<bool>,
+) -> egui::Response {
+    let (label, hidden) = shown(ui, labels, symbol, word);
+    let response = ui.add(Button::new(label).selected(selected.unwrap_or(false)));
+    labels::named(response, word, hidden, Role::Button, selected)
+}
+
+fn shown(ui: &Ui, labels: ButtonLabels, symbol: char, word: &str) -> (WidgetText, bool) {
+    let beside_symbol = word.trim_start_matches(ADD_PREFIX);
+    let size = labels::body_size(ui);
+    match labels {
+        ButtonLabels::Text => (WidgetText::from(word), false),
+        _ => labels::shown_in(labels, symbol, beside_symbol, size, None),
+    }
+}
+
+/// The labels the toolbar can show: words and symbols fall back to symbols alone where the window
+/// is too narrow for them, instead of cutting buttons off.
+fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> ButtonLabels {
+    let chosen = labels::current();
+    if chosen != ButtonLabels::TextAndSymbols {
+        return chosen;
+    }
+    let mut words = vec![
+        texts::HELP_WORD.get(),
+        texts::SETTINGS.get(),
+        texts::HISTORY.get(),
+        texts::COMPACT.get(),
+    ];
+    if facts.dimmed {
+        words.push(texts::DIM.get());
+    }
+    if !facts.compact {
+        words.extend([
+            texts::SCAN.get(),
+            texts::ADD_ADDRESS.get(),
+            texts::GROUPS.get(),
+            texts::CUSTOMIZE_WORD.get(),
+        ]);
+    }
+    let padding = ui.spacing().button_padding.x * 2.0 + ui.spacing().item_spacing.x;
+    let symbol = labels::body_size(ui) * SYMBOL_ROOM;
+    let buttons: f32 = words
+        .iter()
+        .map(|word| text_width(ui, word) + symbol + padding)
+        .sum();
+    let count = text_width(ui, &texts::speaker_count(facts.speaker_count));
+    let needed = buttons + count + SEPARATOR_ROOM * 2.0 + RESPONSE_TIME_ROOM;
+    match needed <= ui.available_width() {
+        true => chosen,
+        false => ButtonLabels::Symbols,
+    }
+}
+
 /// "Züge anpassen" / "Fertig" as a drawn pen, not a word: the narrowest window has no room for
 /// one more labelled button, and the fonts have no pen glyph.
-fn edit_button(ui: &mut Ui, editing: bool) -> bool {
+fn edit_button(ui: &mut Ui, editing: bool, labels: ButtonLabels) -> bool {
     let name = match editing {
         true => texts::DONE.get(),
         false => texts::CUSTOMIZE_STRIPS.get(),
     };
+    if labels != ButtonLabels::Text {
+        let word = match editing {
+            true => texts::DONE.get(),
+            false => texts::CUSTOMIZE_WORD.get(),
+        };
+        let (label, hidden) = shown(ui, labels, icons::EDIT, word);
+        let edit = ui.add(Button::new(label).selected(editing));
+        let edit = labels::named(edit, name, false, Role::Button, Some(editing));
+        return match hidden {
+            true => edit.on_hover_text(name),
+            false => edit,
+        }
+        .clicked();
+    }
     let side = ui.spacing().interact_size.y;
     let edit = ui.add(Button::new("").min_size(vec2(side, side)).selected(editing));
     let color = ui

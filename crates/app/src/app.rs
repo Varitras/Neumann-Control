@@ -47,7 +47,7 @@ use crate::targets::{
 };
 use crate::texts;
 use crate::ui_kit::eq_palette::{curve_key, CURVE_KEYS};
-use crate::ui_kit::{fonts, theme};
+use crate::ui_kit::{fonts, labels, theme};
 use crate::views::about::{self, AboutAction, UpdateView};
 use crate::views::add_address::{self, AddAddressAction, AddAddressForm};
 use crate::views::group_settings::{GroupEdit, MemberChoice};
@@ -1256,6 +1256,7 @@ impl eframe::App for NeumannApp {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         texts::set_language(self.settings.desk.language.resolve(self.system_language));
         display::set_delay_unit(self.settings.desk.delay_unit);
+        labels::set(self.settings.desk.button_labels);
         wheel::track_burst(ui.ctx());
         let now = ui.input(|input| input.time);
         self.keep_system_meters_moving(ui.ctx(), now);

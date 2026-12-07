@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use eframe::egui::style::{ScrollStyle, Selection, WidgetVisuals};
 use eframe::egui::{
-    vec2, Button, Color32, Context, CornerRadius, FontId, Id, RichText, Stroke, Style, TextStyle,
-    Theme, ThemePreference, Visuals, WidgetText,
+    vec2, Color32, Context, CornerRadius, FontId, Id, Stroke, Style, TextStyle, Theme,
+    ThemePreference, Visuals,
 };
 
 use neumann_control_core::settings::{DeskSettings, ThemeChoice};
@@ -303,20 +303,6 @@ const GROUP_COLORS: [Color32; 6] = [
 ];
 
 /// The colour a strip is drawn in; `None` for a strip without one.
-/// A mute button: red with white text while `on`, plain otherwise. Every mute (speaker, group,
-/// master, Windows) looks the same, apart from the selected state of other switches.
-pub fn mute_button(text: impl Into<WidgetText>, on: bool, tokens: &Tokens) -> Button<'static> {
-    if !on {
-        return Button::new(text);
-    }
-    let text = match text.into() {
-        WidgetText::Text(text) => WidgetText::from(RichText::new(text).color(MUTED_TEXT)),
-        WidgetText::RichText(text) => WidgetText::from((*text).clone().color(MUTED_TEXT)),
-        other => other,
-    };
-    Button::new(text).fill(tokens.muted)
-}
-
 /// The text on a mute that is on.
 pub const MUTED_TEXT: Color32 = Color32::WHITE;
 

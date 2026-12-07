@@ -34,6 +34,7 @@ use crate::status_leds::{self, status_leds, ConnectionLed};
 use crate::strip_layout::{self, Area, LayoutChange, StripLayout};
 use crate::texts;
 use crate::ui_kit::theme::Tokens;
+use crate::ui_kit::{icons, labels};
 use crate::writes::{self, Intent};
 
 pub const STRIP_WIDTH: f32 = 140.0;
@@ -235,7 +236,7 @@ fn contents(
             edit_controls(ui, &applies, offers, &mut wishes);
         }
         message(ui, speaker, &tokens);
-        let details = ui.button(texts::DETAILS).clicked();
+        let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get()).clicked();
         open_panel || details
     });
     if landing.is_some() && ui.input(|input| input.pointer.primary_released()) {
@@ -589,20 +590,12 @@ fn button_row(
                     continue;
                 };
                 let name = button_text(entry);
-                let shown = if place == 0 { name } else { bar_letter(entry) };
+                let letter = (place > 0).then(|| bar_letter(entry));
                 let look = Look::Bar(width);
                 inline_cell(ui, drawn.element(), arrange, wishes, |ui, usable| {
                     let path = entry.path.clone();
                     switch(
-                        ui,
-                        speaker,
-                        catalog,
-                        commands,
-                        path,
-                        shown.into(),
-                        name,
-                        usable,
-                        look,
+                        ui, speaker, catalog, commands, path, name, letter, usable, look,
                     )
                 });
             }
@@ -619,24 +612,16 @@ fn button_row(
                 wishes,
                 |ui, usable| match drawn {
                     Drawn::Eq => {
-                        let name = texts::EQ.get();
-                        let eq = switches::chip_action(ui, name.into(), name, usable);
+                        let eq = switches::chip_action(ui, icons::EQ, texts::EQ.get(), usable);
                         open_eq |= eq.clicked();
                         eq
                     }
                     Drawn::Entry(entry) => {
                         let name = button_text(entry);
                         let path = entry.path.clone();
+                        let look = Look::Chip;
                         switch(
-                            ui,
-                            speaker,
-                            catalog,
-                            commands,
-                            path,
-                            name.into(),
-                            name,
-                            usable,
-                            Look::Chip,
+                            ui, speaker, catalog, commands, path, name, None, usable, look,
                         )
                     }
                 },
@@ -876,15 +861,15 @@ pub(super) fn toggle(
         catalog,
         commands,
         path,
-        text.into(),
         text,
+        None,
         usable,
         Look::Plain,
     )
 }
 
-/// A switch of the speaker in `look`, `shown` on it and `name` for screen readers; a click asks
-/// for the opposite.
+/// A switch of the speaker in `look`, named `name` and showing it with its symbol as the labels
+/// setting says, or `letter` alone (the bar's "A"); a click asks for the opposite.
 #[allow(clippy::too_many_arguments)]
 fn switch(
     ui: &mut Ui,
@@ -892,20 +877,45 @@ fn switch(
     catalog: &Catalog,
     commands: &mut Vec<Command>,
     path: SscPath,
-    shown: WidgetText,
     name: &str,
+    letter: Option<&str>,
     usable: bool,
     look: Look,
 ) -> Response {
     let current = speaker.values.get(&path).and_then(Value::as_bool);
     let enabled = usable && current.is_some() && writes::can_write(speaker, catalog, &path);
     let on = current.unwrap_or(false);
-    let response = switches::button(ui, shown, name, on, is_mute(&path), enabled, look);
+    let size = match look {
+        Look::Chip => switches::CHIP_TEXT_SIZE,
+        Look::Plain | Look::Bar(_) => labels::body_size(ui),
+    };
+    let (shown, hidden) = match (letter, symbol_of(&path)) {
+        (Some(letter), _) => (WidgetText::from(letter), false),
+        (None, Some(symbol)) => labels::shown(symbol, name, size, None),
+        (None, None) => (WidgetText::from(name), false),
+    };
+    let mute = is_mute(&path);
+    let response = switches::button(ui, shown, name, hidden, on, mute, enabled, look);
     if response.clicked() {
         let now = ui.input(|input| input.time);
         commands.extend(speaker.request(Intent::Toggle(path), catalog, now));
     }
     response
+}
+
+/// The symbol of a switch, where there is one; the others keep their word in every labels
+/// setting.
+pub(super) fn symbol_of(path: &SscPath) -> Option<char> {
+    if is_mute(path) {
+        return Some(icons::MUTE);
+    }
+    [
+        (paths::IDENTIFY, icons::IDENTIFY),
+        (paths::STANDBY_ENABLED, icons::STANDBY),
+    ]
+    .into_iter()
+    .find(|(switch, _)| *path == paths::path(switch))
+    .map(|(_, symbol)| symbol)
 }
 
 /// One of the speaker's mutes: all outputs, or the KH 750's A and B.

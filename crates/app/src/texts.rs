@@ -147,6 +147,14 @@ pub const SETTINGS_UNTOUCHABLE: Text = Text::new(
     "Einstellungsdatei nicht lesbar; Änderungen werden nicht gespeichert",
     "Settings file cannot be read; changes are not saved",
 );
+pub const BUTTON_LABELS: Text = Text::new("Beschriftung der Knöpfe", "Button labels");
+pub const LABELS_TEXT: Text = Text::new("Text", "Text");
+pub const LABELS_BOTH: Text = Text::new("Text und Symbole", "Text and symbols");
+pub const LABELS_SYMBOLS: Text = Text::new("Nur Symbole", "Symbols only");
+/// The help menu's word beside its symbol; alone the button keeps its "?".
+pub const HELP_WORD: Text = Text::new("Hilfe", "Help");
+/// The edit button's word beside its symbol; screen readers keep "Züge anpassen".
+pub const CUSTOMIZE_WORD: Text = Text::new("Anpassen", "Customize");
 pub const RESPONSE_TIME: Text = Text::new("Antwortzeit", "Response time");
 pub const RESPONSE_TIME_HINT: Text = Text::new(
     "Mittlere Antwortzeit der Lautsprecher",

@@ -262,6 +262,9 @@ pub struct DeskSettings {
     pub crossovers: CrossoverGuard,
     #[serde(deserialize_with = "or_default")]
     pub delay_unit: DelayUnit,
+    /// Words, symbols or both on the buttons of the strips and the toolbar.
+    #[serde(deserialize_with = "or_default")]
+    pub button_labels: ButtonLabels,
     /// Per reported product name; a model without an entry shows the default strip.
     #[serde(
         deserialize_with = "readable_layouts",
@@ -396,6 +399,7 @@ impl Default for DeskSettings {
             compact: false,
             crossovers: CrossoverGuard::Open,
             delay_unit: DelayUnit::Milliseconds,
+            button_labels: ButtonLabels::Text,
             strip_layouts: BTreeMap::new(),
             compact_layouts: BTreeMap::new(),
             layouts_per_speaker: false,
@@ -491,6 +495,16 @@ impl LanguageChoice {
             LanguageChoice::English => Language::English,
         }
     }
+}
+
+/// What the buttons of the strips and the toolbar carry: their word, a symbol beside it, or the
+/// symbol alone (the word then in the tooltip and for screen readers).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ButtonLabels {
+    #[default]
+    Text,
+    TextAndSymbols,
+    Symbols,
 }
 
 /// How delays are shown and typed: in time, or as the distance sound travels in it.
