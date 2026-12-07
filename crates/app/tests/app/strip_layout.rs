@@ -546,6 +546,20 @@ fn everything_hidden_keeps_the_way_back() {
         .is_some());
 }
 
+/// While customising, the grips of the elements stand in a margin of their own: the strip's
+/// content keeps its width (a list box squeezed by them wrapped its text).
+#[test]
+fn customising_keeps_the_width_of_the_strips_content() {
+    let (_simulators, _directory, mut harness) =
+        desk_of(&[SimulatedModel::Kh120Ii], BTreeMap::new());
+    let width =
+        |harness: &Harness<'static, NeumannApp>| harness.get_by_role(Role::ComboBox).rect().width();
+    let before = width(&harness);
+    start_editing(&mut harness);
+    harness.run_steps(2);
+    assert_eq!(width(&harness), before);
+}
+
 #[test]
 fn the_hint_names_the_model() {
     let (_simulators, _directory, mut harness) =

@@ -50,6 +50,8 @@ const GRIP_DOT_SPACING: f32 = 4.0;
 const GRIP_DOT_RADIUS: f32 = 1.2;
 const GRIP_WIDTH: f32 = GRIP_COLUMNS as f32 * GRIP_DOT_SPACING;
 const GRIP_HEIGHT: f32 = GRIP_ROWS as f32 * GRIP_DOT_SPACING;
+/// Between a chip and the grip of the next one while customising.
+const GRIP_GAP: f32 = 5.0;
 pub(super) const BORDER_WIDTH: f32 = 1.0;
 const LED_RADIUS: f32 = 3.5;
 const LED_SPACING: f32 = 6.0;
@@ -192,55 +194,59 @@ fn contents(
     let mut edit_group = false;
     // Framed in the strip's colour (its own, else its group's); none leaves the plain border.
     let color = color.unwrap_or(tokens.border);
-    let frame = group_strip::framed(ui, STRIP_WIDTH, color, |ui| {
-        let top = ui.cursor().top();
-        if speaker.status == Status::Unreachable {
-            ui.multiply_opacity(UNREACHABLE_OPACITY);
-        }
-        let header = ui.horizontal(|ui| {
-            grip(ui, member, &tokens);
-            name(ui, speaker)
-        });
-        if let Some(group) = group {
-            edit_group = group_menu(ui, header.response.rect, group);
-        }
-        let open_panel = header.inner;
-        leds(ui, speaker, &tokens);
-        elements(
-            ui,
-            speaker,
-            &arrange(Area::Above),
-            &mut commands,
-            &mut wishes,
-        );
-        fader_line::align(ui, top);
-        // While editing the fader is as still as the other controls.
-        fader = ui
-            .add_enabled_ui(!editing, |ui| {
-                level(ui, speaker, catalog, desk, &mut commands, &tokens);
-            })
-            .response
-            .rect;
-        if desk.show_response_times {
-            response_time(ui, speaker);
-        }
-        elements(
-            ui,
-            speaker,
-            &arrange(Area::Below),
-            &mut commands,
-            &mut wishes,
-        );
-        if let (true, Some(offers)) = (editing, offers) {
-            let applies = match desk.layouts_per_speaker {
-                true => texts::APPLIES_TO_THIS_SPEAKER.get().to_owned(),
-                false => texts::applies_to_every(speaker.product()),
-            };
-            edit_controls(ui, &applies, offers, &mut wishes);
-        }
-        message(ui, speaker, &tokens);
-        let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get()).clicked();
-        open_panel || details
+    // While customising, the grips stand in a margin of their own; the content keeps its width.
+    let gutter = if editing { EDIT_GUTTER } else { 0.0 };
+    let frame = group_strip::framed(ui, STRIP_WIDTH + gutter, color, |ui| {
+        with_gutter(ui, gutter, |ui| {
+            let top = ui.cursor().top();
+            if speaker.status == Status::Unreachable {
+                ui.multiply_opacity(UNREACHABLE_OPACITY);
+            }
+            let header = ui.horizontal(|ui| {
+                grip(ui, member, &tokens);
+                name(ui, speaker)
+            });
+            if let Some(group) = group {
+                edit_group = group_menu(ui, header.response.rect, group);
+            }
+            let open_panel = header.inner;
+            leds(ui, speaker, &tokens);
+            elements(
+                ui,
+                speaker,
+                &arrange(Area::Above),
+                &mut commands,
+                &mut wishes,
+            );
+            fader_line::align(ui, top);
+            // While editing the fader is as still as the other controls.
+            fader = ui
+                .add_enabled_ui(!editing, |ui| {
+                    level(ui, speaker, catalog, desk, &mut commands, &tokens);
+                })
+                .response
+                .rect;
+            if desk.show_response_times {
+                response_time(ui, speaker);
+            }
+            elements(
+                ui,
+                speaker,
+                &arrange(Area::Below),
+                &mut commands,
+                &mut wishes,
+            );
+            if let (true, Some(offers)) = (editing, offers) {
+                let applies = match desk.layouts_per_speaker {
+                    true => texts::APPLIES_TO_THIS_SPEAKER.get().to_owned(),
+                    false => texts::applies_to_every(speaker.product()),
+                };
+                edit_controls(ui, &applies, offers, &mut wishes);
+            }
+            message(ui, speaker, &tokens);
+            let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get()).clicked();
+            open_panel || details
+        })
     });
     if landing.is_some() && ui.input(|input| input.pointer.primary_released()) {
         wishes.layout = landing;
@@ -283,22 +289,27 @@ fn grip(ui: &mut Ui, member: &str, tokens: &Tokens) {
         .dnd_drag_source(id, member.to_owned(), |ui| {
             let size = vec2(GRIP_WIDTH, GRIP_HEIGHT);
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-            for row in 0..GRIP_ROWS {
-                for column in 0..GRIP_COLUMNS {
-                    let center = rect.left_top()
-                        + vec2(
-                            GRIP_DOT_SPACING * (column as f32 + 0.5),
-                            GRIP_DOT_SPACING * (row as f32 + 0.5),
-                        );
-                    ui.painter()
-                        .circle_filled(center, GRIP_DOT_RADIUS, tokens.text_dim);
-                }
-            }
+            paint_dots(ui, rect, tokens);
         })
         .response;
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, texts::MOVE_STRIP));
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+}
+
+/// The six dots of a grip in `rect`.
+fn paint_dots(ui: &Ui, rect: Rect, tokens: &Tokens) {
+    for row in 0..GRIP_ROWS {
+        for column in 0..GRIP_COLUMNS {
+            let center = rect.left_top()
+                + vec2(
+                    GRIP_DOT_SPACING * (column as f32 + 0.5),
+                    GRIP_DOT_SPACING * (row as f32 + 0.5),
+                );
+            ui.painter()
+                .circle_filled(center, GRIP_DOT_RADIUS, tokens.text_dim);
+        }
     }
 }
 
@@ -457,6 +468,7 @@ fn arrange_while_editing(
         ui.painter()
             .rect_filled(rect, CornerRadius::same(STRIP_RADIUS), cover);
     }
+    grip_beside(ui, rect);
     drag_handle(ui, rect, element, arrange.layout_key);
 }
 
@@ -607,6 +619,10 @@ fn button_row(
     ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = switches::CHIP_GAP;
+        // While customising each chip's grip stands in the gap before it.
+        if arrange.editing {
+            ui.spacing_mut().item_spacing.x += GRIP_WIDTH + GRIP_GAP;
+        }
         for drawn in chips {
             inline_cell(
                 ui,
@@ -937,4 +953,43 @@ fn message(ui: &mut Ui, speaker: &SpeakerState, tokens: &Tokens) {
 
 fn small_font(ui: &Ui) -> egui::FontId {
     egui::TextStyle::Small.resolve(ui.style())
+}
+
+/// Room left of the strip's content while customising, for the grips of its elements.
+const EDIT_GUTTER: f32 = 10.0;
+/// From an element's left edge to the middle of its grip.
+const GRIP_OFFSET: f32 = GRIP_WIDTH / 2.0 + 3.0;
+/// A grip stands at the middle of its element, but no lower than this below its top.
+const GRIP_MAX_DROP: f32 = 10.0;
+
+/// The six dots that mark an element as draggable while customising, left of it in the margin
+/// or the gap before it: the elements are still, and nothing else showed that they move.
+fn grip_beside(ui: &Ui, rect: Rect) {
+    let tokens = Tokens::current(ui.ctx());
+    let center = egui::pos2(
+        rect.left() - GRIP_OFFSET,
+        rect.center().y.min(rect.top() + GRIP_MAX_DROP),
+    );
+    paint_dots(
+        ui,
+        Rect::from_center_size(center, vec2(GRIP_WIDTH, GRIP_HEIGHT)),
+        &tokens,
+    );
+}
+
+/// Draws the strip's content `gutter` to the right, at its usual width.
+fn with_gutter<R>(ui: &mut Ui, gutter: f32, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    if gutter == 0.0 {
+        return contents(ui);
+    }
+    let width = STRIP_WIDTH - 2.0 * (f32::from(STRIP_MARGIN) + BORDER_WIDTH);
+    ui.horizontal_top(|ui| {
+        ui.add_space(gutter);
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            contents(ui)
+        })
+        .inner
+    })
+    .inner
 }
