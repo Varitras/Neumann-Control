@@ -5,7 +5,8 @@
 
 use eframe::egui::{
     self, vec2, Align, Button, Color32, ComboBox, CornerRadius, CursorIcon, DragAndDrop, Label,
-    Layout, PointerButton, Rect, Response, RichText, Role, Sense, Ui, Vec2, WidgetInfo,
+    Layout, PointerButton, Rect, Response, RichText, Role, Sense, TextWrapMode, Ui, Vec2,
+    WidgetInfo, WidgetText,
 };
 use neumann_control_core::catalog::{Catalog, Entry, Kind};
 use neumann_control_core::settings::{DeskSettings, StripElement};
@@ -20,6 +21,7 @@ use super::layout_menu::{self, Offer};
 use super::meters::{self, Meters};
 use super::named_region;
 use super::strip_drop::{self, Dragged, Geometry, Slot};
+use super::switches::{self, Look};
 use crate::display::shown_value;
 use crate::eq::has_eq;
 use crate::fader::{output_level_range, WHEEL_STEP_DB};
@@ -31,7 +33,7 @@ use crate::state::{SpeakerState, Status};
 use crate::status_leds::{self, status_leds, ConnectionLed};
 use crate::strip_layout::{self, Area, LayoutChange, StripLayout};
 use crate::texts;
-use crate::ui_kit::theme::{self, Tokens};
+use crate::ui_kit::theme::Tokens;
 use crate::writes::{self, Intent};
 
 pub const STRIP_WIDTH: f32 = 140.0;
@@ -572,8 +574,44 @@ fn button_row(
 ) {
     let catalog = arrange.catalog;
     let mut open_eq = false;
+    let in_bar = |drawn: &&Drawn| matches!(drawn, Drawn::Entry(entry) if is_mute(&entry.path));
+    // While editing, the row keeps the layout's order, so a dragged element lands where it shows.
+    let (bar, chips): (Vec<&Drawn>, Vec<&Drawn>) = match arrange.editing {
+        true => (Vec::new(), run.iter().collect()),
+        false => run.iter().partition(in_bar),
+    };
+    if !bar.is_empty() {
+        let widths = switches::bar_widths(ui.available_width(), bar.len());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = switches::BAR_GAP;
+            for (place, (drawn, width)) in bar.iter().zip(widths).enumerate() {
+                let Drawn::Entry(entry) = drawn else {
+                    continue;
+                };
+                let name = button_text(entry);
+                let shown = if place == 0 { name } else { bar_letter(entry) };
+                let look = Look::Bar(width);
+                inline_cell(ui, drawn.element(), arrange, wishes, |ui, usable| {
+                    let path = entry.path.clone();
+                    switch(
+                        ui,
+                        speaker,
+                        catalog,
+                        commands,
+                        path,
+                        shown.into(),
+                        name,
+                        usable,
+                        look,
+                    )
+                });
+            }
+        });
+    }
+    ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
     ui.horizontal_wrapped(|ui| {
-        for drawn in run {
+        ui.spacing_mut().item_spacing = switches::CHIP_GAP;
+        for drawn in chips {
             inline_cell(
                 ui,
                 drawn.element(),
@@ -581,20 +619,40 @@ fn button_row(
                 wishes,
                 |ui, usable| match drawn {
                     Drawn::Eq => {
-                        let eq = ui.add_enabled(usable, Button::new(texts::EQ));
+                        let name = texts::EQ.get();
+                        let eq = switches::chip_action(ui, name.into(), name, usable);
                         open_eq |= eq.clicked();
                         eq
                     }
                     Drawn::Entry(entry) => {
-                        let text = button_text(entry);
+                        let name = button_text(entry);
                         let path = entry.path.clone();
-                        toggle(ui, speaker, catalog, commands, path, text, usable)
+                        switch(
+                            ui,
+                            speaker,
+                            catalog,
+                            commands,
+                            path,
+                            name.into(),
+                            name,
+                            usable,
+                            Look::Chip,
+                        )
                     }
                 },
             );
         }
     });
     wishes.open_eq |= open_eq;
+}
+
+/// The KH 750's output mutes beside the wide one in the bar.
+fn bar_letter(entry: &Entry) -> &'static str {
+    if entry.path == paths::path(paths::MUTE_OUTPUT_B) {
+        texts::OUTPUT_B_LETTER.get()
+    } else {
+        texts::OUTPUT_A_LETTER.get()
+    }
 }
 
 /// The name from the panel, but some keep a short one of the strip's: identify to fit beside
@@ -812,15 +870,37 @@ pub(super) fn toggle(
     text: &str,
     usable: bool,
 ) -> Response {
+    switch(
+        ui,
+        speaker,
+        catalog,
+        commands,
+        path,
+        text.into(),
+        text,
+        usable,
+        Look::Plain,
+    )
+}
+
+/// A switch of the speaker in `look`, `shown` on it and `name` for screen readers; a click asks
+/// for the opposite.
+#[allow(clippy::too_many_arguments)]
+fn switch(
+    ui: &mut Ui,
+    speaker: &mut SpeakerState,
+    catalog: &Catalog,
+    commands: &mut Vec<Command>,
+    path: SscPath,
+    shown: WidgetText,
+    name: &str,
+    usable: bool,
+    look: Look,
+) -> Response {
     let current = speaker.values.get(&path).and_then(Value::as_bool);
     let enabled = usable && current.is_some() && writes::can_write(speaker, catalog, &path);
     let on = current.unwrap_or(false);
-    let button = if is_mute(&path) {
-        theme::mute_button(text, on, &Tokens::current(ui.ctx()))
-    } else {
-        Button::new(text).selected(on)
-    };
-    let response = ui.add_enabled(enabled, button);
+    let response = switches::button(ui, shown, name, on, is_mute(&path), enabled, look);
     if response.clicked() {
         let now = ui.input(|input| input.time);
         commands.extend(speaker.request(Intent::Toggle(path), catalog, now));

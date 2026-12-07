@@ -90,7 +90,9 @@ fn click_panel_eq(harness: &mut Harness<'static, NeumannApp>, name: &str) {
             .rect();
         harness
             .query_all_by_role_and_label(Role::Button, texts::EQ.get())
-            .find(|button| window.contains_rect(button.rect()))
+            .filter(|button| window.contains_rect(button.rect()))
+            // The strip's EQ chip may lie under the embedded window; the panel's comes later.
+            .last()
             .expect("an EQ button in the panel")
     }
     in_panel(harness, name).scroll_to_me();

@@ -168,6 +168,9 @@ pub const MUTE: Text = Text::new("Stumm", "Mute");
 pub const IDENTIFY: Text = Text::new("Ident.", "Ident.");
 /// The KH 750's outputs A and B on a strip, beside its own mute.
 pub const MUTE_OUTPUT_A: Text = Text::new("Stumm A", "Mute A");
+/// "Mute A" and "Mute B" beside the wide "Mute" in a strip's mute bar.
+pub const OUTPUT_A_LETTER: Text = Text::new("A", "A");
+pub const OUTPUT_B_LETTER: Text = Text::new("B", "B");
 pub const MUTE_OUTPUT_B: Text = Text::new("Stumm B", "Mute B");
 pub const LEVEL: Text = Text::new("Pegel", "Level");
 pub const CLIP: Text = Text::new("Übersteuert", "Clipping");

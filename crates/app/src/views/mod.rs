@@ -28,6 +28,7 @@ pub mod settings_dialog;
 pub mod start;
 pub mod strip;
 mod strip_drop;
+pub mod switches;
 pub mod system_strip;
 pub mod toolbar;
 pub mod trends;

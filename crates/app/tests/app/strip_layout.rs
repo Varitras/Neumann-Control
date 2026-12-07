@@ -554,6 +554,24 @@ fn the_hint_names_the_model() {
     harness.get_by_label(&texts::applies_to_every(MONITOR));
 }
 
+/// Mute is the switch to hit blind: a strip's mutes stand together in one bar, above its other
+/// switches, wherever the layout puts them among the buttons.
+#[test]
+fn a_strips_mutes_stand_in_one_bar_above_the_other_switches() {
+    let (_simulators, _directory, harness) = desk_of(&[SimulatedModel::Kh750], BTreeMap::new());
+    let rect = |label: &str| harness.get_by_role_and_label(Role::Button, label).rect();
+    let mutes = [
+        texts::MUTE.get(),
+        texts::MUTE_OUTPUT_A.get(),
+        texts::MUTE_OUTPUT_B.get(),
+    ];
+    let bar_top = rect(mutes[0]).top();
+    for mute in mutes {
+        assert_eq!(rect(mute).top(), bar_top, "{mute}");
+    }
+    assert!(rect(texts::IDENTIFY.get()).top() > rect(mutes[0]).bottom());
+}
+
 #[test]
 fn the_button_row_keeps_its_size_and_its_words() {
     let (_simulators, _directory, mut harness) =
@@ -570,10 +588,10 @@ fn the_button_row_keeps_its_size_and_its_words() {
         harness.step();
         assert_eq!(rects(&harness), first, "the buttons moved between frames");
     }
-    let one_line = first[0].height();
-    for (label, rect) in buttons.iter().zip(&first) {
-        assert_eq!(rect.height(), one_line, "{label} wraps its text");
-    }
+    // The mute bar is a little taller on purpose; no button is two lines high.
+    let one_line = first[1].height();
+    assert_eq!(first[2].height(), one_line, "EQ wraps its text");
+    assert!(first[0].height() < 2.0 * one_line, "mute wraps its text");
 }
 
 /// A right click opens the element's menu; with the button held and moved it does not drag the
