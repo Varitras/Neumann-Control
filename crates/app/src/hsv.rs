@@ -94,6 +94,27 @@ mod tests {
         }
     }
 
+    /// Hues in every sector, each off the sector's centre.
+    #[test]
+    fn every_sector_gets_its_hue() {
+        for (rgb, hue) in [
+            ([0, 255, 0], 120.0),
+            ([0, 255, 128], 150.12),
+            ([128, 255, 0], 89.88),
+            ([0, 0, 255], 240.0),
+            ([128, 0, 255], 270.12),
+            ([0, 128, 255], 209.88),
+            // Every channel apart from 0 and 255, so no term of the sector formula drops out.
+            ([64, 200, 128], 148.235),
+            ([128, 64, 200], 268.235),
+            ([200, 128, 64], 28.235),
+            ([200, 64, 128], 331.765),
+        ] {
+            let found = hsv_of(rgb).hue;
+            assert!(close(found, hue), "{rgb:?}: {found}");
+        }
+    }
+
     #[test]
     fn pure_red_is_hue_zero() {
         let hsv = hsv_of([255, 0, 0]);

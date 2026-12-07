@@ -1669,6 +1669,38 @@ mod tests {
         assert!(!speaker.display_name().contains("3712345678"));
     }
 
+    /// A speaker reporting an empty serial still has serial-like digits masked in its name.
+    #[test]
+    fn an_own_name_beside_an_empty_serial_has_its_digits_masked() {
+        let address = address(ADDRESS_TEXT);
+        let mut speaker = SpeakerState::new(SpeakerKey::Address(address), address);
+        let identity = Identity {
+            product: "KH 120 II".to_owned(),
+            version: "1".to_owned(),
+            serial: String::new(),
+            name: "KH 120 II 3712345678".to_owned(),
+        };
+        speaker.apply(Event::Connected(identity), 0.0);
+        assert!(!speaker.display_name().contains("3712345678"));
+    }
+
+    /// "Not connected" replaces the strip's message unless the connection's own one stands.
+    #[test]
+    fn not_connected_replaces_an_earlier_refusal() {
+        let mut speaker = state();
+        speaker.tell_refusal(Refusal::NotConnected);
+        assert_eq!(
+            speaker.message,
+            Some(Message::Refused(Refusal::NotConnected))
+        );
+        speaker.tell_refusal(Refusal::NotWritable);
+        speaker.tell_refusal(Refusal::NotConnected);
+        assert_eq!(
+            speaker.message,
+            Some(Message::Refused(Refusal::NotConnected))
+        );
+    }
+
     /// A worker replaced for a moved speaker answers nothing the old one was asked: the writes
     /// it held no longer hold the path, and a running read can be asked again.
     #[test]

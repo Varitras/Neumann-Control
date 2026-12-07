@@ -1114,6 +1114,58 @@ fn a_settings_preset_without_any_value_cannot_be_saved() {
         .is_disabled());
 }
 
+/// Saving under a new name keeps the model's other presets and another model's preset of that
+/// name: only one of the same name and model is replaced, and only then the dialog says so.
+#[test]
+fn saving_a_settings_preset_replaces_only_the_one_of_its_name_and_model() {
+    let preset = |name: &str, product: &str| SettingsPreset {
+        name: name.to_owned(),
+        product: product.to_owned(),
+        values: [(paths::OUTPUT_LEVEL.to_owned(), json!(90.0))].into(),
+    };
+    let stored = vec![
+        preset("Morning", KH120_PRODUCT),
+        preset("Evening", KH750_PRODUCT),
+    ];
+    let (_simulator, directory, mut harness) =
+        connected_speaker_with_presets(SimulatedModel::Kh120Ii, stored);
+    open_panel_on(
+        &mut harness,
+        device_name(SimulatedModel::Kh120Ii),
+        PanelTab::Overview,
+    );
+    scroll_to_and_click(&mut harness, texts::SAVE_PRESET.get());
+    harness.run_steps(3);
+    harness
+        .get_by_role_and_label(Role::TextInput, texts::PRESET_NAME.get())
+        .click();
+    harness.run_steps(1);
+    harness
+        .get_by_role_and_label(Role::TextInput, texts::PRESET_NAME.get())
+        .type_text("Evening");
+    harness.run_steps(2);
+    assert!(harness
+        .query_by_label(texts::PRESET_REPLACES.get())
+        .is_none());
+    harness.get_by_label(texts::SAVE.get()).click();
+    harness.run_steps(3);
+    let saved = neumann_control_core::settings::load(&directory.path().join(SETTINGS_FILE));
+    let mut kept: Vec<(&str, &str)> = saved
+        .presets
+        .iter()
+        .map(|preset| (preset.name.as_str(), preset.product.as_str()))
+        .collect();
+    kept.sort_unstable();
+    assert_eq!(
+        kept,
+        [
+            ("Evening", KH120_PRODUCT),
+            ("Evening", KH750_PRODUCT),
+            ("Morning", KH120_PRODUCT)
+        ]
+    );
+}
+
 /// The speaker goes while the load dialog shows a preset it holds: nothing is known to be on it
 /// any more, and the dialog says why.
 #[test]

@@ -11,6 +11,8 @@
 
 - A settings preset can no longer be saved without any setting in it, as happened for a speaker
   that does not report its model.
+- Full-scan reports, **All values** and the log now also hide a network address after an
+  interface name (`eth0:`), after a bare colon, or before a service name (`:http`).
 
 ## [0.2.8] - 2026-12-05
 

@@ -356,6 +356,46 @@ mod tests {
         }
     }
 
+    /// A refused list write and a later whole-value write of the same path do not match up:
+    /// the later one's value before is unknown, not the list's.
+    #[test]
+    fn a_refused_list_write_passes_nothing_to_a_later_whole_value() {
+        let mut history = History::default();
+        let key = SpeakerKey::Serial("SIM0001234".to_owned());
+        let written = |write, before, after| Change {
+            write: Some(write),
+            ..change(Some(before), after)
+        };
+        history.push(NOON, vec![written(1, json!([0, 0]), json!([1, 1]))], None);
+        history.push(NOON, vec![written(2, json!(5), json!(7))], None);
+        history.pass_on_before(&key, 1, &[2], None);
+        assert_eq!(history.newest(0).unwrap().changes[0].before, None);
+    }
+
+    #[test]
+    fn a_history_is_empty_until_its_first_entry() {
+        let mut history = History::default();
+        assert!(history.is_empty());
+        history.push(NOON, vec![change(Some(json!(80.0)), json!(70.0))], None);
+        assert!(!history.is_empty());
+    }
+
+    #[test]
+    fn only_null_and_lists_of_null_say_nothing() {
+        assert!(!is_given(&json!(null)));
+        assert!(!is_given(&json!([null, null])));
+        assert!(is_given(&json!([null, 1])));
+        assert!(is_given(&json!(0)));
+    }
+
+    /// Within half a step is the same value; half a step off is another.
+    #[test]
+    fn half_a_step_off_is_another_value() {
+        assert!(!same_value(&json!(84.0), &json!(84.3), Some(0.5)));
+        assert!(!same_value(&json!(84.0), &json!(84.25), Some(0.5)));
+        assert!(same_value(&json!(84.0), &json!(84.2), Some(0.5)));
+    }
+
     /// The speaker refused a write of places 0 and 1 while two later writes were on their way:
     /// place 1's value before goes to the first later write of it, place 0's to the second,
     /// and place 2 keeps the value before the first later write found.

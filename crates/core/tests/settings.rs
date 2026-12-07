@@ -836,3 +836,111 @@ fn an_unreadable_theme_colour_costs_only_that_entry() {
     assert!(colors.dark.is_empty());
     assert_eq!(colors.groups.get("1").map(String::as_str), Some("#123456"));
 }
+
+fn outcome_of(text: &str) -> LoadOutcome {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    fs::write(&path, text).unwrap();
+    load_checked(&path).outcome
+}
+
+/// A map entry this version cannot read, or a map that is none, keeps a copy as a list entry
+/// does; a map read in full keeps none.
+#[test]
+fn an_unreadable_map_entry_keeps_a_copy_and_a_readable_map_none() {
+    for text in [
+        r#"{"strip_colors": "red"}"#,
+        r#"{"strip_colors": {"front": 5}}"#,
+    ] {
+        assert_eq!(outcome_of(text), LoadOutcome::PartlyUnderstood, "{text}");
+    }
+    assert_eq!(
+        outcome_of(r#"{"strip_colors": {"front": "off"}}"#),
+        LoadOutcome::Read
+    );
+}
+
+/// A key of a newer version inside a list entry would be dropped by saving, as one at the top.
+#[test]
+fn a_newer_key_inside_a_list_entry_keeps_a_copy() {
+    let text = r#"{"manual": [{"address": "fe80::2", "port": 45, "future": 1}]}"#;
+    assert_eq!(outcome_of(text), LoadOutcome::PartlyUnderstood);
+}
+
+/// Empty lists, empty maps and `null` under an unknown key are what saving leaves out anyway.
+#[test]
+fn an_unknown_key_holding_nothing_keeps_no_copy() {
+    for text in [
+        r#"{"future": null}"#,
+        r#"{"future": []}"#,
+        r#"{"future": {}}"#,
+    ] {
+        assert_eq!(outcome_of(text), LoadOutcome::Read, "{text}");
+    }
+    for text in [r#"{"future": [1]}"#, r#"{"future": {"a": 1}}"#] {
+        assert_eq!(outcome_of(text), LoadOutcome::PartlyUnderstood, "{text}");
+    }
+}
+
+/// Each colour section alone survives saving: the colours are left out only when all are empty.
+#[test]
+fn each_colour_section_alone_is_saved() {
+    let colour = || [("x".to_owned(), "#123456".to_owned())].into();
+    let sections = [
+        ColorSettings {
+            status: colour(),
+            ..ColorSettings::default()
+        },
+        ColorSettings {
+            light: colour(),
+            ..ColorSettings::default()
+        },
+        ColorSettings {
+            dark: colour(),
+            ..ColorSettings::default()
+        },
+        ColorSettings {
+            groups: colour(),
+            ..ColorSettings::default()
+        },
+    ];
+    for colors in sections {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(SETTINGS_FILE);
+        let settings = Settings {
+            desk: DeskSettings {
+                colors: colors.clone(),
+                ..DeskSettings::default()
+            },
+            ..Settings::default()
+        };
+        save(&settings, &path).unwrap();
+        assert_eq!(load(&path).desk.colors, colors);
+    }
+}
+
+/// A group's own colour is saved; the default choice is left out of the file.
+#[test]
+fn a_group_colour_choice_is_saved_only_when_not_the_default() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    let group = |name: &str, color_choice| GroupSettings {
+        name: name.to_owned(),
+        color: 0,
+        color_choice,
+        members: Vec::new(),
+        linked: Vec::new(),
+        strip: GroupStrip::default(),
+    };
+    let settings = Settings {
+        groups: vec![
+            group("Front", ColorChoice::Own("#a3a0d8".to_owned())),
+            group("Rear", ColorChoice::Default),
+        ],
+        ..Settings::default()
+    };
+    save(&settings, &path).unwrap();
+    assert_eq!(load(&path).groups, settings.groups);
+    let text = fs::read_to_string(&path).unwrap();
+    assert_eq!(text.matches("color_choice").count(), 1, "{text}");
+}

@@ -453,6 +453,73 @@ mod tests {
             ..intended
         };
         assert_eq!(misplaced(rounded, intended, 1.0), None);
+        let one_pixel = WindowGeometry {
+            x: 3001.0,
+            ..intended
+        };
+        assert_eq!(misplaced(one_pixel, intended, 1.0), None);
+        // Each side alone counts.
+        let narrower = WindowGeometry {
+            width: 590.0,
+            ..intended
+        };
+        let lower = WindowGeometry {
+            height: 390.0,
+            ..intended
+        };
+        let higher_up = WindowGeometry {
+            y: 190.0,
+            ..intended
+        };
+        assert!(misplaced(intended, higher_up, 1.0).is_some());
+        assert!(misplaced(intended, narrower, 1.0).is_some());
+        assert!(misplaced(intended, lower, 1.0).is_some());
+    }
+
+    /// The place to check a new window against is in screen pixels of its scale.
+    #[test]
+    fn a_place_in_points_goes_back_to_the_same_pixels() {
+        let geometry = WindowGeometry {
+            x: 150.0,
+            y: 300.0,
+            width: 900.0,
+            height: 600.0,
+            maximized: false,
+        };
+        let place = place_of(geometry, 1.5);
+        let position = place.position.unwrap();
+        assert_eq!(pixels_of(place, position, 1.5), geometry);
+    }
+
+    /// At 200 % the margin above the taskbar and the cascade step are twice as many pixels.
+    #[test]
+    fn margins_and_steps_grow_with_the_scale() {
+        let screen = MonitorArea {
+            x: 0.0,
+            y: 0.0,
+            width: 3840.0,
+            height: 2160.0,
+        };
+        let low = WindowGeometry {
+            x: 100.0,
+            y: 1800.0,
+            width: 1200.0,
+            height: 800.0,
+            maximized: false,
+        };
+        let placed = above_the_taskbar(low, &[screen], 2.0);
+        assert_eq!(
+            (placed.y, placed.height),
+            (2160.0 - 2.0 * SCREEN_MARGIN - 800.0, 800.0)
+        );
+        let second = cascaded(GEOMETRY, 1, 2.0);
+        assert_eq!(
+            (second.x, second.y),
+            (
+                GEOMETRY.x + 2.0 * CASCADE_STEP.x,
+                GEOMETRY.y + 2.0 * CASCADE_STEP.y
+            )
+        );
     }
 
     /// A tall window centred over a main window low on the screen ends above the taskbar (the
@@ -531,8 +598,11 @@ mod tests {
             height: 0.0,
             maximized: false,
         };
-        for kind in WindowKind::ALL {
-            let place = own_window_place(saved, &[screen], 1.0, kind);
+        for (kind, pixels_per_point) in WindowKind::ALL
+            .into_iter()
+            .flat_map(|kind| [(kind, 1.0), (kind, 2.0)])
+        {
+            let place = own_window_place(saved, &[screen], pixels_per_point, kind);
             assert_eq!(place.size, Vec2::from(kind.least_size()), "{kind:?}");
             assert!(place.size.x > 0.0 && place.size.y > 0.0, "{kind:?}");
         }

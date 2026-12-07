@@ -400,6 +400,17 @@ mod tests {
         assert_eq!(shifted_levels(&members, -2.0), vec![("a", 120.0)]);
     }
 
+    /// A rename only in a group, or only in the order, still counts as a change.
+    #[test]
+    fn a_rename_in_a_group_or_the_order_alone_is_a_change() {
+        let mut groups = vec![group("A", &["old"])];
+        assert!(rename_member(&mut groups, &mut Vec::new(), "old", "new"));
+        assert_eq!(groups, vec![group("A", &["new"])]);
+        let mut order = vec!["old".to_owned()];
+        assert!(rename_member(&mut [], &mut order, "old", "new"));
+        assert_eq!(order, ["new"]);
+    }
+
     #[test]
     fn a_group_is_deleted_by_its_index() {
         let mut groups = vec![group("A", &[]), group("B", &[])];

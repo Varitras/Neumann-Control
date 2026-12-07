@@ -171,6 +171,10 @@ mod tests {
             assert!(!offered.contains(&switch(unwanted)), "{unwanted}");
         }
         assert!(!offered.contains(&CompactButton::Eq));
+        assert!(
+            !offered.contains(&CompactButton::Details),
+            "already on the row"
+        );
         let all_hidden = addable(&[], MONITOR, catalog);
         assert!(all_hidden.ends_with(&[CompactButton::Eq, CompactButton::Details]));
     }

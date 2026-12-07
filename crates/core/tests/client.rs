@@ -373,3 +373,71 @@ fn every_get_carries_its_own_xid() {
     assert_eq!(xids.len(), 3);
     assert!(xids.windows(2).all(|pair| pair[0] != pair[1]), "{xids:?}");
 }
+
+const SPLIT_PAUSE: Duration = Duration::from_millis(200);
+
+/// A line of exactly the limit whose CR comes before the pause and LF after it: the CR alone
+/// is no line yet, and the limit still counts without it.
+#[test]
+fn a_line_of_the_limit_split_before_its_line_feed_is_accepted() {
+    let mut client = scripted_speaker(|stream, xid| {
+        let body = format!("{}\r", padded_object(MAX_LINE_BYTES));
+        let _ = stream.write_all(body.as_bytes());
+        let _ = stream.flush();
+        thread::sleep(SPLIT_PAUSE);
+        let _ = stream.write_all(b"\n");
+        let _ = stream.write_all(level_reply(xid).as_bytes());
+    });
+    assert_eq!(client.get(&path("audio/out/level")).unwrap(), json!(1.0));
+}
+
+#[test]
+fn a_reply_as_the_last_line_of_the_budget_is_accepted() {
+    let mut client = scripted_speaker(|stream, xid| {
+        for _ in 1..MAX_RESPONSE_LINES {
+            let _ = stream.write_all(short_line().as_bytes());
+        }
+        let _ = stream.write_all(level_reply(xid).as_bytes());
+    });
+    assert_eq!(client.get(&path("audio/out/level")).unwrap(), json!(1.0));
+}
+
+const FILLER_LINES: usize = 4;
+
+/// Foreign lines and then the reply, `extra` bytes over the byte budget in all, terminators
+/// counted.
+fn byte_budget_speaker(extra: usize) -> Client {
+    scripted_speaker(move |stream, xid| {
+        let reply = level_reply(xid);
+        let filler = MAX_RESPONSE_BYTES + extra - reply.len();
+        let per_line = filler / FILLER_LINES - LINE_TERMINATOR.len();
+        let first = per_line + filler % FILLER_LINES;
+        for content in [first, per_line, per_line, per_line] {
+            let line = format!("{}{LINE_TERMINATOR}", padded_object(content));
+            if stream.write_all(line.as_bytes()).is_err() {
+                return;
+            }
+        }
+        let _ = stream.write_all(reply.as_bytes());
+    })
+}
+
+#[test]
+fn a_reply_ending_exactly_at_the_byte_budget_is_accepted() {
+    let mut client = byte_budget_speaker(0);
+    assert_eq!(client.get(&path("audio/out/level")).unwrap(), json!(1.0));
+}
+
+#[test]
+fn a_reply_one_byte_over_the_byte_budget_closes_the_connection() {
+    assert_protocol_and_closed(byte_budget_speaker(1));
+}
+
+#[test]
+fn the_schema_of_a_leaf_has_no_children() {
+    let (_simulator, mut client) = start(SimulatedModel::Kh120Ii);
+    assert!(client
+        .schema(Some(&path("audio/out/level")))
+        .unwrap()
+        .is_empty());
+}

@@ -403,6 +403,25 @@ mod tests {
         assert_eq!(top, layout);
     }
 
+    /// Inside an area an element swaps with the next one; the last one below the fader stays.
+    #[test]
+    fn moving_down_inside_an_area_swaps_and_stops_at_the_bottom() {
+        let layout = StripLayout {
+            above: elements(&[paths::DELAY, paths::PHASE_INVERSION]),
+            below: elements(&[paths::MUTE, paths::IDENTIFY]),
+        };
+        let change = LayoutChange::MoveDown(element(paths::DELAY));
+        let moved = stored(apply(&layout, &change).unwrap());
+        assert_eq!(
+            moved.above,
+            elements(&[paths::PHASE_INVERSION, paths::DELAY])
+        );
+        assert_eq!(moved.below, layout.below);
+        let change = LayoutChange::MoveDown(element(paths::IDENTIFY));
+        let bottom = apply(&layout, &change).map(stored);
+        assert!(bottom.is_none_or(|unchanged| unchanged == layout));
+    }
+
     #[test]
     fn move_to_places_at_the_stored_index() {
         let change = LayoutChange::MoveTo(StripElement::Eq, Area::Above, 0);

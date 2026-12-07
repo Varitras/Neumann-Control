@@ -625,6 +625,38 @@ mod tests {
         assert!((q - std::f64::consts::SQRT_2).abs() < 1e-9, "{q}");
     }
 
+    #[test]
+    fn a_bandwidth_of_two_octaves_becomes_its_q() {
+        let imported = parse("Filter: ON PEQ Fc 100 Hz Gain 1.0 dB BW Oct 2").unwrap();
+        let q = imported.bands[&0].as_ref().unwrap().q;
+        assert!((q - 2.0 / 3.0).abs() < 1e-9, "{q}");
+    }
+
+    /// Only `BW Oct` is a bandwidth this import reads; a bandwidth in Hz leaves the Q given.
+    #[test]
+    fn a_bandwidth_in_hertz_leaves_the_q_alone() {
+        let imported = parse("Filter: ON PK Fc 1000 Hz Gain -3 dB Q 2 BW 100 Hz").unwrap();
+        assert_eq!(imported.bands[&0].as_ref().unwrap().q, 2.0);
+    }
+
+    #[test]
+    fn a_first_order_high_pass_is_read() {
+        let imported = parse("Filter: ON HP1 Fc 80 Hz").unwrap();
+        assert_eq!(imported.bands[&0].as_ref().unwrap().kind, "HI6DB");
+    }
+
+    /// APO's corner form of a shelf (`LS 6dB Fc …`) is not the cookbook shelf and is refused.
+    #[test]
+    fn a_shelf_in_the_corner_form_is_refused() {
+        assert!(parse("Filter: ON LS 6dB Fc 100 Hz Gain 3 dB Q 0.7").is_err());
+    }
+
+    #[test]
+    fn a_second_channel_section_is_refused() {
+        let text = "Channel: L\nChannel: R\nFilter: ON PK Fc 100 Hz Gain 1 dB Q 1\n";
+        assert_eq!(parse(text).unwrap_err(), ImportError::SeveralChannels);
+    }
+
     /// A bandwidth of 0 octaves or a Q of 0 has no Q the speaker could take; it is refused
     /// instead of reaching the speaker as `null`, which would keep the band's old Q.
     #[test]

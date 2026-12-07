@@ -282,3 +282,31 @@ impl NeumannApp {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn serial(text: &str) -> SpeakerKey {
+        SpeakerKey::Serial(text.to_owned())
+    }
+
+    fn key_of(dialog: &PresetDialog) -> &SpeakerKey {
+        let (PresetDialog::Save { key, .. } | PresetDialog::Load { key, .. }) = dialog;
+        key
+    }
+
+    /// An open dialog follows its speaker to a new key and ignores another speaker's.
+    #[test]
+    fn an_open_dialog_follows_its_speakers_new_key_only() {
+        let mut dialog = PresetDialog::Load {
+            key: serial("A"),
+            selected: None,
+            deleting: false,
+        };
+        dialog.rename_speaker(&serial("B"), &serial("C"));
+        assert_eq!(key_of(&dialog), &serial("A"));
+        dialog.rename_speaker(&serial("A"), &serial("D"));
+        assert_eq!(key_of(&dialog), &serial("D"));
+    }
+}

@@ -72,11 +72,32 @@ fn a_held_ctrl_m_switches_once() {
     assert_eq!(mute_sets(&simulator), [Value::Bool(true)]);
 }
 
+/// A held Ctrl+Up keeps stepping: only the switches act once per press.
+#[test]
+fn a_held_ctrl_up_steps_on_each_repeat() {
+    let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    for pressed in [true, true, true, false] {
+        harness.input_mut().events.push(egui::Event::Key {
+            key: Key::ArrowUp,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        });
+        harness.step();
+    }
+    wait_until(&mut harness, "three steps up", |_| {
+        level_sets(&simulator).last() == Some(&103.0)
+    });
+}
+
 /// Dim lowers by 20 dB; dim again goes back to exactly the levels before, also where the range
 /// stopped the way down.
 #[test]
 fn ctrl_d_dims_and_restores_the_levels_before() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    // The toolbar's dim button is there only to turn dim off.
+    assert!(harness.query_by_label(texts::DIM.get()).is_none());
     press(&mut harness, Key::D);
     wait_until(&mut harness, "dimmed", |_| level_sets(&simulator) == [80.0]);
     writes_answered(&mut harness, &simulator);

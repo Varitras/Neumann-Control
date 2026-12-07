@@ -748,4 +748,20 @@ fn a_speaker_remembered_through_a_gone_interface_is_reached_through_its_new_one(
             })
         },
     );
+    drop(harness);
+
+    // Renumbered again for a speaker whose serial and name are already remembered: the new
+    // address alone is the change to save.
+    let mut stored = settings::load(&path);
+    stored.manual[0].address = neumann_control_core::address::format_host(&gone);
+    stored.manual[0].port = gone.port();
+    settings::save(&stored, &path).unwrap();
+    let mut again = crate::support::harness(path.clone(), Vec::new());
+    wait_until(&mut again, "the new interface remembered again", |_| {
+        let stored = settings::load(&path);
+        stored
+            .manual
+            .iter()
+            .any(|entry| parse_address(&entry.address, entry.port) == Ok(reached))
+    });
 }

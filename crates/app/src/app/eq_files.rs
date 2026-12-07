@@ -203,6 +203,28 @@ mod tests {
         );
     }
 
+    /// A long filter list with comments, as Room EQ Wizard writes one, is far from the limit.
+    #[test]
+    fn a_filter_file_of_some_kilobytes_is_read() {
+        const LONG_FILE_BYTES: usize = 64 * 1024;
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("long.txt");
+        fs::write(&path, vec![b'#'; LONG_FILE_BYTES]).unwrap();
+        assert!(read_text(&path, "long.txt").is_ok());
+    }
+
+    #[test]
+    fn a_file_of_exactly_the_limit_is_read() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("full.txt");
+        let size = usize::try_from(MAX_FILE_BYTES).unwrap();
+        fs::write(&path, vec![b'#'; size]).unwrap();
+        assert_eq!(
+            read_text(&path, "full.txt").map(|text| text.len()),
+            Ok(size)
+        );
+    }
+
     /// An editor's code page ("Höhen" in Latin-1) costs that character, not the file.
     #[test]
     fn a_file_in_another_code_page_is_still_read() {
