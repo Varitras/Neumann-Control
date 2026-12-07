@@ -592,10 +592,12 @@ fn button_row(
     let mut open_eq = false;
     let in_bar = |drawn: &&Drawn| matches!(drawn, Drawn::Entry(entry) if is_mute(&entry.path));
     // While editing, the row keeps the layout's order, so a dragged element lands where it shows.
-    let (bar, chips): (Vec<&Drawn>, Vec<&Drawn>) = match arrange.editing {
+    let (mut bar, chips): (Vec<&Drawn>, Vec<&Drawn>) = match arrange.editing {
         true => (Vec::new(), run.iter().collect()),
         false => run.iter().partition(in_bar),
     };
+    // The wide first segment is the mute of all outputs, the letters follow it.
+    bar.sort_by_key(|drawn| drawn.entry().and_then(|entry| mute_rank(&entry.path)));
     if !bar.is_empty() {
         let widths = switches::bar_widths(ui.available_width(), bar.len());
         ui.horizontal(|ui| {
@@ -941,9 +943,14 @@ pub(super) fn symbol_of(path: &SscPath) -> Option<char> {
 
 /// One of the speaker's mutes: all outputs, or the KH 750's A and B.
 pub(super) fn is_mute(path: &SscPath) -> bool {
+    mute_rank(path).is_some()
+}
+
+/// Where a mute stands in the bar: all outputs first, then A and B.
+fn mute_rank(path: &SscPath) -> Option<usize> {
     [paths::MUTE, paths::MUTE_OUTPUT_A, paths::MUTE_OUTPUT_B]
         .into_iter()
-        .any(|mute| *path == paths::path(mute))
+        .position(|mute| *path == paths::path(mute))
 }
 
 fn message(ui: &mut Ui, speaker: &SpeakerState, tokens: &Tokens) {
