@@ -26,7 +26,7 @@ glyphs the app uses. Unlike Inter, the shipped file is not the original but a su
   (SHA-256 `12a15a4e4eb567c55b8be0699b89b388725d6345c0e9e1b0aaf70d4e6b22e445`)
 - Subset with fontTools: `pyftsubset tabler-icons.ttf --unicodes=<the codepoints of
   crates/app/src/ui_kit/icons.rs> --layout-features='' --no-hinting`
-- `TablerIcons-subset.ttf` SHA-256 `f06168b46bf089f2e52e59382e17bf75cc85bbee59c094e11c24420b4ecef7f6`
+- `TablerIcons-subset.ttf` SHA-256 `583d5a4a41f572dc23ab691005e9f94b21e24397584e5be25cd5f00e88052e65`
 
 Rebuild the subset when the list in `icons.rs` changes; a test checks that every symbol there
 has its glyph.

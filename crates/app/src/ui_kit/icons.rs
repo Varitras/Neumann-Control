@@ -6,7 +6,8 @@ pub const MUTE: char = '\u{F1C3}';
 pub const IDENTIFY: char = '\u{EA51}';
 pub const STANDBY: char = '\u{F228}';
 pub const EQ: char = '\u{EC38}';
-pub const DETAILS: char = '\u{EA94}';
+/// A list of settings: the speaker's panel and the groups window both are one.
+pub const DETAILS: char = '\u{EF40}';
 pub const SEARCH: char = '\u{FDAA}';
 pub const ADD: char = '\u{EB0B}';
 pub const GROUPS: char = '\u{EEF7}';
