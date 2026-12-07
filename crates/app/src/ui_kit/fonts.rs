@@ -71,7 +71,9 @@ mod tests {
     }
 
     /// cargo about only knows crates, so the release's THIRD-PARTY-LICENSES.html carries the
-    /// embedded font's licence solely through its copy in the root `about.hbs`.
+    /// embedded fonts' licences solely through their copies in the root `about.hbs`. Every
+    /// licence file beside the fonts counts, whatever its licence: the Tabler symbols' MIT text
+    /// was missing from the release while only `OFL-` files were checked.
     #[test]
     fn the_licence_template_carries_every_embedded_font_licence_verbatim() {
         let manifest_directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -82,7 +84,7 @@ mod tests {
         for entry in std::fs::read_dir(&fonts_directory).expect("the fonts folder") {
             let name = entry.expect("a fonts folder entry").file_name();
             let name = name.to_string_lossy();
-            if !(name.starts_with("OFL-") && name.ends_with(".txt")) {
+            if !name.ends_with(".txt") {
                 continue;
             }
             licence_files += 1;
@@ -95,7 +97,7 @@ mod tests {
             let end = start + template[start..].find("</pre>").expect("the closing tag");
             assert_eq!(&template[start..end], text, "{name} differs in about.hbs");
         }
-        assert!(licence_files > 0);
-        assert_eq!(template.matches("data-file=\"OFL-").count(), licence_files);
+        assert!(licence_files > 1);
+        assert_eq!(template.matches("data-file=\"").count(), licence_files);
     }
 }
