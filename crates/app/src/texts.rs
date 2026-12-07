@@ -538,6 +538,10 @@ pub const ALREADY_ADDED: Text = Text::new("bereits hinzugefügt", "already added
 
 pub const REMOVE: Text = Text::new("Entfernen", "Remove");
 pub const REMOVE_TITLE: Text = Text::new("Lautsprecher entfernen?", "Remove speaker?");
+pub const REMOVE_HINT: Text = Text::new(
+    "Vergisst den Lautsprecher in diesem Programm; am Gerät ändert sich nichts.",
+    "Forgets the speaker in this program; nothing changes on the device.",
+);
 
 pub const UNREACHABLE: Text = Text::new(
     "nicht erreichbar (aus oder Standby)",

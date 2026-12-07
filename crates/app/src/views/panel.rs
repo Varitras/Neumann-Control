@@ -25,9 +25,12 @@ use crate::paths;
 use crate::state::SpeakerState;
 use crate::strip_layout::{LayoutChange, StripLayout};
 use crate::texts;
+use crate::ui_kit::theme::Tokens;
 
 const PANEL_ID: &str = "device_panel";
 const GROUP_CHOICE_ID: &str = "group_choice";
+/// Space between the speaker's actions and the removal below them.
+const REMOVE_GAP: f32 = 24.0;
 pub(crate) const PANEL_WINDOW_SIZE: [f32; 2] = [780.0, 760.0];
 pub(crate) const PANEL_WINDOW_MIN_SIZE: [f32; 2] = [420.0, 300.0];
 #[derive(Default)]
@@ -182,15 +185,29 @@ fn overview(
     );
     let details = details::show(ui, speaker, catalog, view.layout, PanelTab::Overview);
     ui.separator();
-    let (save_preset, load_preset) = ui
+    let (open_eq, save_preset, load_preset) = ui
         .horizontal(|ui| {
+            let eq = has_eq && ui.button(texts::EQ).clicked();
+            if has_eq {
+                ui.separator();
+            }
             let save = ui.button(texts::SAVE_PRESET).clicked();
             let load = ui.button(texts::LOAD_PRESET).clicked();
-            (save, load)
+            (eq, save, load)
         })
         .inner;
-    let open_eq = has_eq && ui.button(texts::EQ).clicked();
-    let remove = ui.button(texts::REMOVE).clicked();
+    // Apart and in red: it sat right under the harmless EQ button in the same look.
+    ui.add_space(REMOVE_GAP);
+    ui.separator();
+    let remove = ui
+        .horizontal(|ui| {
+            let tokens = Tokens::current(ui.ctx());
+            let text = RichText::new(texts::REMOVE).color(tokens.danger);
+            let clicked = ui.button(text).clicked();
+            ui.weak(texts::REMOVE_HINT);
+            clicked
+        })
+        .inner;
     PanelResponse {
         commands: details.commands,
         layout: details.layout,
