@@ -2,7 +2,9 @@
 //! other switches (identify, auto standby) and EQ as small round chips. Mute is the switch to hit
 //! blind on a desk; the others are side matters and look like it.
 
-use eframe::egui::{vec2, Button, CornerRadius, Response, Role, Stroke, Ui, Vec2, WidgetText};
+use eframe::egui::{
+    vec2, Button, Color32, CornerRadius, Response, Role, Stroke, StrokeKind, Ui, Vec2, WidgetText,
+};
 
 use crate::ui_kit::labels;
 use crate::ui_kit::theme::{Tokens, MUTED_TEXT};
@@ -15,6 +17,8 @@ pub(super) const BAR_GAP: f32 = 2.0;
 pub(super) const CHIP_TEXT_SIZE: f32 = 11.0;
 const CHIP_RADIUS: u8 = 9;
 pub(super) const CHIP_GAP: Vec2 = Vec2::new(3.0, 4.0);
+/// Laid over a switch that is on while the pointer is on it.
+const ON_HOVER: Color32 = Color32::from_rgba_premultiplied(28, 28, 28, 28);
 
 /// How a switch is drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,7 +60,26 @@ pub fn button(
 ) -> Response {
     let tokens = Tokens::current(ui.ctx());
     let response = ui.add_enabled(enabled, styled(ui, shown, on, mute, look, &tokens));
+    marked(ui, &response, on, look, &tokens);
     labels::named(response, name, word_hidden, Role::Button, Some(on))
+}
+
+/// The hover a fixed look would hide: a switch that is on (its own fill) lightens under the
+/// pointer, an off chip shows its border only while the pointer is elsewhere.
+fn marked(ui: &Ui, response: &Response, on: bool, look: Look, tokens: &Tokens) {
+    let radius = match look {
+        Look::Chip => CornerRadius::same(CHIP_RADIUS),
+        Look::Plain | Look::Bar(_) => ui.visuals().widgets.hovered.corner_radius,
+    };
+    let hovered = response.hovered() && response.enabled();
+    if on && hovered {
+        ui.painter().rect_filled(response.rect, radius, ON_HOVER);
+    }
+    if !on && look == Look::Chip && !hovered {
+        let border = Stroke::new(1.0, tokens.border);
+        ui.painter()
+            .rect_stroke(response.rect, radius, border, StrokeKind::Inside);
+    }
 }
 
 /// EQ and other plain actions among the chips: a chip that is never on, with `symbol` and
@@ -102,13 +125,12 @@ fn styled(
     match look {
         Look::Plain => button.selected(on && !mute),
         Look::Chip => {
+            // An off chip has no frame of its own, so egui's hover frame shows; `marked`
+            // draws its border while the pointer is elsewhere. A fixed fill hid the hover.
             let button = button.corner_radius(CornerRadius::same(CHIP_RADIUS));
-            if on {
-                button
-            } else {
-                button
-                    .fill(eframe::egui::Color32::TRANSPARENT)
-                    .stroke(Stroke::new(1.0, tokens.border))
+            match on {
+                true => button,
+                false => button.frame_when_inactive(false),
             }
         }
         Look::Bar(width) => {
