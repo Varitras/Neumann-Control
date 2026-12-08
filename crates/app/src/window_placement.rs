@@ -1,8 +1,8 @@
 //! Where the window reopens at the start: the saved geometry, or for a window still fitted to its
 //! content only its place, moved onto a monitor that is still there (an undocked laptop would
-//! otherwise open it off screen). A switch between desk and
-//! compact mode restores the window through egui instead (`restore_window`). All geometry values
-//! are physical pixels.
+//! otherwise open it off screen). A switch between desk and compact mode restores the window
+//! through egui instead (`restore_window`, `restore_place`). All geometry values are physical
+//! pixels.
 
 use neumann_control_core::settings::{WindowGeometry, WindowPosition};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
