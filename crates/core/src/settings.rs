@@ -429,7 +429,7 @@ impl Default for DeskSettings {
             compact: false,
             crossovers: CrossoverGuard::Open,
             delay_unit: DelayUnit::Milliseconds,
-            button_labels: ButtonLabels::Text,
+            button_labels: ButtonLabels::TextAndSymbols,
             strip_layouts: BTreeMap::new(),
             compact_layouts: BTreeMap::new(),
             layouts_per_speaker: false,
@@ -531,8 +531,8 @@ impl LanguageChoice {
 /// symbol alone (the word then in the tooltip and for screen readers).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum ButtonLabels {
-    #[default]
     Text,
+    #[default]
     TextAndSymbols,
     Symbols,
 }

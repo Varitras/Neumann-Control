@@ -443,10 +443,10 @@ it). Its settings stand in tabs:
 - the theme: like Windows (on Linux: like the system), light or dark,
 - the language: like Windows (on Linux: like the system), German or English. It changes at once. German shows a decimal
   comma; typed values take a comma or a point.
-- the button labels of the strips, the compact rows and the toolbar: text, text and symbols, or
-  symbols only (pointing at a button then shows its word). Where the window is too narrow for
-  text and symbols, the toolbar's left buttons show their symbols only, and if that is not
-  enough, the right ones too.
+- the button labels of the strips, the compact rows and the toolbar: text, text and symbols (the
+  default), or symbols only (pointing at a button then shows its word). Where the window is too
+  narrow for text and symbols, the toolbar's left buttons show their symbols only, and if that is
+  not enough, the right ones too.
 
 **Colours** — each colour is a swatch; a click opens a colour wheel with a brightness slider and
 a field for a hex code such as `#a3a0d8` below it. Every section has a button that brings its

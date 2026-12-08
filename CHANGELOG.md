@@ -4,8 +4,9 @@
 
 ### Added
 
-- Buttons can show their word, a symbol with the word, or the symbol alone: **Settings** →
-  **Appearance** → **Button labels**. With symbols alone, pointing at a button shows its word.
+- Buttons show a symbol beside their word; **Settings** → **Appearance** → **Button labels** also
+  offers the word alone or the symbol alone. With symbols alone, pointing at a button shows its
+  word.
 - While you customize the strips, six dots before each element show what can be dragged.
 - An empty desk now offers **Find speakers** and **Enter an address by hand** in its middle.
 

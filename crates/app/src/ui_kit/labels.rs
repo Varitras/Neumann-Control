@@ -15,7 +15,7 @@ const SYMBOL_GAP: f32 = 5.0;
 
 thread_local! {
     /// Like the language: read on the UI thread only, per thread for parallel UI tests.
-    static LABELS: Cell<ButtonLabels> = const { Cell::new(ButtonLabels::Text) };
+    static LABELS: Cell<ButtonLabels> = const { Cell::new(ButtonLabels::TextAndSymbols) };
 }
 
 /// The labels every button of this thread gets from now on.
