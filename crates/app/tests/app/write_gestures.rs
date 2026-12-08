@@ -171,7 +171,7 @@ fn scrolling_the_panel_from_a_gap_never_turns_a_knob() {
         "{:?}",
         delay_sets(&simulator)
     );
-    assert!(sets(&simulator, "/ui/logo/brightness").is_empty());
+    assert!(sets(&simulator, &pointer(paths::LOGO_BRIGHTNESS)).is_empty());
 }
 
 #[test]

@@ -8,6 +8,7 @@ use egui_kittest::Harness;
 use neumann_control_app::app::NeumannApp;
 use neumann_control_app::eq::Leaf;
 use neumann_control_app::eq_file;
+use neumann_control_app::paths;
 use neumann_control_app::texts;
 use neumann_control_app::writes::Refusal;
 use neumann_control_core::settings::CrossoverGuard;
@@ -441,7 +442,7 @@ fn eq_change_then_mute(harness: &mut Harness<'static, NeumannApp>, simulator: &S
         .get_by_role_and_label(Role::Button, texts::MUTE.get())
         .click();
     wait_until(harness, "the mute write", |_| {
-        !sets(simulator, "/audio/out/mute").is_empty()
+        !sets(simulator, &pointer(paths::MUTE)).is_empty()
     });
     harness
         .get_by_role_and_label(Role::Button, texts::EQ.get())
@@ -455,7 +456,7 @@ fn assert_band_2_written_back(simulator: &Simulator) {
     let mut expected = vec![Value::Null; 10];
     expected[1] = json!(0.0);
     assert_eq!(boost[1], Value::Array(expected));
-    assert_eq!(sets(simulator, "/audio/out/mute").len(), 1);
+    assert_eq!(sets(simulator, &pointer(paths::MUTE)).len(), 1);
 }
 
 #[test]

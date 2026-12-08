@@ -1448,10 +1448,10 @@ fn choosing_back_before_the_answer_writes_both_choices() {
         harness.run_steps(2);
     }
     wait_until(&mut harness, "both choices", |_| {
-        sets(&simulator, "/audio/in/interface").len() >= 2
+        sets(&simulator, &pointer(paths::INPUT_INTERFACE)).len() >= 2
     });
     assert_eq!(
-        sets(&simulator, "/audio/in/interface"),
+        sets(&simulator, &pointer(paths::INPUT_INTERFACE)),
         vec![json!("DIGITAL ONLY"), json!("ANALOG ONLY")]
     );
 }
