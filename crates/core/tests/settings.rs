@@ -3,7 +3,7 @@ use neumann_control_core::settings::{
     CompactButton, CrossoverGuard, DelayUnit, DeskSettings, EqPreset, GroupSettings, GroupStrip,
     Language, LanguageChoice, Linkable, LoadOutcome, ManualSpeaker, MeterFloor, Settings,
     SettingsPreset, StoredStripLayout, StripElement, SystemAudioSettings, ThemeChoice,
-    WindowGeometry, SETTINGS_FILE,
+    WindowGeometry, WindowPosition, SETTINGS_FILE,
 };
 use neumann_control_core::ssc::wire::SscPath;
 use std::fs;
@@ -325,6 +325,28 @@ fn a_group_strip_is_shown_unless_switched_off() {
     settings.groups[0].strip = GroupStrip::Hidden;
     save(&settings, &path).unwrap();
     assert_eq!(load(&path).groups[0].strip, GroupStrip::Hidden);
+}
+
+/// A fitted window's place is kept per mode, apart from a chosen window, and an unreadable one
+/// costs only itself.
+#[test]
+fn each_mode_keeps_the_place_of_its_fitted_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    let mut settings = Settings::default();
+    let desk = WindowPosition { x: 40.0, y: 60.0 };
+    let compact = WindowPosition { x: 900.0, y: 20.0 };
+    settings.remember_place(desk);
+    settings.desk.compact = true;
+    settings.remember_place(compact);
+    save(&settings, &path).unwrap();
+    let mut loaded = load(&path);
+    assert_eq!(loaded.place_of_mode(), Some(compact));
+    loaded.desk.compact = false;
+    assert_eq!(loaded.place_of_mode(), Some(desk));
+    assert_eq!(loaded.window_of_mode(), None);
+    fs::write(&path, r#"{"window_place": "left", "manual": []}"#).unwrap();
+    assert_eq!(load(&path).place_of_mode(), None);
 }
 
 #[test]

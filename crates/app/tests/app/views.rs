@@ -1356,6 +1356,21 @@ fn a_size_given_to_the_empty_first_window_is_the_users() {
     }
 }
 
+/// A window still fitted to its content and only moved keeps its place for the next start, but
+/// not its size, so it goes on fitting there: leaving forgot where it stood.
+#[test]
+fn leaving_a_fitted_window_keeps_its_place_but_no_size() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(settings::SETTINGS_FILE);
+    settings::save(&settings::Settings::default(), &path).unwrap();
+    let mut harness = harness(path.clone(), Vec::new());
+    harness.run_steps(5);
+    eframe::App::on_exit(harness.state_mut());
+    let saved = settings::load(&path);
+    assert_eq!(saved.window, None, "a fitted size is no choice");
+    assert!(saved.place_of_mode().is_some(), "the place was forgotten");
+}
+
 /// Own windows note their places in memory only; leaving the app saves them. It saved only once
 /// the main window was no longer fitted to its content, so those places were lost.
 #[test]
