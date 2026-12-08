@@ -377,18 +377,19 @@ fn each_mode_keeps_its_own_window() {
     assert_eq!(settings.window_of_mode(), Some(compact));
 }
 
-/// The button labels are kept; a choice this version does not know reads as words.
+/// Buttons show words and symbols unless chosen otherwise; a choice is kept, and one this
+/// version does not know reads as the default.
 #[test]
-fn the_button_labels_are_kept_and_an_unknown_choice_reads_as_text() {
+fn the_button_labels_default_to_words_and_symbols_and_are_kept() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join(SETTINGS_FILE);
     let mut settings = Settings::default();
-    assert_eq!(settings.desk.button_labels, ButtonLabels::Text);
-    settings.desk.button_labels = ButtonLabels::Symbols;
+    assert_eq!(settings.desk.button_labels, ButtonLabels::TextAndSymbols);
+    settings.desk.button_labels = ButtonLabels::Text;
     save(&settings, &path).unwrap();
-    assert_eq!(load(&path).desk.button_labels, ButtonLabels::Symbols);
-    fs::write(&path, r#"{"desk": {"button_labels": "Emoji"}}"#).unwrap();
     assert_eq!(load(&path).desk.button_labels, ButtonLabels::Text);
+    fs::write(&path, r#"{"desk": {"button_labels": "Emoji"}}"#).unwrap();
+    assert_eq!(load(&path).desk.button_labels, ButtonLabels::TextAndSymbols);
 }
 
 #[test]

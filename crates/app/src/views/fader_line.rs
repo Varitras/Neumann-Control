@@ -1,6 +1,7 @@
 //! The faders of the desk on one line, as on a mixing desk, so levels compare at a glance: every
 //! strip notes how far down its fader starts, and the next frame moves all of them down to the
-//! lowest. A strip with fewer controls above its fader (group, master) gets the room above it.
+//! lowest. A strip with fewer controls above its fader (group, master) gets the room above it; a
+//! speaker's strip whose fader was moved up leaves the line and stands where it was put.
 
 use eframe::egui::{Id, Ui};
 
@@ -15,8 +16,12 @@ struct Line {
     lowest_before: f32,
 }
 
-/// Call right before a strip draws its fader; `strip_top` is where the strip's content starts.
-pub fn align(ui: &mut Ui, strip_top: f32) {
+/// Call right before a strip draws its fader; `strip_top` is where the strip's content starts. A
+/// strip that does not `join` the line neither moves nor moves the others.
+pub fn align(ui: &mut Ui, strip_top: f32, join: bool) {
+    if !join {
+        return;
+    }
     let natural = ui.cursor().top() - strip_top;
     let pass = ui.ctx().cumulative_pass_nr();
     let id = Id::unique(LINE_ID);

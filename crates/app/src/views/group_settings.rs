@@ -26,8 +26,9 @@ pub struct GroupEdit<'a> {
     pub members: &'a mut [MemberChoice],
 }
 
-/// True when anything changed; the members' checks are the caller's to apply.
-pub fn edit(ui: &mut Ui, edit: GroupEdit) -> bool {
+/// True when anything changed; the members' checks are the caller's to apply. `place` tells
+/// this editor apart from the same group's in another window (its colour picker's key).
+pub fn edit(ui: &mut Ui, edit: GroupEdit, place: &str) -> bool {
     let GroupEdit {
         settings,
         palette,
@@ -36,6 +37,7 @@ pub fn edit(ui: &mut Ui, edit: GroupEdit) -> bool {
     let mut changed = name(ui, &mut settings.name);
     changed |= color_choice::edit(
         ui,
+        &format!("{place}:colour"),
         texts::COLOR_DEFAULT.get(),
         &mut settings.color_choice,
         palette,

@@ -4,9 +4,12 @@
 
 ### Added
 
-- Buttons can show their word, a symbol with the word, or the symbol alone: **Settings** →
-  **Appearance** → **Button labels**. With symbols alone, pointing at a button shows its word.
+- Buttons show a symbol beside their word; **Settings** → **Appearance** → **Button labels** also
+  offers the word alone or the symbol alone. With symbols alone, pointing at a button shows its
+  word.
 - While you customize the strips, six dots before each element show what can be dragged.
+- The fader and its level meters can be moved as one unit, up or down between the other elements
+  of a strip.
 - An empty desk now offers **Find speakers** and **Enter an address by hand** in its middle.
 
 ### Changed
@@ -39,6 +42,8 @@
   interface name (`eth0:`), after a bare colon, or before a service name (`:http`).
 - A main window you only moved, without resizing it, now reopens where you left it, also after
   switching between desk and compact mode.
+- The colour wheel of a strip's own colour no longer closes, and a typed colour code is no longer
+  lost, when a speaker connects while it is open.
 
 ## [0.2.8] - 2026-12-05
 

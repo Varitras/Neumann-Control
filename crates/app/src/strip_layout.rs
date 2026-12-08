@@ -33,6 +33,12 @@ pub enum LayoutChange {
         old: StripElement,
         new: StripElement,
     },
+    /// The fader with its meters to after the first `above` elements of the whole strip, above and
+    /// below counted as one list.
+    MoveLevel(usize),
+    /// The fader with its meters one element up or down.
+    LevelUp,
+    LevelDown,
     Reset,
 }
 
@@ -165,6 +171,9 @@ pub fn apply(layout: &StripLayout, change: &LayoutChange) -> Option<StoredStripL
         }
         LayoutChange::MoveUp(element) => changed.move_up(element),
         LayoutChange::MoveDown(element) => changed.move_down(element),
+        LayoutChange::MoveLevel(above) => changed.split_at(*above),
+        LayoutChange::LevelUp => changed.split_at(changed.above.len().saturating_sub(1)),
+        LayoutChange::LevelDown => changed.split_at(changed.above.len() + 1),
         LayoutChange::Swap { old, new } => {
             changed.take(new);
             if let Some((area, index)) = changed.place(old) {
@@ -183,6 +192,14 @@ pub fn on_strip(layout: &StripLayout, element: &StripElement) -> bool {
 }
 
 impl StripLayout {
+    /// Puts the fader after the first `above` elements of the whole strip.
+    fn split_at(&mut self, above: usize) {
+        let mut all = std::mem::take(&mut self.above);
+        all.append(&mut self.below);
+        self.below = all.split_off(above.min(all.len()));
+        self.above = all;
+    }
+
     fn area_mut(&mut self, area: Area) -> &mut Vec<StripElement> {
         match area {
             Area::Above => &mut self.above,
@@ -493,5 +510,25 @@ mod tests {
                 assert_eq!(count, 1, "{change:?}: {element:?}");
             }
         }
+    }
+
+    /// The fader with its meters moves as one unit between the elements: up, the element above it
+    /// goes below; down, the one below goes above; to a place, everything before stays above.
+    #[test]
+    fn the_fader_moves_between_the_elements() {
+        let layout = two_knobs();
+        let all: Vec<StripElement> = layout.above.iter().chain(&layout.below).cloned().collect();
+        let up = stored(apply(&layout, &LayoutChange::LevelUp).unwrap());
+        assert_eq!(up.above, all[..1]);
+        assert_eq!(up.below, all[1..]);
+        let down = stored(apply(&layout, &LayoutChange::LevelDown).unwrap());
+        assert_eq!(down.above, all[..3]);
+        let top = stored(apply(&layout, &LayoutChange::MoveLevel(0)).unwrap());
+        assert!(top.above.is_empty());
+        assert_eq!(top.below, all);
+        let past = stored(apply(&layout, &LayoutChange::MoveLevel(99)).unwrap());
+        assert_eq!(past.above, all);
+        let again = stored(apply(&top, &LayoutChange::LevelUp).unwrap());
+        assert_eq!(again, top, "already at the top");
     }
 }
