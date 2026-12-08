@@ -1405,6 +1405,31 @@ fn a_run_without_the_lock_offers_no_detailed_log() {
     assert!(harness.query_by_label(texts::DETAILED_LOG.get()).is_none());
 }
 
+/// The speaker's own words stand in normal writing, as the rest of the app: its capitals
+/// ("ANALOG INPUT", "ANALOG ONLY") stood out on the strip and in the panel.
+#[test]
+fn the_speakers_words_show_in_normal_writing() {
+    let (_simulator, _directory, mut harness) =
+        speaker_with_panel(SimulatedModel::Kh120Ii, PanelTab::Inputs);
+    harness.run_steps(2);
+    let shouted: Vec<String> = harness
+        .query_all_by_label_contains("ANALOG")
+        .map(|node| {
+            let node = node.accesskit_node();
+            format!("{:?} {:?}", node.label(), node.value())
+        })
+        .collect();
+    assert!(shouted.is_empty(), "{shouted:?}");
+    harness
+        .get_all_by_role_and_label(Role::ComboBox, "Eingangs-Interface")
+        .last()
+        .unwrap()
+        .click();
+    harness.run_steps(2);
+    harness.get_by_label("Nur digital");
+    harness.get_by_label("Digital hat Vorrang");
+}
+
 /// Choosing back the reported option before the speaker answered the first choice: it starts
 /// from the value just sent, as switches do, so both choices go out.
 #[test]
