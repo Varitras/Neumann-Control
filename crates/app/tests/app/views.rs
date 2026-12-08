@@ -1438,11 +1438,13 @@ fn the_band_colours_wrap_in_columns_in_a_narrow_settings_window() {
     }
 }
 
-/// The least offset between two centres that shows on screen.
-const VISIBLE_OFFSET: f32 = 0.25;
+/// egui places a field's text on whole pixels, so with an odd gap it stands half a pixel off the
+/// middle at best; at the top of the frame it stood several points off.
+const PIXEL_SNAP: f32 = 0.5;
 
-/// egui puts a field's text at the top of its frame, which is a button's height, so the text
-/// and the cursor sat above the middle.
+/// egui 0.37 put a field's text at the top of its frame, which is a button's height, so the text
+/// and the cursor sat above the middle. Since 0.38 the frame nearly fits the text, and the text
+/// stays within half a pixel of the middle.
 #[test]
 fn the_typed_text_sits_in_the_middle_of_its_field() {
     let directory = tempfile::tempdir().unwrap();
@@ -1461,7 +1463,8 @@ fn the_typed_text_sits_in_the_middle_of_its_field() {
         .find(|rect| field.contains_rect(*rect))
         .expect("the typed text inside the field");
     let offset = (text.center().y - field.center().y).abs();
-    assert!(offset < VISIBLE_OFFSET, "{text:?} in {field:?}");
+    let half_pixel = PIXEL_SNAP / harness.ctx.pixels_per_point();
+    assert!(offset <= half_pixel, "{text:?} in {field:?}");
 }
 
 fn saved_accent(directory: &tempfile::TempDir) -> Option<String> {
