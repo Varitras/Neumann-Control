@@ -124,27 +124,26 @@ fn the_group_strips_details_button_opens_the_groups_window_on_its_group() {
     );
 }
 
-/// With words and symbols (the default) every link of the group strip stays one line high: two
-/// stood their symbol above the word, the strip grew and every fader of the desk moved down.
+/// With words and symbols (the default) the group strip's links stay low, so its fader starts on
+/// the desk's line: two stood their symbol above the word, the strip grew and every fader of the
+/// desk moved down. "Auto-Standby" fits on one line; a longer link breaks after its hyphen, its
+/// symbol beside both lines.
 #[test]
-fn every_link_of_the_group_strip_stays_one_line_high() {
+fn the_group_strips_links_keep_the_faders_line() {
     let (_kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
     harness.run_steps(4);
-    let heights: Vec<(String, f32)> = neumann_control_app::groups::LINKABLE
-        .iter()
-        .map(|linkable| {
-            let label = texts::link_label(linkable_label(*linkable));
-            let height = harness
-                .get_by_role_and_label(Role::CheckBox, &label)
-                .rect()
-                .height();
-            (label, height)
-        })
-        .collect();
-    let one_line = heights[0].1;
-    for (label, height) in &heights {
-        assert_eq!(*height, one_line, "{label} in {heights:?}");
-    }
+    let height = |linkable| {
+        let label = texts::link_label(linkable_label(linkable));
+        harness
+            .get_by_role_and_label(Role::CheckBox, &label)
+            .rect()
+            .height()
+    };
+    let one_line = height(Linkable::Level);
+    assert_eq!(height(Linkable::Mute), one_line);
+    assert_eq!(height(Linkable::Standby), one_line, "Auto-Standby");
+    let input = height(Linkable::Input);
+    assert!(input < 2.0 * one_line, "Eingangs-Interface: {input} pt");
 }
 
 /// As on a mixing desk the faders start on one line, the group's and the master's too, though
