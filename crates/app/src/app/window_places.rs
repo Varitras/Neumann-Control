@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use eframe::egui::{pos2, vec2, Context, Pos2, Rect, Vec2, ViewportCommand, ViewportId};
-use neumann_control_core::settings::WindowGeometry;
+use neumann_control_core::settings::{WindowGeometry, WindowPosition};
 
 use super::{is_open, window_geometry, AwaitedWindow, NeumannApp};
 use crate::views::{
@@ -315,6 +315,21 @@ impl NeumannApp {
             context.send_viewport_cmd(ViewportCommand::Maximized(place.maximized));
             let now = context.input(|input| input.time);
             self.awaited_window = Some(AwaitedWindow::new(geometry, now));
+        }
+    }
+
+    /// Moves the main window, still fitted to its content, to `place`; the fit keeps its size.
+    pub(super) fn restore_place(&mut self, context: &Context, place: WindowPosition) {
+        let (width, height) = least_size(self.settings.desk.compact, context.pixels_per_point());
+        let geometry = WindowGeometry {
+            x: place.x,
+            y: place.y,
+            width,
+            height,
+            maximized: false,
+        };
+        if let Some(position) = self.on_a_monitor(context, geometry).position {
+            context.send_viewport_cmd(ViewportCommand::OuterPosition(position));
         }
     }
 

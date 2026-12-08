@@ -18,7 +18,7 @@ use neumann_control_core::catalog::Catalog;
 use neumann_control_core::discovery::{merge_found, Found};
 use neumann_control_core::mask::mask_host;
 use neumann_control_core::settings::{
-    self, Language, LoadOutcome, Loaded, ManualSpeaker, Settings, WindowGeometry,
+    self, Language, LoadOutcome, Loaded, ManualSpeaker, Settings, WindowGeometry, WindowPosition,
 };
 use neumann_control_core::speaker::{Command, Event, Events, SpeakerHandle, Target};
 
@@ -1271,9 +1271,7 @@ impl eframe::App for NeumannApp {
             speaker.handle.send(Command::Stop);
         }
         self.speakers.clear();
-        if let Some(window) = self.chosen_window() {
-            self.settings.remember_window(window);
-        }
+        self.keep_window();
         // Also while the main window is fitted: own windows note their places in memory only.
         self.save_settings();
     }
@@ -1285,6 +1283,19 @@ impl NeumannApp {
     fn chosen_window(&self) -> Option<WindowGeometry> {
         let fitting = self.window_fit.as_ref().is_some_and(|fit| !fit.is_over());
         self.window.filter(|_| !fitting)
+    }
+
+    /// Notes the current mode's window: as the user left it, else only where it stands, so a
+    /// window still fitted to its content comes back there and goes on fitting.
+    pub(super) fn keep_window(&mut self) {
+        match (self.chosen_window(), self.window) {
+            (Some(chosen), _) => self.settings.remember_window(chosen),
+            (None, Some(fitted)) => self.settings.remember_place(WindowPosition {
+                x: fitted.x,
+                y: fitted.y,
+            }),
+            (None, None) => {}
+        }
     }
 }
 

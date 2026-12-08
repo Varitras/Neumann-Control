@@ -15,7 +15,9 @@ use neumann_control_app::spawner::CoreSpawner;
 use neumann_control_app::system_audio::CoreAudio;
 use neumann_control_app::system_language;
 use neumann_control_app::texts;
-use neumann_control_app::window_placement::{first_window_size, min_size, place_window};
+use neumann_control_app::window_placement::{
+    first_window_size, min_size, place_fitted_window, place_window,
+};
 use neumann_control_core::settings::{self, LOG_FILE, SETTINGS_FILE};
 use simplelog::{ConfigBuilder, LevelFilter, WriteLogger};
 
@@ -104,6 +106,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Before the window is placed, which logs where it goes.
     log_detail::apply(saved.settings.desk.detailed_log);
     let saved_window = saved.settings.window_of_mode();
+    let saved_place = saved.settings.place_of_mode();
     let compact = saved.settings.desk.compact;
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
@@ -120,8 +123,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         options,
         Box::new(move |creation_context| {
             let window = creation_context.winit_window();
-            if let (Some(window), Some(saved)) = (window, saved_window) {
-                place_window(window, saved, compact);
+            match (window, saved_window, saved_place) {
+                (Some(window), Some(saved), _) => place_window(window, saved, compact),
+                (Some(window), None, Some(place)) => place_fitted_window(window, place, compact),
+                _ => {}
             }
             let context = creation_context.egui_ctx.clone();
             let spawner = Box::new(CoreSpawner::new(context.clone()));

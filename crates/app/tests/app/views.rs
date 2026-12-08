@@ -1371,6 +1371,25 @@ fn leaving_a_fitted_window_keeps_its_place_but_no_size() {
     assert!(saved.place_of_mode().is_some(), "the place was forgotten");
 }
 
+/// Switching to compact keeps the fitted desk window's place as well, not only leaving.
+#[test]
+fn switching_modes_keeps_a_fitted_window_s_place() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(settings::SETTINGS_FILE);
+    settings::save(&settings::Settings::default(), &path).unwrap();
+    let mut harness = harness(path.clone(), Vec::new());
+    harness.run_steps(5);
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    harness.run_steps(3);
+    let saved = settings::load(&path);
+    assert!(saved.desk.compact);
+    assert_eq!(saved.window, None);
+    assert!(
+        saved.window_place.is_some(),
+        "the desk's place was forgotten"
+    );
+}
+
 /// Own windows note their places in memory only; leaving the app saves them. It saved only once
 /// the main window was no longer fitted to its content, so those places were lost.
 #[test]

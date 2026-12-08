@@ -34,6 +34,8 @@
   that does not report its model.
 - Full-scan reports, **All values** and the log now also hide a network address after an
   interface name (`eth0:`), after a bare colon, or before a service name (`:http`).
+- A main window you only moved, without resizing it, now reopens where you left it, also after
+  switching between desk and compact mode.
 
 ## [0.2.8] - 2026-12-05
 
