@@ -173,6 +173,8 @@ speaker shows its model's layout; the own ones are kept for the next time.
 - Right-click a knob or button on a strip to **Hide** it, **Swap for…** another setting, or move it
   up or down (past the fader too). Right-click a row in the device panel to put it on the strip
   (**Add to strip**) or take it off.
+- The fader and its meters move as one unit: right-click them to move them up or down past one
+  element, or drag them while you customize the strips.
 - The pen in the toolbar (**Customize strips**) switches every strip into edit mode: six dots before
   each element show what can be dragged, **+ Add** adds an element, dragging one with the left
   button moves it (also across the fader; while you drag, the strip already shows it where it would

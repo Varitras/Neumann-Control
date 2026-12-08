@@ -8,6 +8,8 @@
   offers the word alone or the symbol alone. With symbols alone, pointing at a button shows its
   word.
 - While you customize the strips, six dots before each element show what can be dragged.
+- The fader and its level meters can be moved as one unit, up or down between the other elements
+  of a strip.
 - An empty desk now offers **Find speakers** and **Enter an address by hand** in its middle.
 
 ### Changed

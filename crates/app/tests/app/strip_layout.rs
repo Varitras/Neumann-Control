@@ -514,6 +514,60 @@ fn dragging_moves_across_the_fader() {
     assert!(knob.top() > fader.bottom());
 }
 
+fn fader_rect(harness: &Harness<'static, NeumannApp>) -> egui::Rect {
+    harness
+        .get_by_role_and_label(Role::Slider, texts::LEVEL.get())
+        .rect()
+}
+
+/// The input meter of channel A, beside the fader: a place to grab the unit by.
+fn meter_label() -> String {
+    texts::meter_label(texts::INPUT_METERS.get(), texts::INPUT_CHANNELS[0])
+}
+
+/// The fader and its meters move as one unit past the elements: one up from its menu, the
+/// standby countdown, last above the fader, goes below it, and the meters stay beside the fader.
+#[test]
+fn the_fader_with_its_meters_moves_up_past_an_element() {
+    let (_simulators, directory, mut harness) =
+        desk_of(&[SimulatedModel::Kh120Ii], BTreeMap::new());
+    harness
+        .get_by_role_and_label(Role::ProgressIndicator, &meter_label())
+        .click_secondary();
+    harness.run_steps(2);
+    choose(&mut harness, texts::MOVE_UP.get());
+    harness.run_steps(2);
+    let stored = stored_layout(&directory, MONITOR).expect("a stored layout");
+    assert_eq!(
+        stored.below.first(),
+        Some(&element(paths::STANDBY_COUNTDOWN))
+    );
+    let fader = fader_rect(&harness);
+    let meter = harness
+        .get_by_role_and_label(Role::ProgressIndicator, &meter_label())
+        .rect();
+    assert!(meter.left() > fader.right() && meter.top() < fader.bottom());
+}
+
+/// While customising, the unit is dragged as a whole: let go on the first element above it, the
+/// fader and its meters stand at the top of the strip.
+#[test]
+fn the_fader_with_its_meters_is_dragged_to_the_top() {
+    let (_simulators, directory, mut harness) =
+        desk_of(&[SimulatedModel::Kh120Ii], BTreeMap::new());
+    start_editing(&mut harness);
+    let from = harness
+        .get_by_role_and_label(Role::ProgressIndicator, &meter_label())
+        .rect()
+        .center();
+    let to = harness.get_by_role(Role::ComboBox).rect().center();
+    drag(&mut harness, from, to);
+    let stored = stored_layout(&directory, MONITOR).expect("a stored layout");
+    assert!(stored.above.is_empty(), "{stored:?}");
+    let fader = fader_rect(&harness);
+    assert!(fader.bottom() < harness.get_by_role(Role::ComboBox).rect().top());
+}
+
 #[test]
 fn a_drag_next_to_an_absent_element_keeps_the_stored_order() {
     let above = [paths::DELAY, paths::PHASE_INVERSION, paths::STANDBY_TIME];

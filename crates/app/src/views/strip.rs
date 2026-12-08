@@ -21,7 +21,7 @@ use super::knob;
 use super::layout_menu::{self, Offer};
 use super::meters::{self, Meters};
 use super::named_region;
-use super::strip_drop::{self, Dragged, Geometry, Slot};
+use super::strip_drop::{self, DragItem, Dragged, Geometry, Slot};
 use super::switches::{self, Look};
 use crate::display::{shown_value, shown_word};
 use crate::eq::has_eq;
@@ -63,6 +63,9 @@ const LEVEL_ENTRY_ID: &str = "level_entry";
 const KNOBS_PER_ROW: usize = 2;
 const DRAG_ID: &str = "strip_element_drag";
 const GEOMETRY_ID: &str = "strip_geometry";
+/// The drag and menu key of the fader with its meters, apart from every element's.
+const LEVEL_KEY: &str = "level";
+const LEVEL_MENU_ID: &str = "strip_level_menu";
 /// How much of the card colour lies over the dragged element at its landing place.
 const LANDING_COVER: f32 = 0.6;
 
@@ -156,7 +159,7 @@ fn contents(
     let previous = ui.data(|data| data.get_temp::<Geometry>(geometry_id));
     let landing = match (&dragged, pointer, &previous) {
         (Some(dragged), Some(pointer), Some(previous)) if previous.strip.contains(pointer) => Some(
-            strip_drop::landing(previous, layout, &dragged.element, pointer),
+            strip_drop::landing_of(previous, layout, &dragged.item, pointer),
         ),
         _ => None,
     };
@@ -168,10 +171,15 @@ fn contents(
             below: stored.below,
         });
     let shown = preview.as_ref().unwrap_or(layout);
-    let landed = preview
+    let landed_item = preview
         .as_ref()
         .and(dragged.as_deref())
-        .map(|dragged| &dragged.element);
+        .map(|dragged| &dragged.item);
+    let landed = match landed_item {
+        Some(DragItem::Element(element)) => Some(element),
+        _ => None,
+    };
+    let level_landed = landed_item == Some(&DragItem::Level);
     // Only a speaker that reported its model can change that model's layout.
     let offers = speaker
         .identity
@@ -226,6 +234,9 @@ fn contents(
                 })
                 .response
                 .rect;
+            if offers.is_some() {
+                level_unit(ui, fader, editing, level_landed, layout_key, &mut wishes);
+            }
             if desk.show_response_times {
                 response_time(ui, speaker);
             }
@@ -469,20 +480,55 @@ fn arrange_while_editing(
             .rect_filled(rect, CornerRadius::same(STRIP_RADIUS), cover);
     }
     grip_beside(ui, rect);
-    drag_handle(ui, rect, element, arrange.layout_key);
+    let item = DragItem::Element(element.clone());
+    drag_handle(
+        ui,
+        rect,
+        item,
+        &layout_menu::menu_key(element),
+        arrange.layout_key,
+    );
+}
+
+/// The fader with its meters as one unit: its menu moves it up or down past one element; while
+/// editing it shows a grip, is dragged as a whole, and is faded where it would land.
+fn level_unit(
+    ui: &mut Ui,
+    rect: Rect,
+    editing: bool,
+    landed: bool,
+    layout_key: &str,
+    wishes: &mut Wishes,
+) {
+    if editing {
+        if landed {
+            let cover = Tokens::current(ui.ctx()).card.gamma_multiply(LANDING_COVER);
+            ui.painter()
+                .rect_filled(rect, CornerRadius::same(STRIP_RADIUS), cover);
+        }
+        grip_beside(ui, rect);
+        drag_handle(ui, rect, DragItem::Level, LEVEL_KEY, layout_key);
+    }
+    let id = ui.scope_id().with(LEVEL_MENU_ID);
+    layout_menu::popup(ui, id, layout_menu::right_clicked(ui, rect), |ui| {
+        if ui.button(texts::MOVE_UP).clicked() {
+            wishes.layout = Some(LayoutChange::LevelUp);
+        }
+        if ui.button(texts::MOVE_DOWN).clicked() {
+            wishes.layout = Some(LayoutChange::LevelDown);
+        }
+    });
 }
 
 /// Lies over a still element while editing. Only the primary button drags: the secondary one
 /// opens the element's menu, and egui would start a drag for it as well.
-fn drag_handle(ui: &mut Ui, rect: Rect, element: &StripElement, layout_key: &str) {
-    let drag_id = ui
-        .scope_id()
-        .with((DRAG_ID, layout_menu::menu_key(element)));
+fn drag_handle(ui: &mut Ui, rect: Rect, item: DragItem, key: &str, layout_key: &str) {
+    let drag_id = ui.scope_id().with((DRAG_ID, key));
     let handle = ui.interact(rect, drag_id, Sense::drag());
     if handle.drag_started_by(PointerButton::Primary) {
         let dragged = Dragged {
             layout: layout_key.to_owned(),
-            element: element.clone(),
+            item,
         };
         DragAndDrop::set_payload(ui.ctx(), dragged);
     }

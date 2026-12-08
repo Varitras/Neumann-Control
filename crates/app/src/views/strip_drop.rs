@@ -1,18 +1,56 @@
 //! Where an element dragged in edit mode lands: above or below the fader by the pointer's
 //! height, before the first other element of that area the pointer is not past yet (reading
-//! order), else at the area's end. The strip draws that landing while the drag lasts.
+//! order), else at the area's end. The fader with its meters lands before the first element the
+//! pointer is not past yet. The strip draws that landing while the drag lasts.
 
 use eframe::egui::{Pos2, Rect};
 use neumann_control_core::settings::StripElement;
 
 use crate::strip_layout::{Area, LayoutChange, StripLayout};
 
-/// What a drag in edit mode carries: the element, and whose layout it belongs to
-/// (`LayoutOwner::key`).
+/// What a drag in edit mode carries: an element or the fader with its meters, and whose layout it
+/// belongs to (`LayoutOwner::key`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dragged {
     pub layout: String,
-    pub element: StripElement,
+    pub item: DragItem,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum DragItem {
+    Element(StripElement),
+    /// The fader with its meters, one unit.
+    Level,
+}
+
+/// The change that puts `item` where the pointer is.
+pub fn landing_of(
+    geometry: &Geometry,
+    layout: &StripLayout,
+    item: &DragItem,
+    pointer: Pos2,
+) -> LayoutChange {
+    match item {
+        DragItem::Element(element) => landing(geometry, layout, element, pointer),
+        DragItem::Level => level_landing(geometry, layout, pointer),
+    }
+}
+
+/// The fader before the first element, above or below it, that the pointer is not past yet,
+/// counted in the stored lists so an element the speaker lacks keeps its side.
+fn level_landing(geometry: &Geometry, layout: &StripLayout, pointer: Pos2) -> LayoutChange {
+    let in_order = [Area::Above, Area::Below]
+        .into_iter()
+        .flat_map(|area| geometry.slots.iter().filter(move |slot| slot.area == area));
+    let next = in_order
+        .clone()
+        .find(|slot| comes_after(pointer, slot.rect))
+        .map(|slot| &slot.element);
+    let all: Vec<&StripElement> = layout.above.iter().chain(&layout.below).collect();
+    let above = next
+        .and_then(|next| all.iter().position(|element| *element == next))
+        .unwrap_or(all.len());
+    LayoutChange::MoveLevel(above)
 }
 
 /// One element as the strip last drew it.
@@ -175,6 +213,28 @@ mod tests {
         assert_eq!(
             landing(&geometry, &layout, &path(paths::DELAY), on_identify),
             LayoutChange::MoveTo(path(paths::DELAY), Area::Below, 2)
+        );
+    }
+
+    /// The fader dragged as a unit lands before the first element the pointer is not past yet,
+    /// counting above and below as one list.
+    #[test]
+    fn the_fader_lands_before_the_next_element() {
+        let (geometry, layout) = strip();
+        let before_delay = pos2(0.0, 10.0);
+        assert_eq!(
+            level_landing(&geometry, &layout, before_delay),
+            LayoutChange::MoveLevel(0)
+        );
+        let on_identify = at(60.0, 220.0).center();
+        assert_eq!(
+            level_landing(&geometry, &layout, on_identify),
+            LayoutChange::MoveLevel(3)
+        );
+        let past_all = pos2(0.0, 290.0);
+        assert_eq!(
+            level_landing(&geometry, &layout, past_all),
+            LayoutChange::MoveLevel(5)
         );
     }
 }
