@@ -48,3 +48,50 @@ pub(super) fn edit(
     }
     *choice != before
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    use egui_kittest::Harness;
+
+    /// The colour choice and whether something now stands around the row.
+    type Scene = (ColorChoice, bool);
+
+    /// The open colour wheel stays open while the window around it changes (a speaker connecting
+    /// added rows above it): its key followed the layout, so the wheel closed or a typed code
+    /// went to a field that was no longer there.
+    #[test]
+    fn the_open_wheel_stays_open_when_the_window_around_it_changes() {
+        let start = Color32::from_rgb(55, 138, 221);
+        let own = ColorChoice::Own(hex(start));
+        let mut harness = Harness::new_ui_state(
+            |ui, (choice, wrapped): &mut Scene| {
+                let row = |ui: &mut Ui, choice: &mut ColorChoice| {
+                    edit(ui, texts::COLOR_DEFAULT.get(), choice, start);
+                };
+                match wrapped {
+                    true => {
+                        ui.label("connected");
+                        ui.scope(|ui| row(ui, choice));
+                    }
+                    false => row(ui, choice),
+                }
+            },
+            (own, false),
+        );
+        harness.run();
+        harness
+            .get_by_role_and_label(Role::ColorWell, texts::STRIP_COLOR.get())
+            .click();
+        harness.run();
+        harness.get_by_label(texts::HEX_CODE.get());
+        harness.state_mut().1 = true;
+        harness.run();
+        assert!(
+            harness.query_by_label(texts::HEX_CODE.get()).is_some(),
+            "the wheel closed"
+        );
+    }
+}
