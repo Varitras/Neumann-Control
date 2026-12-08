@@ -5,6 +5,7 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use neumann_control_app::paths;
 use neumann_control_app::state::{Message, SpeakerKey, SpeakerState, Status};
 use neumann_control_app::writes::Intent;
 use neumann_control_core::catalog::Catalog;
@@ -105,16 +106,16 @@ fn a_rejected_write_keeps_its_message_after_the_reread() {
 fn a_write_in_local_mode_shows_the_local_mode_message() {
     let simulator = Simulator::start(SimulatedModel::Kh120Ii);
     let (handle, events, mut state) = connected(&simulator);
-    simulator.set_value("ui/control_mode", json!("LOCAL"));
+    simulator.set_value(paths::CONTROL_MODE, json!("LOCAL"));
     let command = state
         .request(Intent::Level(90.0), Catalog::embedded(), 0.0)
         .expect("the write policy allows the level");
     handle.send(command);
-    let path = SscPath::parse("audio/out/level").unwrap();
+    let path = SscPath::parse(paths::OUTPUT_LEVEL).unwrap();
     apply_reply_to_write(&events, &mut state, &path);
     assert_eq!(
         state.message,
         Some(Message::Rejected(DeviceError::LOCAL_MODE))
     );
-    assert_eq!(simulator.value("audio/out/level"), Some(json!(100.0)));
+    assert_eq!(simulator.value(paths::OUTPUT_LEVEL), Some(json!(100.0)));
 }

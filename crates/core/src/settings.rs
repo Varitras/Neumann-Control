@@ -35,6 +35,18 @@ pub struct Settings {
     pub window: Option<WindowGeometry>,
     #[serde(deserialize_with = "or_default")]
     pub compact_window: Option<WindowGeometry>,
+    /// Where the window of the desk, and of the compact mode, stood while still fitted to its
+    /// content: a place without a chosen size, so the window goes on fitting there.
+    #[serde(
+        deserialize_with = "or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub window_place: Option<WindowPosition>,
+    #[serde(
+        deserialize_with = "or_default",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub compact_window_place: Option<WindowPosition>,
     /// The windows of their own (device panel, EQ, all values, settings, presets, groups) as the
     /// user left them, one place per kind keyed by its name, in screen pixels like `window`.
     /// Earlier versions kept one per speaker; the app drops those keys once the kind moves.
@@ -146,6 +158,24 @@ impl Settings {
             self.compact_window = Some(geometry);
         } else {
             self.window = Some(geometry);
+        }
+    }
+
+    /// Where the current mode's window stood while fitted, for a start without a size of its own.
+    pub fn place_of_mode(&self) -> Option<WindowPosition> {
+        if self.desk.compact {
+            self.compact_window_place
+        } else {
+            self.window_place
+        }
+    }
+
+    /// Keeps `place` for the current mode's window that is still fitted to its content.
+    pub fn remember_place(&mut self, place: WindowPosition) {
+        if self.desk.compact {
+            self.compact_window_place = Some(place);
+        } else {
+            self.window_place = Some(place);
         }
     }
 
@@ -568,6 +598,13 @@ pub struct ManualSpeaker {
     pub port: u16,
     #[serde(default)]
     pub serial: Option<String>,
+}
+
+/// Outer position of the main window in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct WindowPosition {
+    pub x: f32,
+    pub y: f32,
 }
 
 /// Outer position and inner size of the main window in physical pixels.

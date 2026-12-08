@@ -85,7 +85,7 @@ fn identify_is_not_recorded() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     harness.get_by_label(texts::IDENTIFY.get()).click();
     wait_until(&mut harness, "the identify write", |_| {
-        !sets(&simulator, "/device/identification/visual").is_empty()
+        !sets(&simulator, &pointer(paths::IDENTIFY)).is_empty()
     });
     harness.run_steps(2);
     assert!(entries(&harness).is_empty());
@@ -119,7 +119,7 @@ fn a_refused_take_back_leaves_the_entry_open() {
         sets(&simulator, MUTE_POINTER) == [json!(true)]
     });
     let id = entries(&harness)[0].id;
-    simulator.set_value("ui/control_mode", json!("LOCAL"));
+    simulator.set_value(paths::CONTROL_MODE, json!("LOCAL"));
     take_back(&mut harness, id);
     wait_until(&mut harness, "the unmute sent", |_| {
         sets(&simulator, MUTE_POINTER).len() == 2
@@ -143,7 +143,7 @@ fn a_speaker_left_out_of_a_take_back_is_named_once() {
         product: KH120_PRODUCT.to_owned(),
         values: [
             (paths::OUTPUT_LEVEL.to_owned(), json!(90.0)),
-            ("audio/out/delay".to_owned(), json!(10)),
+            (paths::DELAY.to_owned(), json!(10)),
         ]
         .into(),
     };
@@ -273,7 +273,7 @@ fn an_unreachable_speaker_stays_open() {
 }
 
 fn mute_label() -> String {
-    let path = neumann_control_app::paths::path("audio/out/mute");
+    let path = neumann_control_app::paths::path(paths::MUTE);
     let catalog = neumann_control_core::catalog::Catalog::embedded();
     let entry = neumann_control_app::paths::catalog_entry(catalog, &path).unwrap();
     entry
@@ -330,7 +330,7 @@ fn the_history_lists_the_newest_write_first() {
 }
 
 fn speaker_is_muted(simulator: &neumann_control_core::simulator::Simulator) -> bool {
-    simulator.value("audio/out/mute") == Some(json!(true))
+    simulator.value(paths::MUTE) == Some(json!(true))
 }
 
 #[test]
@@ -420,10 +420,10 @@ fn ctrl_z_takes_back_while_a_button_has_the_focus() {
 fn ctrl_z_takes_back_after_the_speaker_got_its_serial() {
     let (simulator, directory, mut harness) =
         connected_speaker_with(SimulatedModel::Kh120Ii, |simulator| {
-            simulator.set_value("device/identity/serial", json!(7));
+            simulator.set_value(paths::SERIAL, json!(7));
         });
     click_mute(&mut harness, &simulator, 1);
-    simulator.set_value("device/identity/serial", json!("SIM0001234"));
+    simulator.set_value(paths::SERIAL, json!("SIM0001234"));
     simulator.inject(neumann_control_core::simulator::Fault::CloseConnection);
     let settings = directory
         .path()
@@ -447,13 +447,13 @@ fn ctrl_z_takes_back_after_the_speaker_got_its_serial() {
 fn a_typed_value_stays_when_the_speaker_gets_its_serial() {
     let (simulator, directory, mut harness) =
         connected_speaker_with(SimulatedModel::Kh120Ii, |simulator| {
-            simulator.set_value("device/identity/serial", json!(7));
+            simulator.set_value(paths::SERIAL, json!(7));
         });
     let position = level_readout(&harness, 100.0).rect().center();
     double_click_at(&mut harness, position);
     harness.get_by_role(Role::TextInput).type_text("5");
     harness.run_steps(1);
-    simulator.set_value("device/identity/serial", json!("SIM0001234"));
+    simulator.set_value(paths::SERIAL, json!("SIM0001234"));
     simulator.inject(neumann_control_core::simulator::Fault::CloseConnection);
     let settings = directory
         .path()

@@ -252,6 +252,34 @@ fn duplicate_path_in_text_is_an_error() {
     }
 }
 
+/// Once an entry names the speaker's words, every choice it offers needs a name: an unnamed one
+/// would show in normal writing beside named ones.
+#[test]
+fn a_select_naming_some_options_but_not_all_is_an_error() {
+    let text = r#"
+        [models]
+        subwoofer = []
+        logo = []
+
+        [[entry]]
+        path = "audio/in/interface"
+        label = "Eingangs-Interface"
+        label_en = "Input interface"
+        group = "input"
+        kind = "select"
+        poll = "slow"
+        class = "all"
+        options = ["ANALOG ONLY", "DIGITAL ONLY"]
+        value_names = { "ANALOG ONLY" = ["Nur analog", "Analog only"] }
+    "#;
+    match Catalog::parse(text) {
+        Err(CatalogError::Invalid { path: invalid, .. }) => {
+            assert_eq!(invalid, path("audio/in/interface"))
+        }
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+}
+
 #[test]
 fn select_without_options_is_an_error() {
     let text = r#"

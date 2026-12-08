@@ -137,16 +137,17 @@ fn a_group_has_one_row_instead_of_its_members() {
     harness.get_by_label(GROUP_NAME);
     harness.get_by_label(&texts::group_mute(GROUP_NAME)).click();
     wait_until(&mut harness, "group mute", |_| {
-        sets(&kh120, "/audio/out/mute") == [Value::Bool(true)]
-            && sets(&kh750, "/audio/out/mute") == [Value::Bool(true)]
+        sets(&kh120, &pointer(paths::MUTE)) == [Value::Bool(true)]
+            && sets(&kh750, &pointer(paths::MUTE)) == [Value::Bool(true)]
     });
     drag_level(&mut harness, &texts::group_level(GROUP_NAME), -20.0);
     wait_until(&mut harness, "both level sets", |_| {
-        !sets(&kh120, "/audio/out/level").is_empty() && !sets(&kh750, "/audio/out/level").is_empty()
+        !sets(&kh120, &pointer(paths::OUTPUT_LEVEL)).is_empty()
+            && !sets(&kh750, &pointer(paths::OUTPUT_LEVEL)).is_empty()
     });
     assert_eq!(
-        sets(&kh120, "/audio/out/level"),
-        sets(&kh750, "/audio/out/level")
+        sets(&kh120, &pointer(paths::OUTPUT_LEVEL)),
+        sets(&kh750, &pointer(paths::OUTPUT_LEVEL))
     );
 }
 
@@ -275,7 +276,7 @@ fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice, labels:
 #[test]
 fn a_compact_row_says_why_a_write_was_refused() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    simulator.set_value("ui/control_mode", serde_json::json!("LOCAL"));
+    simulator.set_value(paths::CONTROL_MODE, serde_json::json!("LOCAL"));
     press_compact_shortcut(&mut harness);
     drag_level(&mut harness, texts::LEVEL.get(), -40.0);
     let message = texts::describe_rejection(DeviceError::LOCAL_MODE);
@@ -287,7 +288,7 @@ fn a_compact_row_says_why_a_write_was_refused() {
 #[test]
 fn a_group_row_says_why_a_members_write_was_refused() {
     let (kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
-    kh120.set_value("ui/control_mode", serde_json::json!("LOCAL"));
+    kh120.set_value(paths::CONTROL_MODE, serde_json::json!("LOCAL"));
     press_compact_shortcut(&mut harness);
     drag_level(&mut harness, &texts::group_level(GROUP_NAME), -40.0);
     let message = texts::describe_rejection(DeviceError::LOCAL_MODE);

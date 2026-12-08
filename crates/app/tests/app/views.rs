@@ -209,7 +209,7 @@ fn mute_button_sends_set() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     harness.get_by_label(texts::MUTE.get()).click();
     wait_until(&mut harness, "mute on the device", |_| {
-        simulator.value("audio/out/mute") == Some(Value::Bool(true))
+        simulator.value(paths::MUTE) == Some(Value::Bool(true))
     });
 }
 
@@ -218,7 +218,7 @@ fn identify_button_sends_set() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
     harness.get_by_label(texts::IDENTIFY.get()).click();
     wait_until(&mut harness, "identification on the device", |_| {
-        simulator.value("device/identification/visual") == Some(Value::Bool(true))
+        simulator.value(paths::IDENTIFY) == Some(Value::Bool(true))
     });
 }
 
@@ -415,7 +415,7 @@ fn a_control_that_cannot_be_used_offers_no_gestures() {
 #[test]
 fn out_of_range_level_is_not_written_back() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    simulator.set_value("audio/out/level", serde_json::json!(130.0));
+    simulator.set_value(paths::OUTPUT_LEVEL, serde_json::json!(130.0));
     wait_for_level(&mut harness, 130.0);
     harness.run_steps(10);
     barrier(&simulator);
@@ -489,7 +489,7 @@ fn filter_narrows_rows() {
         KH120II_LEAF_COUNT,
     ));
     harness.get_by_label(paths::STANDBY_ENABLED);
-    assert!(harness.query_by_label("audio/out/level").is_none());
+    assert!(harness.query_by_label(paths::OUTPUT_LEVEL).is_none());
 }
 
 #[test]
@@ -893,7 +893,7 @@ fn the_crossover_switch_is_saved() {
 fn the_delay_unit_switches_to_meters_and_is_saved() {
     let (_simulator, directory, mut harness) =
         connected_speaker_with(SimulatedModel::Kh120Ii, |simulator| {
-            simulator.set_value("audio/out/delay", serde_json::json!(480));
+            simulator.set_value(paths::DELAY, serde_json::json!(480));
         });
     harness.get_by_label("10,00 ms");
     open_settings_tab(&mut harness, texts::SETTINGS_DESK.get());
@@ -1198,7 +1198,7 @@ fn played_input_channels_are_marked_with_the_source() {
     drop((simulator, analog));
     // The switch is read on connecting, so this speaker reports AES3 L from the start.
     let left = Simulator::start(SimulatedModel::Kh120Ii);
-    left.set_value("ui/input_select", serde_json::json!("AES3 L"));
+    left.set_value(paths::INPUT_SELECT, serde_json::json!("AES3 L"));
     let directory = tempfile::tempdir().unwrap();
     let path = settings_file(directory.path(), vec![manual_for(&left)]);
     let mut aes3 = harness(path, Vec::new());
@@ -1250,7 +1250,7 @@ fn the_strip_knob_captions_stay_apart() {
 #[test]
 fn each_meter_channel_shows_its_peak_readout() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    simulator.set_value("m/in/level", serde_json::json!([-18.2, -40.4]));
+    simulator.set_value(paths::INPUT_METER, serde_json::json!([-18.2, -40.4]));
     wait_for_label(&mut harness, &texts::meter_readout(Some(-18)));
     harness.get_by_label(&texts::meter_readout(Some(-40)));
     assert_eq!(texts::meter_readout(Some(-18)), "−18");
@@ -1356,6 +1356,40 @@ fn a_size_given_to_the_empty_first_window_is_the_users() {
     }
 }
 
+/// A window still fitted to its content and only moved keeps its place for the next start, but
+/// not its size, so it goes on fitting there: leaving forgot where it stood.
+#[test]
+fn leaving_a_fitted_window_keeps_its_place_but_no_size() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(settings::SETTINGS_FILE);
+    settings::save(&settings::Settings::default(), &path).unwrap();
+    let mut harness = harness(path.clone(), Vec::new());
+    harness.run_steps(5);
+    eframe::App::on_exit(harness.state_mut());
+    let saved = settings::load(&path);
+    assert_eq!(saved.window, None, "a fitted size is no choice");
+    assert!(saved.place_of_mode().is_some(), "the place was forgotten");
+}
+
+/// Switching to compact keeps the fitted desk window's place as well, not only leaving.
+#[test]
+fn switching_modes_keeps_a_fitted_window_s_place() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(settings::SETTINGS_FILE);
+    settings::save(&settings::Settings::default(), &path).unwrap();
+    let mut harness = harness(path.clone(), Vec::new());
+    harness.run_steps(5);
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::K);
+    harness.run_steps(3);
+    let saved = settings::load(&path);
+    assert!(saved.desk.compact);
+    assert_eq!(saved.window, None);
+    assert!(
+        saved.window_place.is_some(),
+        "the desk's place was forgotten"
+    );
+}
+
 /// Own windows note their places in memory only; leaving the app saves them. It saved only once
 /// the main window was no longer fitted to its content, so those places were lost.
 #[test]
@@ -1438,11 +1472,13 @@ fn the_band_colours_wrap_in_columns_in_a_narrow_settings_window() {
     }
 }
 
-/// The least offset between two centres that shows on screen.
-const VISIBLE_OFFSET: f32 = 0.25;
+/// egui places a field's text on whole pixels, so with an odd gap it stands half a pixel off the
+/// middle at best; at the top of the frame it stood several points off.
+const PIXEL_SNAP: f32 = 0.5;
 
-/// egui puts a field's text at the top of its frame, which is a button's height, so the text
-/// and the cursor sat above the middle.
+/// egui 0.37 put a field's text at the top of its frame, which is a button's height, so the text
+/// and the cursor sat above the middle. Since 0.38 the frame nearly fits the text, and the text
+/// stays within half a pixel of the middle.
 #[test]
 fn the_typed_text_sits_in_the_middle_of_its_field() {
     let directory = tempfile::tempdir().unwrap();
@@ -1461,7 +1497,8 @@ fn the_typed_text_sits_in_the_middle_of_its_field() {
         .find(|rect| field.contains_rect(*rect))
         .expect("the typed text inside the field");
     let offset = (text.center().y - field.center().y).abs();
-    assert!(offset < VISIBLE_OFFSET, "{text:?} in {field:?}");
+    let half_pixel = PIXEL_SNAP / harness.ctx.pixels_per_point();
+    assert!(offset <= half_pixel, "{text:?} in {field:?}");
 }
 
 fn saved_accent(directory: &tempfile::TempDir) -> Option<String> {

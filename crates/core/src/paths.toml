@@ -324,6 +324,7 @@ kind = "select"
 poll = "fast"
 class = "all"
 options = ["ANALOG ONLY", "DIGITAL ONLY", "DIGITAL DISCARDS ANALOG"]
+value_names = { "ANALOG ONLY" = ["Nur analog", "Analog only"], "DIGITAL ONLY" = ["Nur digital", "Digital only"], "DIGITAL DISCARDS ANALOG" = ["Digital hat Vorrang", "Digital takes priority"] }
 writable_on = ["KH 120 II", "KH 750"]
 
 [[entry]]
@@ -334,6 +335,7 @@ group = "input"
 kind = "display"
 poll = "fast"
 class = "all"
+value_names = { "ANALOG INPUT" = ["Analog", "Analog"] }
 
 [[entry]]
 path = "device/standby/enabled"
@@ -505,6 +507,7 @@ group = "rear_panel"
 kind = "display"
 poll = "slow"
 class = "monitor"
+value_names = { "ANALOG" = ["Analog", "Analog"], "AES3 L" = ["AES3 L", "AES3 L"], "AES3 R" = ["AES3 R", "AES3 R"], "MONO" = ["Mono", "Mono"] }
 
 [[entry]]
 path = "audio/digital_bypass"

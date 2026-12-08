@@ -190,7 +190,8 @@ channel is assumed, not measured.
 At the first start, and whenever no window size is saved for the mode (desk or compact), the
 window is made as large as the desk or the compact rows need and grows with them (a speaker
 added, a strip that widens once its model is known) until you size it yourself; from then on the
-app keeps the size you chose.
+app keeps the size you chose. A window you only moved reopens where you left it and goes on
+growing with the desk.
 
 The toolbar shows, after a small symbol, the average response time of the connected speakers. So
 that it fits, the desk's window is at least 660 pixels wide at 100 % scaling; the compact window

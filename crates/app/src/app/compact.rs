@@ -138,10 +138,10 @@ impl NeumannApp {
     pub(super) fn toggle_compact(&mut self, context: &Context) {
         // Edit mode drags strip elements; compact buttons change by right click instead.
         self.editing = false;
-        let left = self.chosen_window();
-        let target = self.settings.switch_mode(left);
+        self.keep_window();
+        let target = self.settings.switch_mode(None);
         log::debug!(
-            "mode switch (compact {}): kept {left:?}, now {target:?}",
+            "mode switch (compact {}): now {target:?}",
             self.settings.desk.compact
         );
         self.save_settings();
@@ -154,8 +154,10 @@ impl NeumannApp {
         context.send_viewport_cmd(ViewportCommand::MinInnerSize(Vec2::from(min_size(compact))));
         // Without a size of its own the fit sizes the window: a first size sent beside it looked
         // like the user's and ended the fit.
-        if let Some(geometry) = target {
-            self.restore_window(context, geometry);
+        match (target, self.settings.place_of_mode()) {
+            (Some(geometry), _) => self.restore_window(context, geometry),
+            (None, Some(place)) => self.restore_place(context, place),
+            (None, None) => {}
         }
     }
 }

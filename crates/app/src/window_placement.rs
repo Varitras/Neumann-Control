@@ -1,9 +1,10 @@
-//! Where the window reopens at the start: the saved geometry, moved onto a monitor that is still
-//! there (an undocked laptop would otherwise open it off screen). A switch between desk and
-//! compact mode restores the window through egui instead (`restore_window`). All geometry values
-//! are physical pixels.
+//! Where the window reopens at the start: the saved geometry, or for a window still fitted to its
+//! content only its place, moved onto a monitor that is still there (an undocked laptop would
+//! otherwise open it off screen). A switch between desk and compact mode restores the window
+//! through egui instead (`restore_window`, `restore_place`). All geometry values are physical
+//! pixels.
 
-use neumann_control_core::settings::WindowGeometry;
+use neumann_control_core::settings::{WindowGeometry, WindowPosition};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::window::Window;
 
@@ -69,6 +70,23 @@ pub fn place_window(window: &Window, saved: WindowGeometry, compact: bool) {
     if geometry.maximized {
         window.set_maximized(true);
     }
+}
+
+/// Moves a window that is still fitted to its content to where it stood; its size stays the
+/// fit's.
+pub fn place_fitted_window(window: &Window, place: WindowPosition, compact: bool) {
+    let scale = window.scale_factor() as f32;
+    let (width, height) = least_size(compact, scale);
+    let saved = WindowGeometry {
+        x: place.x,
+        y: place.y,
+        width,
+        height,
+        maximized: false,
+    };
+    let geometry = fit_into(saved, &monitor_areas(window), (width, height));
+    log::debug!("placing the fitted window: saved {place:?}, asked {geometry:?}");
+    window.set_outer_position(PhysicalPosition::new(geometry.x, geometry.y));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

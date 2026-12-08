@@ -8,6 +8,7 @@ use egui_kittest::Harness;
 use neumann_control_app::app::NeumannApp;
 use neumann_control_app::groups::linkable_label;
 use neumann_control_app::panel_tabs::PanelTab;
+use neumann_control_app::paths;
 use neumann_control_app::texts;
 use neumann_control_app::views::groups_window::GROUPS_WINDOW_MIN_SIZE;
 use neumann_control_app::writes::Refusal;
@@ -33,10 +34,11 @@ fn group_fader_moves_every_member_by_the_same_amount() {
     }
     harness.drop_at(start + egui::vec2(0.0, 20.0));
     wait_until(&mut harness, "both level sets", |_| {
-        !sets(&kh120, "/audio/out/level").is_empty() && !sets(&kh750, "/audio/out/level").is_empty()
+        !sets(&kh120, &pointer(paths::OUTPUT_LEVEL)).is_empty()
+            && !sets(&kh750, &pointer(paths::OUTPUT_LEVEL)).is_empty()
     });
-    let first = sets(&kh120, "/audio/out/level");
-    let second = sets(&kh750, "/audio/out/level");
+    let first = sets(&kh120, &pointer(paths::OUTPUT_LEVEL));
+    let second = sets(&kh750, &pointer(paths::OUTPUT_LEVEL));
     assert_eq!(first.len(), 1, "{first:?}");
     assert_eq!(first, second);
     assert!(first[0].as_f64().unwrap() < 100.0);
@@ -523,11 +525,11 @@ fn a_linked_setting_skips_a_model_that_may_not_write_it() {
         .get_by_role_and_label(Role::CheckBox, "Auto-Standby")
         .click();
     wait_until(&mut harness, "the KH 120 II standby set", |_| {
-        !sets(&kh120, "/device/standby/enabled").is_empty()
+        !sets(&kh120, &pointer(paths::STANDBY_ENABLED)).is_empty()
     });
     harness.run_steps(5);
     barrier(&kh750);
-    assert!(sets(&kh750, "/device/standby/enabled").is_empty());
+    assert!(sets(&kh750, &pointer(paths::STANDBY_ENABLED)).is_empty());
     let refusal = texts::describe_refusal(&Refusal::NotWritable);
     assert!(harness.query_by_label_contains(&refusal).is_none());
 }
@@ -548,32 +550,33 @@ fn a_linked_level_reaches_the_other_member_as_it_is() {
     }
     harness.drop_at(start + egui::vec2(0.0, 20.0));
     wait_until(&mut harness, "both level sets", |_| {
-        !sets(&kh120, "/audio/out/level").is_empty() && !sets(&kh750, "/audio/out/level").is_empty()
+        !sets(&kh120, &pointer(paths::OUTPUT_LEVEL)).is_empty()
+            && !sets(&kh750, &pointer(paths::OUTPUT_LEVEL)).is_empty()
     });
     assert_eq!(
-        sets(&kh120, "/audio/out/level"),
-        sets(&kh750, "/audio/out/level")
+        sets(&kh120, &pointer(paths::OUTPUT_LEVEL)),
+        sets(&kh750, &pointer(paths::OUTPUT_LEVEL))
     );
 }
 
 #[test]
 fn copy_to_group_sends_the_members_value_to_the_others() {
     let (kh120, kh750, _directory, mut harness) = grouped(vec![Linkable::Level]);
-    kh120.set_value("audio/out/level", serde_json::json!(90.0));
+    kh120.set_value(paths::OUTPUT_LEVEL, serde_json::json!(90.0));
     wait_for_level(&mut harness, 90.0);
     open_panel_on(&mut harness, KH120_DEVICE_NAME, PanelTab::Group);
     let copy = texts::copy_to_group(linkable_label(Linkable::Level));
     harness.get_by_label(&copy).click();
     wait_until(&mut harness, "the copied level", |_| {
-        !sets(&kh750, "/audio/out/level").is_empty()
+        !sets(&kh750, &pointer(paths::OUTPUT_LEVEL)).is_empty()
     });
     assert_eq!(
-        sets(&kh750, "/audio/out/level"),
+        sets(&kh750, &pointer(paths::OUTPUT_LEVEL)),
         vec![serde_json::json!(90.0)]
     );
     // Anything sent to the member copied from has arrived before "nothing" is asserted.
     barrier(&kh120);
-    assert!(sets(&kh120, "/audio/out/level").is_empty());
+    assert!(sets(&kh120, &pointer(paths::OUTPUT_LEVEL)).is_empty());
 }
 
 #[test]
@@ -761,8 +764,8 @@ fn a_preset_loaded_on_a_member_reaches_its_linked_partners() {
     harness.run_steps(1);
     harness.get_by_label(texts::SAVE.get()).click();
     harness.run_steps(3);
-    kh120.set_value("audio/out/level", serde_json::json!(70.0));
-    kh750.set_value("audio/out/level", serde_json::json!(70.0));
+    kh120.set_value(paths::OUTPUT_LEVEL, serde_json::json!(70.0));
+    kh750.set_value(paths::OUTPUT_LEVEL, serde_json::json!(70.0));
     wait_until(&mut harness, "both at 70", |harness| {
         harness.query_all_by_label(&readout(70.0)).count() >= 2
     });

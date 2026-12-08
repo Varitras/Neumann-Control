@@ -95,7 +95,7 @@ fn an_added_select_writes_through_the_policy() {
     let (simulators, _directory, mut harness) = desk_of(&[SimulatedModel::Kh120Ii], stored);
     harness.get_by_role(Role::ComboBox).click();
     harness.run_steps(2);
-    harness.get_by_label("DIGITAL ONLY").click();
+    harness.get_by_label("Nur digital").click();
     wait_until(&mut harness, "the interface write", |_| {
         sets(&simulators[0], &pointer(paths::INPUT_INTERFACE)) == [json!("DIGITAL ONLY")]
     });
@@ -430,6 +430,43 @@ fn a_drag_shows_where_the_element_lands_before_letting_go() {
 }
 
 /// Layouts are per model: a knob of a KH 120 II let go on a KH 750 strip lands nowhere.
+/// While a strip is dragged a little, the preview keeps it among the others where the pointer
+/// is: counting the dragged strip as one of the others sent the middle of three to the end.
+#[test]
+fn a_strip_dragged_a_little_stays_in_the_middle_of_three() {
+    let models = [
+        SimulatedModel::Kh120Ii,
+        SimulatedModel::Kh750,
+        SimulatedModel::Kh120Ii,
+    ];
+    let (_simulators, _directory, mut harness) = desk_of(&models, BTreeMap::new());
+    let handles: Vec<egui::Rect> = harness
+        .query_all_by_label(texts::MOVE_STRIP.get())
+        .map(|node| node.rect())
+        .collect();
+    assert_eq!(handles.len(), 3);
+    let middle = handles[1].center();
+    let target = middle - egui::vec2(20.0, 0.0);
+    harness.drag_at(middle);
+    for frame in 1..=6 {
+        let progress = frame as f32 / 6.0;
+        harness.hover_at(middle + (target - middle) * progress);
+        harness.step();
+    }
+    let kh750 = harness.get_by_label(KH750_DEVICE_NAME).rect().center().x;
+    let kh120: Vec<f32> = harness
+        .query_all_by_label(KH120_DEVICE_NAME)
+        .map(|node| node.rect().center().x)
+        .collect();
+    assert_eq!(kh120.len(), 2);
+    assert!(
+        kh120.iter().any(|x| *x < kh750) && kh120.iter().any(|x| *x > kh750),
+        "the dragged strip left the middle: {kh120:?} around {kh750}"
+    );
+    harness.key_press(egui::Key::Escape);
+    harness.drop_at(target);
+}
+
 #[test]
 fn a_drag_onto_another_models_strip_changes_nothing() {
     let (_simulators, directory, mut harness) = desk_of(
@@ -692,7 +729,7 @@ fn meters_while_levels_change(editing: bool) -> Vec<Vec<egui::Rect>> {
     }
     let mut places = Vec::new();
     for level in [-119.0, -60.0, -6.0, -100.0, -0.5, -45.0] {
-        simulators[0].set_value("m/in/level", json!([level, level - 3.0]));
+        simulators[0].set_value(paths::INPUT_METER, json!([level, level - 3.0]));
         new_reading(&mut harness, &simulators[0]);
         let meters: Vec<egui::Rect> = harness
             .query_all_by_role(Role::ProgressIndicator)
@@ -727,14 +764,14 @@ fn no_meter_moves_when_the_peak_readout_changes() {
             .map(|node| node.rect())
             .collect()
     };
-    simulators[0].set_value("m/in/level", json!([-119.0, -119.0]));
+    simulators[0].set_value(paths::INPUT_METER, json!([-119.0, -119.0]));
     harness.run_steps(8);
     let first = places(&harness);
     assert!(!first.is_empty());
     // Rising, so the held peak and with it the readout takes each level at once.
     for readout in WIDE_READOUTS {
         let level = f64::from(readout);
-        simulators[0].set_value("m/in/level", json!([level, level]));
+        simulators[0].set_value(paths::INPUT_METER, json!([level, level]));
         let shown = texts::meter_readout(Some(readout));
         wait_until(&mut harness, &shown, |harness| {
             harness.query_all_by_label_contains(&shown).next().is_some()
@@ -749,12 +786,12 @@ fn no_meter_moves_when_the_peak_readout_changes() {
 fn a_falling_meter_does_not_repaint_at_once() {
     let (simulators, _directory, mut harness) =
         desk_of(&[SimulatedModel::Kh120Ii], BTreeMap::new());
-    simulators[0].set_value("m/in/level", json!([-6.0, -6.0]));
+    simulators[0].set_value(paths::INPUT_METER, json!([-6.0, -6.0]));
     let high = texts::meter_readout(Some(-6));
     wait_until(&mut harness, &high, |harness| {
         harness.query_all_by_label_contains(&high).next().is_some()
     });
-    simulators[0].set_value("m/in/level", json!([-119.0, -119.0]));
+    simulators[0].set_value(paths::INPUT_METER, json!([-119.0, -119.0]));
     // The fall takes about 19 frames at a quarter second each; while it lasts, every frame asks
     // for the next one after a pause. Asked only for some frame, the test also passed once the
     // fall was over and only the readings woke the window.
@@ -795,8 +832,8 @@ fn no_strip_moves_while_values_change() {
         .enumerate()
     {
         for simulator in &simulators {
-            simulator.set_value("m/in/level", json!([level, level - 1.0]));
-            simulator.set_value("m/out/level", json!([level, level, level]));
+            simulator.set_value(paths::INPUT_METER, json!([level, level - 1.0]));
+            simulator.set_value(paths::OUTPUT_METER, json!([level, level, level]));
         }
         for simulator in &simulators {
             new_reading(&mut harness, simulator);

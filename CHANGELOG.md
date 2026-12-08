@@ -23,6 +23,9 @@
 - The toolbar shows the average response time with a small symbol instead of "Ø", and no longer
   the number of speakers.
 - The standby countdown on the strip is now called **Standby in**.
+- The speaker's own words no longer stand in capitals: the input interface offers **Analog
+  only**, **Digital only** and **Digital takes priority** (German: **Nur analog**, **Nur
+  digital**, **Digital hat Vorrang**), and the current input reads **Analog**.
 - The EQ graph starts at ±12 dB instead of ±24 dB, so small corrections are easier to see; it
   still widens when bands need more.
 - In the device panel, **Remove** stands apart at the bottom, in red, and says that it only
@@ -34,6 +37,8 @@
   that does not report its model.
 - Full-scan reports, **All values** and the log now also hide a network address after an
   interface name (`eth0:`), after a bare colon, or before a service name (`:http`).
+- A main window you only moved, without resizing it, now reopens where you left it, also after
+  switching between desk and compact mode.
 
 ## [0.2.8] - 2026-12-05
 

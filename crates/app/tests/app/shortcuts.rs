@@ -5,6 +5,7 @@ use eframe::egui::{self, Key, Modifiers};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use neumann_control_app::app::NeumannApp;
+use neumann_control_app::paths;
 use neumann_control_app::shortcuts::DeskShortcut;
 use neumann_control_app::texts;
 use neumann_control_core::simulator::{SimulatedModel, Simulator};
@@ -114,12 +115,12 @@ fn ctrl_d_dims_and_restores_the_levels_before() {
 fn dim_goes_back_after_the_speaker_got_its_serial() {
     let (simulator, directory, mut harness) =
         connected_speaker_with(SimulatedModel::Kh120Ii, |simulator| {
-            simulator.set_value("device/identity/serial", serde_json::json!(7));
+            simulator.set_value(paths::SERIAL, serde_json::json!(7));
         });
     press(&mut harness, Key::D);
     wait_until(&mut harness, "dimmed", |_| level_sets(&simulator) == [80.0]);
     writes_answered(&mut harness, &simulator);
-    simulator.set_value("device/identity/serial", serde_json::json!("SIM0001234"));
+    simulator.set_value(paths::SERIAL, serde_json::json!("SIM0001234"));
     simulator.inject(neumann_control_core::simulator::Fault::CloseConnection);
     let settings = directory
         .path()
