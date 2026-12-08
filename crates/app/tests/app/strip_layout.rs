@@ -549,6 +549,34 @@ fn the_fader_with_its_meters_moves_up_past_an_element() {
     assert!(meter.left() > fader.right() && meter.top() < fader.bottom());
 }
 
+/// A fader moved up leaves the desk's common line and stands where it was moved: kept on the
+/// line it stayed as low as the others, with an empty space above it.
+#[test]
+fn a_fader_moved_up_leaves_the_common_line() {
+    let models = [SimulatedModel::Kh120Ii, SimulatedModel::Kh750];
+    let (_simulators, _directory, mut harness) = desk_of(&models, BTreeMap::new());
+    let unmoved = |harness: &Harness<'static, NeumannApp>| {
+        harness
+            .query_all_by_role_and_label(Role::Slider, texts::LEVEL.get())
+            .map(|node| node.rect().top())
+            .collect::<Vec<f32>>()
+    };
+    let before = unmoved(&harness);
+    for _ in 0..3 {
+        harness
+            .get_all_by_role_and_label(Role::ProgressIndicator, &meter_label())
+            .last()
+            .unwrap()
+            .click_secondary();
+        harness.run_steps(2);
+        choose(&mut harness, texts::MOVE_UP.get());
+    }
+    harness.run_steps(4);
+    let after = unmoved(&harness);
+    assert_eq!(after[0], before[0], "the other strip keeps its fader");
+    assert!(after[1] < before[1] - 40.0, "{before:?} -> {after:?}");
+}
+
 /// While customising, the unit is dragged as a whole: let go on the first element above it, the
 /// fader and its meters stand at the top of the strip.
 #[test]
