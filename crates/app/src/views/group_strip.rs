@@ -22,11 +22,13 @@ use crate::ui_kit::theme::Tokens;
 use crate::ui_kit::{icons, labels};
 
 const GROUP_MENU_ID: &str = "group_strip_menu";
+/// Where a link too long for one line beside its symbol breaks ("Eingangs-|Interface").
+const HYPHEN: char = '-';
 /// A link's symbol beside its word, with the gap, in text sizes.
 const LINK_SYMBOL_ROOM: f32 = 1.7;
-/// Wide enough for a level with its unit on one line ("100,0 dB SPL"); at 96 it broke after
-/// "dB".
-const STRIP_WIDTH: f32 = 106.0;
+/// Wide enough for "Auto-Standby" with its symbol on one line: stacked, it made the strip taller
+/// and moved every fader of the desk down. Longer links break after their hyphen.
+const STRIP_WIDTH: f32 = 121.0;
 
 #[derive(Default)]
 pub struct GroupStripResponse {
@@ -76,7 +78,7 @@ fn group_contents(
             RichText::new(texts::LINKED).small().weak(),
         ));
         // Symbols alone fit two to a row; words wrap, the panel's names ("Eingangs-Interface")
-        // are wider than the strip.
+        // are wider than the strip, and beside a symbol they break after their hyphen.
         let symbols_only = labels::current() == ButtonLabels::Symbols;
         let mut links = |ui: &mut Ui| {
             for linkable in LINKABLE {
@@ -88,14 +90,24 @@ fn group_contents(
                     switches::button(ui, shown, word, true, on, false, true, Look::Chip)
                 } else {
                     let symbol = link_symbol(linkable);
-                    let shown = match labels::current() {
-                        ButtonLabels::Text => RichText::new(word).small().into(),
-                        _ if fits_beside(ui, word, small) => {
-                            labels::shown(symbol, word, small, None).0
+                    match labels::current() {
+                        ButtonLabels::Text => {
+                            let shown = RichText::new(word).small();
+                            ui.add(Button::new(shown).wrap().selected(on))
                         }
-                        _ => labels::stacked(symbol, word, small),
-                    };
-                    ui.add(Button::new(shown).wrap().selected(on))
+                        _ if fits_beside(ui, word, small) => {
+                            let shown = labels::shown(symbol, word, small, None).0;
+                            ui.add(Button::new(shown).selected(on))
+                        }
+                        _ if word.contains(HYPHEN) => {
+                            let shown = labels::beside_broken(symbol, word, HYPHEN, small);
+                            ui.add(Button::new(shown).selected(on))
+                        }
+                        _ => {
+                            let shown = labels::stacked(symbol, word, small);
+                            ui.add(Button::new(shown).wrap().selected(on))
+                        }
+                    }
                 };
                 let label = texts::link_label(word);
                 button.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, &label));

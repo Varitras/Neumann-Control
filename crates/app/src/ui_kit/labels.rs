@@ -4,7 +4,9 @@
 use std::cell::Cell;
 
 use eframe::egui::text::{LayoutJob, TextFormat};
-use eframe::egui::{Align, Color32, FontId, Response, Role, Ui, WidgetInfo, WidgetText};
+use eframe::egui::{
+    Align, Atoms, Color32, FontId, IntoAtoms, Response, RichText, Role, Ui, WidgetInfo, WidgetText,
+};
 use neumann_control_core::settings::ButtonLabels;
 
 /// Tabler draws on a thin stroke inside padding: beside a word the symbol is set a little larger
@@ -92,6 +94,14 @@ pub fn stacked(symbol: char, word: &str, size: f32) -> WidgetText {
     );
     job.append(word, 0.0, format(size));
     WidgetText::LayoutJob(job.into())
+}
+
+/// The symbol beside `word` broken after its first `at` ("Eingangs-" over "Interface"), both
+/// lines beside the symbol: for a button too narrow for the word on one line.
+pub fn beside_broken<'a>(symbol: char, word: &str, at: char, size: f32) -> Atoms<'a> {
+    let broken = word.replacen(at, &format!("{at}\n"), 1);
+    let symbol = RichText::new(symbol.to_string()).size(size * SYMBOL_BESIDE_TEXT);
+    (symbol, RichText::new(broken).size(size)).into_atoms()
 }
 
 /// Names a button that shows a symbol by its word, for screen readers, and in the tooltip when
