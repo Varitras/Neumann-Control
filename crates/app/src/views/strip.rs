@@ -226,7 +226,7 @@ fn contents(
                 &mut commands,
                 &mut wishes,
             );
-            fader_line::align(ui, top);
+            fader_line::align(ui, top, joins_the_line(shown, speaker.product(), catalog));
             // While editing the fader is as still as the other controls.
             fader = ui
                 .add_enabled_ui(!editing, |ui| {
@@ -488,6 +488,13 @@ fn arrange_while_editing(
         &layout_menu::menu_key(element),
         arrange.layout_key,
     );
+}
+
+/// Whether the strip's fader stands on the desk's common line: not when it was moved up, with
+/// fewer elements above it than its model's default.
+fn joins_the_line(shown: &StripLayout, product: &str, catalog: &Catalog) -> bool {
+    let default = strip_layout::resolve(None, product, catalog);
+    shown.above.len() >= default.above.len()
 }
 
 /// The fader with its meters as one unit: its menu moves it up or down past one element; while

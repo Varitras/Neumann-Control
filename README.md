@@ -161,7 +161,7 @@ Each speaker has a channel strip:
   **EQ** as small round buttons; **EQ** opens the speaker's EQ window once the speaker has
   reported its model. On the KH 120 II and on the read-only models also **Auto standby** (greyed
   out where it cannot be changed), on the KH 750 its **Temperature**. The faders of all strips,
-  the group and master strips included, start on one line,
+  the group and master strips included, start on one line, unless a fader was moved up,
 - **Details** at the foot, which opens the device panel.
 
 What a strip shows besides its name, LEDs, fader, meters and message is set per model, for every
@@ -174,7 +174,8 @@ speaker shows its model's layout; the own ones are kept for the next time.
   up or down (past the fader too). Right-click a row in the device panel to put it on the strip
   (**Add to strip**) or take it off.
 - The fader and its meters move as one unit: right-click them to move them up or down past one
-  element, or drag them while you customize the strips.
+  element, or drag them while you customize the strips. A fader moved up stands where you put it,
+  no longer level with the other faders.
 - The pen in the toolbar (**Customize strips**) switches every strip into edit mode: six dots before
   each element show what can be dragged, **+ Add** adds an element, dragging one with the left
   button moves it (also across the fader; while you drag, the strip already shows it where it would

@@ -126,7 +126,7 @@ fn group_contents(
         }
         let label = texts::group_level(&group.name);
         let vertical = Orientation::Vertical;
-        fader_line::align(ui, top);
+        fader_line::align(ui, top, true);
         response.level = fader::shared(ui, &label, level, range, vertical, texts::level_move);
         let value = level.map(|level| level.reference);
         fader::value_under(ui, value, &level_unit(), egui::Sense::hover());
@@ -162,7 +162,7 @@ pub fn master(
         ui.add(egui::Label::new(RichText::new(texts::MASTER).strong()));
         let label = texts::MASTER_LEVEL.get();
         let vertical = Orientation::Vertical;
-        fader_line::align(ui, top);
+        fader_line::align(ui, top, true);
         response.level = fader::shared(ui, label, level, range, vertical, texts::level_move);
         let value = level.map(|level| level.reference);
         fader::value_under(ui, value, &level_unit(), egui::Sense::hover());

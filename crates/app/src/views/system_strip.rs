@@ -44,7 +44,7 @@ pub fn show(ui: &mut Ui, strip: &SystemStrip) -> SystemStripResponse {
             ui.weak(texts::SYSTEM_AUDIO_UNAVAILABLE);
             return;
         };
-        fader_line::align(ui, top);
+        fader_line::align(ui, top, true);
         ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
             let level = SharedLevel {
                 reference: volume,
