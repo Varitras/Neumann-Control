@@ -139,7 +139,7 @@ fn contents(
         .auto_shrink([false, false])
         .show(ui, |ui| match tab {
             PanelTab::Overview => overview(ui, speaker, catalog, view),
-            PanelTab::Group => group_tab(ui, view.groups, group),
+            PanelTab::Group => group_tab(ui, view.groups, group, &panel_place(speaker)),
             other => {
                 let details = details::show(ui, speaker, catalog, view.layout, other);
                 if other == PanelTab::Device {
@@ -179,6 +179,7 @@ fn overview(
     let mut color = groups.color.clone();
     let color_changed = color_choice::edit(
         ui,
+        &format!("{}:strip-colour", panel_place(speaker)),
         texts::COLOR_LIKE_GROUP.get(),
         &mut color,
         groups.start_color,
@@ -256,7 +257,17 @@ fn header(ui: &mut Ui, speaker: &SpeakerState) {
 
 /// The speaker's group: which one it is in, that group's settings, copying a linked value to
 /// the other members, and the way to the groups window.
-fn group_tab(ui: &mut Ui, groups: &GroupChoice, edit: Option<&mut GroupEdit>) -> PanelResponse {
+/// The panel of this speaker, as a key for what it edits.
+fn panel_place(speaker: &SpeakerState) -> String {
+    format!("panel:{:?}", speaker.key)
+}
+
+fn group_tab(
+    ui: &mut Ui,
+    groups: &GroupChoice,
+    edit: Option<&mut GroupEdit>,
+    place: &str,
+) -> PanelResponse {
     let mut response = PanelResponse {
         group: group_choice(ui, groups),
         ..PanelResponse::default()
@@ -268,7 +279,7 @@ fn group_tab(ui: &mut Ui, groups: &GroupChoice, edit: Option<&mut GroupEdit>) ->
             palette: edit.palette,
             members: &mut *edit.members,
         };
-        response.group_changed = group_settings::edit(ui, edit);
+        response.group_changed = group_settings::edit(ui, edit, &format!("{place}:group"));
         response.copy_to_group = copy_buttons(ui, groups);
     }
     ui.separator();

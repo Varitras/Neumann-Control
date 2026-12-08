@@ -42,6 +42,8 @@
   interface name (`eth0:`), after a bare colon, or before a service name (`:http`).
 - A main window you only moved, without resizing it, now reopens where you left it, also after
   switching between desk and compact mode.
+- The colour wheel of a strip's own colour no longer closes, and a typed colour code is no longer
+  lost, when a speaker connects while it is open.
 
 ## [0.2.8] - 2026-12-05
 

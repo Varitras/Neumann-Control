@@ -116,7 +116,7 @@ fn chosen(ui: &mut Ui, view: &mut GroupsView) -> GroupsAction {
         members: &mut *edit.members,
     };
     let mut action = GroupsAction::None;
-    if group_settings::edit(ui, edit) {
+    if group_settings::edit(ui, edit, &format!("groups-window:{index}")) {
         action = GroupsAction::Changed;
     }
     ui.separator();

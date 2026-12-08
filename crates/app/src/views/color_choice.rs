@@ -8,17 +8,19 @@ use crate::texts;
 use crate::ui_kit::color_wheel::{picker_for, swatch};
 use crate::ui_kit::eq_palette::{hex, parse_hex};
 
-/// `default_label` names what the default is ("Standard", "Wie die Gruppe"); `start` is the
-/// colour an own choice starts from. True when the user changed `choice`.
+/// `key` names what is coloured where (a speaker's panel, the groups window's group), so the
+/// groups window and a device panel each keep their own picker; it does not follow the layout,
+/// which changes while speakers connect and closed the picker. `default_label` names what the
+/// default is ("Standard", "Wie die Gruppe"); `start` is the colour an own choice starts from.
+/// True when the user changed `choice`.
 pub(super) fn edit(
     ui: &mut Ui,
+    key: &str,
     default_label: &str,
     choice: &mut ColorChoice,
     start: Color32,
 ) -> bool {
     let before = choice.clone();
-    // The groups window and a device panel can be open at once, each with its own picker.
-    let key = format!("strip:{:?}", ui.scope_id());
     // Next to the groups list the row has less room than the narrowest groups window gives.
     ui.horizontal_wrapped(|ui| {
         ui.label(texts::STRIP_COLOR);
@@ -37,12 +39,12 @@ pub(super) fn edit(
         }
         if let ColorChoice::Own(text) = choice {
             let color = parse_hex(text).unwrap_or(start);
-            swatch(ui, &key, texts::STRIP_COLOR.get(), color);
+            swatch(ui, key, texts::STRIP_COLOR.get(), color);
         }
     });
     if let ColorChoice::Own(text) = choice {
         let color = parse_hex(text).unwrap_or(start);
-        if let Some(chosen) = picker_for(ui, &key, color) {
+        if let Some(chosen) = picker_for(ui, key, color) {
             *text = hex(chosen);
         }
     }
@@ -69,7 +71,7 @@ mod tests {
         let mut harness = Harness::new_ui_state(
             |ui, (choice, wrapped): &mut Scene| {
                 let row = |ui: &mut Ui, choice: &mut ColorChoice| {
-                    edit(ui, texts::COLOR_DEFAULT.get(), choice, start);
+                    edit(ui, "strip", texts::COLOR_DEFAULT.get(), choice, start);
                 };
                 match wrapped {
                     true => {
