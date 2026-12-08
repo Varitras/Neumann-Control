@@ -49,11 +49,22 @@ pub fn shown_value(entry: &Entry, value: &Value) -> String {
     if let (Some(conversion), Some(number)) = (conversion_of(entry), value.as_f64()) {
         return converted(conversion, number);
     }
-    let text = capped(&raw_text(value));
+    let text = match value {
+        Value::String(word) => capped(&shown_word(entry, word)),
+        _ => capped(&raw_text(value)),
+    };
     match entry.unit.as_deref() {
         Some(unit) if !text.is_empty() => format!("{text} {unit}"),
         _ => text,
     }
+}
+
+/// The speaker's word `word` (a value or a choice of `entry`) as the app shows it: named, or in
+/// normal writing instead of the speaker's capitals.
+pub fn shown_word(entry: &Entry, word: &str) -> String {
+    entry
+        .value_name(word, texts::language())
+        .unwrap_or_else(|| word.to_owned())
 }
 
 /// At most `VALUE_CHARACTER_LIMIT` characters, cut on a character boundary.
@@ -202,9 +213,28 @@ mod tests {
     #[test]
     fn a_rear_panel_string_keeps_its_unit() {
         assert_eq!(shown_value(entry("ui/bass_gain"), &json!("-2")), "-2 dB");
+    }
+
+    /// The speakers answer in capitals; named words read as the rest of the app, unnamed ones of
+    /// the same entry in normal writing, and words the user gave stay as they are.
+    #[test]
+    fn the_speakers_words_read_in_normal_writing() {
+        texts::set_language(neumann_control_core::settings::Language::German);
+        let interface = entry("audio/in/interface");
+        assert_eq!(shown_value(interface, &json!("ANALOG ONLY")), "Nur analog");
+        assert_eq!(shown_word(interface, "DIGITAL ONLY"), "Nur digital");
+        let current = entry("audio/in/current_input");
         assert_eq!(
-            shown_value(entry("ui/input_select"), &json!("ANALOG")),
-            "ANALOG"
+            shown_value(current, &json!("DIGITAL INPUT")),
+            "Digital input"
+        );
+        assert_eq!(
+            shown_value(entry("ui/input_select"), &json!("AES3 L")),
+            "AES3 L"
+        );
+        assert_eq!(
+            shown_value(entry("device/name"), &json!("KH 750")),
+            "KH 750"
         );
     }
 

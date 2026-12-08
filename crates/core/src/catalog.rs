@@ -2,7 +2,7 @@
 //! written. The paths are data in `paths.toml`, which this module loads and applies; the six EQ
 //! leaves with their limits and filter types, and the group titles, are defined here.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::OnceLock;
 
@@ -214,9 +214,28 @@ pub struct Entry {
     elements: Vec<String>,
     #[serde(default)]
     elements_en: Vec<String>,
+    /// German and English names for the speaker's own words (`ANALOG ONLY`): the speakers
+    /// answer in capitals. A word of such an entry without a name shows in normal writing.
+    #[serde(default)]
+    value_names: BTreeMap<String, [String; 2]>,
 }
 
 impl Entry {
+    /// How the speaker's word `value` reads in `language`; none for an entry whose words show
+    /// as they come (names, labels the user gave).
+    pub fn value_name(&self, value: &str, language: Language) -> Option<String> {
+        if self.value_names.is_empty() {
+            return None;
+        }
+        let Some([german, english]) = self.value_names.get(value) else {
+            return Some(normal_writing(value));
+        };
+        Some(match language {
+            Language::German => german.clone(),
+            Language::English => english.clone(),
+        })
+    }
+
     pub fn label(&self, language: Language) -> &str {
         match language {
             Language::German => &self.label,
@@ -440,6 +459,7 @@ impl EqContainer {
                 bands: true,
                 elements: Vec::new(),
                 elements_en: Vec::new(),
+                value_names: BTreeMap::new(),
             })
             .collect()
     }
@@ -638,6 +658,11 @@ fn check_entry(entry: &Entry, classes: &ModelClasses) -> Result<(), CatalogError
     if entry.kind == Kind::Text && entry.max_length.is_none() {
         return Err(invalid("text without max_length"));
     }
+    let unnamed_option = !entry.value_names.is_empty()
+        && (entry.options.iter()).any(|option| !entry.value_names.contains_key(option));
+    if unnamed_option {
+        return Err(invalid("an option without a name"));
+    }
     if entry.elements.len() != entry.elements_en.len() {
         return Err(invalid("element names differ between the languages"));
     }
@@ -647,4 +672,14 @@ fn check_entry(entry: &Entry, classes: &ModelClasses) -> Result<(), CatalogError
         return Err(invalid("min not below max"));
     }
     Ok(())
+}
+
+/// "DIGITAL INPUT" as "Digital input": the first letter capital, the rest small.
+fn normal_writing(word: &str) -> String {
+    let lower = word.to_lowercase();
+    let mut characters = lower.chars();
+    match characters.next() {
+        Some(first) => first.to_uppercase().chain(characters).collect(),
+        None => String::new(),
+    }
 }

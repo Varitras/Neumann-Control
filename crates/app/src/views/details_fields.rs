@@ -9,7 +9,7 @@ use neumann_control_core::speaker::Command;
 use serde_json::Value;
 
 use super::number_field::{self, NumberField};
-use crate::display::{capped, conversion_of};
+use crate::display::{capped, conversion_of, shown_word};
 use crate::state::SpeakerState;
 use crate::texts;
 use crate::ui_kit::text_field::text_field;
@@ -153,12 +153,13 @@ impl Fields<'_> {
         let label = ui.label(entry.label(texts::language()));
         ui.add_enabled_ui(enabled, |ui| {
             ComboBox::from_id_salt(entry.path.to_string())
-                .selected_text(&current)
+                .selected_text(shown_word(entry, &current))
                 .width(ui.available_width())
                 .show_ui(ui, |ui| {
                     for option in &entry.options {
                         let selected = *option == current;
-                        if ui.selectable_label(selected, option).clicked() && !selected {
+                        let shown = shown_word(entry, option);
+                        if ui.selectable_label(selected, shown).clicked() && !selected {
                             chosen = Some(option.clone());
                         }
                     }

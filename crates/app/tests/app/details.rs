@@ -1438,7 +1438,8 @@ fn choosing_back_before_the_answer_writes_both_choices() {
         speaker_with_panel(SimulatedModel::Kh120Ii, PanelTab::Inputs);
     // Under the client's answer timeout, so the first write stays unconfirmed without a disconnect.
     simulator.set_reply_delay(UNCONFIRMED_WRITE_DELAY);
-    for option in ["DIGITAL ONLY", "ANALOG ONLY"] {
+    // Shown by name; the speaker gets its own words.
+    for option in ["Nur digital", "Nur analog"] {
         harness
             .get_by_role_and_label(Role::ComboBox, "Eingangs-Interface")
             .click();

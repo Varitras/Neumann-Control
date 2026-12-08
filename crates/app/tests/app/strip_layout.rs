@@ -95,7 +95,7 @@ fn an_added_select_writes_through_the_policy() {
     let (simulators, _directory, mut harness) = desk_of(&[SimulatedModel::Kh120Ii], stored);
     harness.get_by_role(Role::ComboBox).click();
     harness.run_steps(2);
-    harness.get_by_label("DIGITAL ONLY").click();
+    harness.get_by_label("Nur digital").click();
     wait_until(&mut harness, "the interface write", |_| {
         sets(&simulators[0], &pointer(paths::INPUT_INTERFACE)) == [json!("DIGITAL ONLY")]
     });
