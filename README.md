@@ -13,9 +13,9 @@ strips on a desk, with level faders, meters, groups and a master.
 > This is an independent project. It is not affiliated with or endorsed by Neumann or
 > Sennheiser.
 
-![The desk: two KH 120 II and two KH 750 with their meters, and the master strip](docs/images/desk.png)
+![The desk: two KH 120 II and two KH 750 with their meters](docs/images/desk.png)
 
-*The desk with four speakers (two KH 120 II, two KH 750) and the master strip.*
+*The desk with four speakers (two KH 120 II, two KH 750).*
 
 ## Contents
 
