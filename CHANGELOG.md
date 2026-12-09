@@ -33,6 +33,8 @@
   still widens when bands need more.
 - In the device panel, **Remove** stands apart at the bottom, in red, and says that it only
   forgets the speaker in this app.
+- The app reserves much less graphics memory (measured on Windows with four speakers: 105 MB
+  instead of 285 MB).
 
 ### Fixed
 
