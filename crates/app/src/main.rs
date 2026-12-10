@@ -7,7 +7,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use eframe::egui::ViewportBuilder;
-use eframe::egui_wgpu::WgpuConfiguration;
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+use eframe::wgpu;
 use neumann_control_app::app::NeumannApp;
 use neumann_control_app::log_detail;
 use neumann_control_app::single_instance::{self, Claim};
@@ -32,8 +33,7 @@ const LOG_TARGET_PREFIX: &str = "neumann_control";
 /// pinned because it always offers Mailbox (wgpu-hal), and egui-wgpu does not check the mode.
 #[cfg(windows)]
 fn wgpu_options() -> WgpuConfiguration {
-    use eframe::egui_wgpu::{SurfaceConfig, WgpuSetup};
-    use eframe::wgpu;
+    use eframe::egui_wgpu::SurfaceConfig;
 
     let mut options = WgpuConfiguration {
         surface: SurfaceConfig {
@@ -45,14 +45,27 @@ fn wgpu_options() -> WgpuConfiguration {
     if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_setup {
         setup.instance_descriptor.backends = wgpu::Backends::DX12;
     }
-    options
+    with_small_memory_blocks(options)
 }
 
 /// Linux drivers need not offer Mailbox, and egui-wgpu would ask for it unchecked: wgpu's own
 /// choice of backend (Vulkan, else GL) with vsync.
 #[cfg(target_os = "linux")]
 fn wgpu_options() -> WgpuConfiguration {
-    WgpuConfiguration::default()
+    with_small_memory_blocks(WgpuConfiguration::default())
+}
+
+/// wgpu's default reserves graphics memory in blocks of at least 128 MB, made for games. This
+/// window needs a few MB: smaller blocks took it from 285 to 105 MB on Windows, as fast as before.
+fn with_small_memory_blocks(mut options: WgpuConfiguration) -> WgpuConfiguration {
+    if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_setup {
+        let describe = Arc::clone(&setup.device_descriptor);
+        setup.device_descriptor = Arc::new(move |adapter| wgpu::DeviceDescriptor {
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..describe(adapter)
+        });
+    }
+    options
 }
 
 fn window_icon() -> Result<eframe::egui::IconData, Box<dyn Error>> {

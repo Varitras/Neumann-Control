@@ -3,7 +3,7 @@
 //! peak as a thin line, the held peak as a number below, and a clip lamp on top. The scale is the spread one from `meter`.
 
 use eframe::egui::{
-    pos2, vec2, Align2, Color32, CornerRadius, FontId, Label, Rect, Response, RichText, Role,
+    pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Label, Rect, Response, RichText, Role,
     Sense, Stroke, Ui, Vec2, WidgetInfo,
 };
 use std::time::Duration;
@@ -32,6 +32,7 @@ const SCALE_MARKS_DB: [f64; 5] = [0.0, -6.0, -20.0, -60.0, -90.0];
 const CHANNEL_NAME_HEIGHT: f32 = 12.0;
 const CHANNEL_NAME_SIZE: f32 = 9.0;
 const READOUT_HEIGHT: f32 = 12.0;
+const READOUT_WIDTH_ID: &str = "meter_readout_width";
 const PEAK_LINE_HEIGHT: f32 = 2.0;
 const PLAYED_MARK_SPACE: f32 = 8.0;
 const PLAYED_MARK_RADIUS: f32 = 2.0;
@@ -71,9 +72,11 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
     };
     // Digits differ in width ("−104" is wider than "−120"), so a column keeps its width whatever
     // the level only if it fits every readout the meter can show.
-    let readout_width = readouts(floor)
-        .map(|readout| text_width(texts::meter_readout(readout)))
-        .fold(0.0, f32::max);
+    let readout_width = kept_readout_width(ui, floor, || {
+        readouts(floor)
+            .map(|readout| text_width(texts::meter_readout(readout)))
+            .fold(0.0, f32::max)
+    });
     for (channel, meter) in meters.iter().enumerate() {
         let clipped = clips
             .and_then(|clips| clips.get(channel))
@@ -146,6 +149,19 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
         return Rect::from_min_size(ui.cursor().min, Vec2::ZERO);
     }
     covered
+}
+
+/// The readouts' width from `measure`, kept from frame to frame. Only the floor and the scale
+/// (glyphs sit on whole pixels) change it: the fonts are installed once, before the first frame.
+fn kept_readout_width(ui: &Ui, floor: f64, measure: impl FnOnce() -> f32) -> f32 {
+    let scale = ui.ctx().pixels_per_point();
+    let id = Id::unique((READOUT_WIDTH_ID, floor.to_bits(), scale.to_bits()));
+    if let Some(width) = ui.data(|data| data.get_temp(id)) {
+        return width;
+    }
+    let width = measure();
+    ui.data_mut(|data| data.insert_temp(id, width));
+    width
 }
 
 /// Every readout a meter can show above `floor`, and none.
@@ -295,6 +311,38 @@ fn zone_color(zone: Zone, tokens: &Tokens) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui::{Context, RawInput, ViewportId};
+    use std::cell::Cell;
+
+    /// Measuring every readout anew for each meter group took 768 texts a frame. A width kept too
+    /// long would be as bad: the columns would be too narrow or jump with the level.
+    #[test]
+    fn the_readouts_are_measured_once_for_each_floor_and_scale() {
+        let context = Context::default();
+        let measured = Cell::new(0);
+        let width_at = |floor: f64, pixels_per_point: f32| {
+            let mut input = RawInput::default();
+            let viewport = input.viewports.entry(ViewportId::ROOT).or_default();
+            viewport.native_pixels_per_point = Some(pixels_per_point);
+            let width = Cell::new(0.0);
+            let mut output = context.run_ui(input, |ui| {
+                assert_eq!(ui.ctx().pixels_per_point(), pixels_per_point);
+                width.set(kept_readout_width(ui, floor, || {
+                    measured.set(measured.get() + 1);
+                    measured.get() as f32
+                }));
+            });
+            output.textures_delta.clear();
+            width.get()
+        };
+        let first = width_at(-120.0, 1.0);
+        assert_eq!(width_at(-120.0, 1.0), first, "measured again");
+        assert_ne!(width_at(-60.0, 1.0), first, "another floor");
+        assert_ne!(width_at(-120.0, 1.25), first, "another scale");
+        // Two windows on screens of different scales take turns.
+        assert_eq!(width_at(-120.0, 1.0), first, "measured again after another");
+        assert_eq!(measured.get(), 3);
+    }
 
     #[test]
     fn segments_are_equal_on_whole_pixels() {
