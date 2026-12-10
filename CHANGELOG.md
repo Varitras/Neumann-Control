@@ -52,6 +52,8 @@
   to turn back at once and no longer matched the pointer.
 - In the table of the EQ window the number of the chosen band is now readable; the first band's
   was blue on blue.
+- On Linux under Wayland (KDE) a window you never resized now fits the speakers at the start too;
+  it stayed at its first size and cut off the lower end of the strips.
 
 ## [0.2.8] - 2026-12-05
 

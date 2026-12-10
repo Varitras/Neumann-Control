@@ -77,14 +77,15 @@ impl NeumannApp {
         let Some(fit) = &mut self.window_fit else {
             return;
         };
-        let (current, screen) = context.input(|input| {
+        let (current, screen, focused) = context.input(|input| {
             let viewport = input.viewport();
             let current = viewport.inner_rect.map(|inner| inner.size());
-            (current, viewport.monitor_size)
+            (current, viewport.monitor_size, viewport.focused)
         });
         let current = current.unwrap_or_else(|| context.content_rect().size());
         let wanted = wanted_size(current, room, content);
         let pixels_per_point = context.pixels_per_point();
+        fit.focus(focused == Some(true), current);
         if let Some(size) = fit.next(current, wanted, screen, pixels_per_point) {
             log::debug!(
                 "window fit: asking {size:?} at {current:?}, room {room:?}, content {content:?}, \
