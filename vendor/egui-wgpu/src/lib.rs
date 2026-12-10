@@ -19,11 +19,11 @@
 pub use wgpu;
 
 /// Low-level painting of [`egui`](https://github.com/emilk/egui) on [`wgpu`].
-#[cfg(feature = "winit")]
-mod shown;
 mod renderer;
 
 mod setup;
+#[cfg(feature = "winit")]
+mod shown;
 
 pub use renderer::*;
 pub use setup::{
