@@ -14,7 +14,8 @@ When updating egui:
 
 1. Put the new release's `Cargo.toml`, `README.md` and `src` here as they are, and commit that
    alone, so the next commit shows only our change.
-2. Bring our change over: `src/shown.rs` and the places in `src/winit.rs` that use it.
+2. Bring our change over: `src/shown.rs`, its `mod shown` in `src/lib.rs` and the places in
+   `src/winit.rs` that use it.
 3. Check whether egui does it itself by now; then delete the copy and the `[patch.crates-io]`
    entry.
 
