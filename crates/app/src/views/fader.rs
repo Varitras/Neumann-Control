@@ -361,7 +361,15 @@ fn floating_value(ui: &Ui, id: Id, anchor: egui::Pos2, pivot: Align2, text: &str
 
 /// A fader's value right under it: the number large, its unit small below, read out as one
 /// ("100,0 dB SPL"). Under the meters it stood a block away from the fader it belongs to.
-pub fn value_under(ui: &mut Ui, value: Option<f64>, unit: &str, sense: Sense) -> Response {
+/// `highest` is the highest value the fader shows: the room is kept for it, or the meters beside
+/// would move when the value gets another digit.
+pub fn value_under(
+    ui: &mut Ui,
+    value: Option<f64>,
+    highest: f64,
+    unit: &str,
+    sense: Sense,
+) -> Response {
     let Some(value) = value else {
         return ui.add(Label::new("").sense(sense));
     };
@@ -373,6 +381,12 @@ pub fn value_under(ui: &mut Ui, value: Option<f64>, unit: &str, sense: Sense) ->
         ..Default::default()
     };
     let mut job = LayoutJob::default();
+    let widest = ui.painter().layout_no_wrap(
+        texts::readout(highest, "").trim().to_owned(),
+        FontId::monospace(VALUE_SIZE),
+        tokens.text,
+    );
+    ui.set_min_width(widest.size().x);
     let number = texts::readout(value, "");
     job.append(
         number.trim(),
