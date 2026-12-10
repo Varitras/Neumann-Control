@@ -65,7 +65,9 @@ simulator for the KH 120 II and the KH 750. On real KH 120 II and KH 750 speaker
 checked for scanning, reading, metering and writing level, mute, identify and standby time, and
 for groups, the compact mode and the English interface. The Linux version was checked for scanning
 and reading real speakers, for the update check and on a KDE Plasma desktop under Wayland (Debian
-13, in a virtual machine without graphics passthrough); not yet under X11 or GNOME.
+13, in a virtual machine without graphics passthrough). With simulated speakers it was also
+operated under X11 and under KDE's window manager, on a virtual screen; not yet under GNOME or
+with a graphics card of its own.
 
 ## Requirements
 
