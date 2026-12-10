@@ -105,6 +105,7 @@ Invoke-Gate 'licence gate (cargo about)' {
 Invoke-Gate 'cargo audit'  { cargo audit }
 Invoke-Gate 'cargo clippy' { cargo clippy --workspace --all-targets --all-features --locked -- -D warnings }
 Invoke-Gate 'cargo test'   { cargo test --workspace --all-features --locked }
+Invoke-Gate 'tests of the changed egui-wgpu' { cargo test -p egui-wgpu --locked }
 
 Write-Host ""
 Write-Host "All gates green." -ForegroundColor Green

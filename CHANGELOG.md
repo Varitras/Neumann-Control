@@ -35,6 +35,8 @@
   forgets the speaker in this app.
 - The app reserves much less graphics memory (measured on Windows with four speakers: 105 MB
   instead of 285 MB).
+- On Windows a window is painted only when its picture changes. An open EQ or device window cost
+  most of the app's graphics load before, as it was painted anew with every step of the meters.
 
 ### Fixed
 

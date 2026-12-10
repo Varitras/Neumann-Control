@@ -3,11 +3,16 @@
 #![expect(clippy::unwrap_used)] // TODO(emilk): avoid unwraps
 #![expect(unsafe_code)]
 
+use crate::shown::{Picture, Shown};
 use crate::{RenderState, SurfaceConfig, SurfaceErrorAction, WgpuConfiguration, renderer};
 use crate::{RendererOptions, capture::CaptureState};
 use core::num::NonZeroU32;
 use egui::{Context, ViewportId, ViewportIdMap, ViewportIdSet};
 use std::sync::Arc;
+
+/// Not part of egui. Windows keeps the picture of a window that was covered or minimized; on X11
+/// without a compositor it is gone, and only painting it again brings it back.
+const SYSTEM_KEEPS_PICTURES: bool = cfg!(windows);
 
 struct SurfaceState {
     surface: wgpu::Surface<'static>,
@@ -22,6 +27,9 @@ struct SurfaceState {
 
     needs_reconfigure: bool,
     needs_recreate: bool,
+
+    /// Not part of egui: the picture on the window, `None` when that is not certain.
+    shown: Option<Shown>,
 }
 
 impl SurfaceState {
@@ -73,6 +81,9 @@ pub struct Painter {
     depth_texture_view: ViewportIdMap<wgpu::TextureView>,
     msaa_texture_view: ViewportIdMap<wgpu::TextureView>,
     surfaces: ViewportIdMap<SurfaceState>,
+
+    /// Not part of egui: how often the textures changed, see [`Picture::texture_changes`].
+    texture_changes: u64,
 }
 
 impl Painter {
@@ -109,6 +120,7 @@ impl Painter {
             depth_texture_view: Default::default(),
             surfaces: Default::default(),
             msaa_texture_view: Default::default(),
+            texture_changes: 0,
         }
     }
 
@@ -437,6 +449,7 @@ impl Painter {
                 present_with_transaction: false,
                 needs_reconfigure: false,
                 needs_recreate: false,
+                shown: None,
             },
         );
         let Some(width) = NonZeroU32::new(width) else {
@@ -477,6 +490,8 @@ impl Painter {
 
         surface_state.width = width;
         surface_state.height = height;
+        // Configured anew below, also when the size is the same: its picture may be gone.
+        surface_state.shown = None;
 
         Self::configure_surface(surface_state, render_state, &self.config.surface);
 
@@ -655,6 +670,24 @@ impl Painter {
         let Some(surface_state) = self.surfaces.get_mut(&viewport_id) else {
             return vsync_sec;
         };
+
+        if !textures_delta.is_empty() {
+            self.texture_changes += 1;
+        }
+        let picture = Picture {
+            primitives: clipped_primitives,
+            size_in_pixels: [surface_state.width, surface_state.height],
+            pixels_per_point,
+            clear_color,
+            texture_changes: self.texture_changes,
+        };
+        // Taken out: every way out of here without a presented picture leaves none.
+        let shown = surface_state.shown.take();
+        let up_to_date = SYSTEM_KEEPS_PICTURES && !capture && !surface_state.needs_reconfigure;
+        if up_to_date && shown.as_ref().is_some_and(|shown| shown.is(picture)) {
+            surface_state.shown = shown;
+            return vsync_sec;
+        }
 
         let mut encoder =
             render_state
@@ -897,6 +930,7 @@ impl Painter {
             let start = web_time::Instant::now();
             render_state.queue.present(output_frame);
             vsync_sec += start.elapsed().as_secs_f32();
+            surface_state.shown = SYSTEM_KEEPS_PICTURES.then(|| Shown::new(picture));
         }
 
         vsync_sec
