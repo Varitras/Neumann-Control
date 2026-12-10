@@ -224,8 +224,15 @@ fn drag_value(
     reach: &RangeInclusive<f64>,
     orientation: Orientation,
 ) -> Drag {
+    let fine = ui.input(|input| input.modifiers.shift);
+    // A fine drag leaves the pointer anyway, and at a tenth of its way the handle would wait at
+    // the end ten times as long.
+    let past_the_end = if fine {
+        PastTheEnd::TurnsBack
+    } else {
+        PastTheEnd::Waits
+    };
     let change = || {
-        let fine = ui.input(|input| input.modifiers.shift);
         let points = orientation.along(response.drag_delta());
         drag_change(range, points, fine, orientation.length())
     };
@@ -236,7 +243,7 @@ fn drag_value(
         start,
         reach,
         WHEEL_STEP_DB,
-        PastTheEnd::Waits,
+        past_the_end,
         change,
     );
     drag.current = drag.current.map(|moved| on_grid(moved, WHEEL_STEP_DB));

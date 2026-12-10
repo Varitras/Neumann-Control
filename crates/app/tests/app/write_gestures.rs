@@ -72,6 +72,25 @@ fn a_group_fader_dragged_past_its_end_waits_for_the_pointer_to_come_back() {
     assert!(level_sets(&kh120).is_empty());
 }
 
+/// With Shift the fader moves a tenth of the pointer's way: the way past the end had to be undone
+/// ten times over before the handle moved.
+#[test]
+fn a_fader_past_its_end_moves_at_once_with_shift() {
+    let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    let label = texts::LEVEL.get();
+    let start = slider_center(&harness, label);
+    harness.drag_at(start);
+    harness.step();
+    harness.hover_at(start - egui::vec2(0.0, 300.0));
+    harness.step();
+    let end = shown_value(&harness, label);
+    harness.event(egui::Event::ModifiersChanged(egui::Modifiers::SHIFT));
+    harness.step();
+    harness.hover_at(start - egui::vec2(0.0, 280.0));
+    harness.step();
+    assert!(shown_value(&harness, label) < end);
+}
+
 /// A knob takes more than a turn for its range: undoing every turn past its end would feel stuck.
 #[test]
 fn a_knob_turned_past_its_end_turns_back_at_once() {
