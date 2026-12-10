@@ -49,7 +49,8 @@
 - The colour wheel of a strip's own colour no longer closes, and a typed colour code is no longer
   lost, when a speaker connects while it is open.
 - A fader dragged past its end stays at the end until the pointer is back there. Its handle used
-  to turn back at once and no longer matched the pointer.
+  to turn back at once and no longer matched the pointer. With Shift, for fine steps, it still
+  moves at once.
 - In the table of the EQ window the number of the chosen band is now readable; the first band's
   was blue on blue.
 - On Linux under Wayland (KDE) a window you never resized now fits the speakers at the start too;

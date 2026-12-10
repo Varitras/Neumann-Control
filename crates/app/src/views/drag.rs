@@ -67,13 +67,14 @@ pub(super) fn follow(
         let held = ui
             .data(|data| data.get_temp::<f64>(held_id))
             .unwrap_or(start);
+        // Before the change: the way back may begin in the frame that stops the waiting (Shift).
+        let held = match past_the_end {
+            PastTheEnd::Waits => held,
+            PastTheEnd::TurnsBack => within_reach(held),
+        };
         let pointed = held + change();
         let moved = within_reach(pointed);
-        let held = match past_the_end {
-            PastTheEnd::Waits => pointed,
-            PastTheEnd::TurnsBack => moved,
-        };
-        ui.data_mut(|data| data.insert_temp(held_id, held));
+        ui.data_mut(|data| data.insert_temp(held_id, pointed));
         current = Some(moved);
     }
     let mut released = None;

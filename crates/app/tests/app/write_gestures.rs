@@ -91,6 +91,27 @@ fn a_fader_past_its_end_moves_at_once_with_shift() {
     assert!(shown_value(&harness, label) < end);
 }
 
+/// Shift and the way back can arrive in one frame: that way was taken off the way past the end
+/// and lost.
+#[test]
+fn shift_pressed_while_moving_back_counts_that_move() {
+    let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    let label = texts::LEVEL.get();
+    let start = slider_center(&harness, label);
+    harness.drag_at(start);
+    harness.step();
+    harness.hover_at(start - egui::vec2(0.0, 300.0));
+    harness.step();
+    let end = shown_value(&harness, label);
+    // Pushed at once: the harness gives each event of its own a frame.
+    harness.input_mut().events.extend([
+        egui::Event::ModifiersChanged(egui::Modifiers::SHIFT),
+        egui::Event::PointerMoved(start - egui::vec2(0.0, 280.0)),
+    ]);
+    harness.step();
+    assert!(shown_value(&harness, label) < end);
+}
+
 /// A knob takes more than a turn for its range: undoing every turn past its end would feel stuck.
 #[test]
 fn a_knob_turned_past_its_end_turns_back_at_once() {
