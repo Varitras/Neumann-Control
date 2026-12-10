@@ -48,6 +48,8 @@
   switching between desk and compact mode.
 - The colour wheel of a strip's own colour no longer closes, and a typed colour code is no longer
   lost, when a speaker connects while it is open.
+- A fader dragged past its end stays at the end until the pointer is back there. Its handle used
+  to turn back at once and no longer matched the pointer.
 
 ## [0.2.8] - 2026-12-05
 

@@ -23,9 +23,22 @@ pub(super) struct Drag {
     pub released: Option<f64>,
 }
 
+/// What a control does while the pointer is past the end of its reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PastTheEnd {
+    /// It waits until the pointer is back where it left the reach: a fader's handle stays with
+    /// the pointer.
+    Waits,
+    /// It turns back as soon as the pointer does: a knob takes more than a turn for its range, so
+    /// its mark never stands where the pointer is, and undoing each turn past the end would only
+    /// feel stuck.
+    TurnsBack,
+}
+
 /// Follows the drag on `response`. `start` is the value when a drag begins, `reach` how far it
 /// may go, `step` the grid of the release; `change` is the value change the pointer made this
 /// frame, asked only while it drags. `key` keeps the drag's values apart from other controls'.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn follow(
     ui: &Ui,
     response: &Response,
@@ -33,6 +46,7 @@ pub(super) fn follow(
     start: f64,
     reach: &RangeInclusive<f64>,
     step: f64,
+    past_the_end: PastTheEnd,
     change: impl FnOnce() -> f64,
 ) -> Drag {
     let held_id = key.with(HELD_ID);
@@ -47,13 +61,19 @@ pub(super) fn follow(
     let started = ui
         .data(|data| data.get_temp::<f64>(start_id))
         .unwrap_or(start);
+    let within_reach = |value| bounded_move(started, value, reach).unwrap_or(started);
     let mut current = None;
     if response.dragged() && !aborted {
         let held = ui
             .data(|data| data.get_temp::<f64>(held_id))
             .unwrap_or(start);
-        let moved = bounded_move(started, held + change(), reach).unwrap_or(held);
-        ui.data_mut(|data| data.insert_temp(held_id, moved));
+        let pointed = held + change();
+        let moved = within_reach(pointed);
+        let held = match past_the_end {
+            PastTheEnd::Waits => pointed,
+            PastTheEnd::TurnsBack => moved,
+        };
+        ui.data_mut(|data| data.insert_temp(held_id, held));
         current = Some(moved);
     }
     let mut released = None;
@@ -65,7 +85,7 @@ pub(super) fn follow(
         });
         released = dragged
             .filter(|_| !aborted)
-            .and_then(|dragged| gesture::released(started, dragged, step));
+            .and_then(|dragged| gesture::released(started, within_reach(dragged), step));
     }
     Drag {
         started,

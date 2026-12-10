@@ -14,7 +14,7 @@ use neumann_control_core::catalog::{Catalog, Conversion, Entry};
 use neumann_control_core::speaker::Command;
 use serde_json::Value;
 
-use super::drag;
+use super::drag::{self, PastTheEnd};
 use super::fader::{value_beside, FINE_DIVISOR};
 use super::wheel::notches_for;
 use crate::display::{conversion_of, shown_value};
@@ -160,7 +160,16 @@ pub fn show(ui: &mut Ui, id: Id, knob: &Knob, state: &mut GestureState) -> Optio
                     .map_or(0.0, |(last, angle)| angle_change(last, angle));
                 turn_change(&knob.range, turned, fine)
             };
-            let drag = drag::follow(ui, &response, id, value, &knob.range, knob.step, change);
+            let drag = drag::follow(
+                ui,
+                &response,
+                id,
+                value,
+                &knob.range,
+                knob.step,
+                PastTheEnd::TurnsBack,
+                change,
+            );
             if let Some(current) = drag.current {
                 value = current;
             }

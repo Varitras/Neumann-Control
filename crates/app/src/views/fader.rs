@@ -12,7 +12,7 @@ use eframe::egui::{
 use neumann_control_core::catalog::Catalog;
 use neumann_control_core::speaker::Command;
 
-use super::drag::{self, Drag};
+use super::drag::{self, Drag, PastTheEnd};
 use super::wheel::notches_for;
 use crate::fader::WHEEL_STEP_DB;
 use crate::gesture::{self, on_grid};
@@ -236,6 +236,7 @@ fn drag_value(
         start,
         reach,
         WHEEL_STEP_DB,
+        PastTheEnd::Waits,
         change,
     );
     drag.current = drag.current.map(|moved| on_grid(moved, WHEEL_STEP_DB));
