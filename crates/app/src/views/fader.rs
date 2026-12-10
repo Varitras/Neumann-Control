@@ -12,7 +12,7 @@ use eframe::egui::{
 use neumann_control_core::catalog::Catalog;
 use neumann_control_core::speaker::Command;
 
-use super::drag::{self, Drag};
+use super::drag::{self, Drag, PastTheEnd};
 use super::wheel::notches_for;
 use crate::fader::WHEEL_STEP_DB;
 use crate::gesture::{self, on_grid};
@@ -224,8 +224,15 @@ fn drag_value(
     reach: &RangeInclusive<f64>,
     orientation: Orientation,
 ) -> Drag {
+    let fine = ui.input(|input| input.modifiers.shift);
+    // A fine drag leaves the pointer anyway, and at a tenth of its way the handle would wait at
+    // the end ten times as long.
+    let past_the_end = if fine {
+        PastTheEnd::TurnsBack
+    } else {
+        PastTheEnd::Waits
+    };
     let change = || {
-        let fine = ui.input(|input| input.modifiers.shift);
         let points = orientation.along(response.drag_delta());
         drag_change(range, points, fine, orientation.length())
     };
@@ -236,6 +243,7 @@ fn drag_value(
         start,
         reach,
         WHEEL_STEP_DB,
+        past_the_end,
         change,
     );
     drag.current = drag.current.map(|moved| on_grid(moved, WHEEL_STEP_DB));
@@ -361,7 +369,15 @@ fn floating_value(ui: &Ui, id: Id, anchor: egui::Pos2, pivot: Align2, text: &str
 
 /// A fader's value right under it: the number large, its unit small below, read out as one
 /// ("100,0 dB SPL"). Under the meters it stood a block away from the fader it belongs to.
-pub fn value_under(ui: &mut Ui, value: Option<f64>, unit: &str, sense: Sense) -> Response {
+/// `highest` is the highest value the fader shows: the room is kept for it, or the meters beside
+/// would move when the value gets another digit.
+pub fn value_under(
+    ui: &mut Ui,
+    value: Option<f64>,
+    highest: f64,
+    unit: &str,
+    sense: Sense,
+) -> Response {
     let Some(value) = value else {
         return ui.add(Label::new("").sense(sense));
     };
@@ -373,6 +389,12 @@ pub fn value_under(ui: &mut Ui, value: Option<f64>, unit: &str, sense: Sense) ->
         ..Default::default()
     };
     let mut job = LayoutJob::default();
+    let widest = ui.painter().layout_no_wrap(
+        texts::readout(highest, "").trim().to_owned(),
+        FontId::monospace(VALUE_SIZE),
+        tokens.text,
+    );
+    ui.set_min_width(widest.size().x);
     let number = texts::readout(value, "");
     job.append(
         number.trim(),

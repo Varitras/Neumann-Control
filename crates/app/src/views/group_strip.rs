@@ -127,9 +127,10 @@ fn group_contents(
         let label = texts::group_level(&group.name);
         let vertical = Orientation::Vertical;
         fader_line::align(ui, top, true);
+        let highest = *range.end();
         response.level = fader::shared(ui, &label, level, range, vertical, texts::level_move);
         let value = level.map(|level| level.reference);
-        fader::value_under(ui, value, &level_unit(), egui::Sense::hover());
+        fader::value_under(ui, value, highest, &level_unit(), egui::Sense::hover());
         response.mute = mute_button(ui, &texts::group_mute(&group.name), muted);
         let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get());
         let label = texts::group_details(&group.name);
@@ -163,9 +164,10 @@ pub fn master(
         let label = texts::MASTER_LEVEL.get();
         let vertical = Orientation::Vertical;
         fader_line::align(ui, top, true);
+        let highest = *range.end();
         response.level = fader::shared(ui, label, level, range, vertical, texts::level_move);
         let value = level.map(|level| level.reference);
-        fader::value_under(ui, value, &level_unit(), egui::Sense::hover());
+        fader::value_under(ui, value, highest, &level_unit(), egui::Sense::hover());
         response.mute = mute_button(ui, texts::MUTE_ALL.get(), muted);
     });
     response

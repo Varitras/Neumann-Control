@@ -35,6 +35,8 @@
   forgets the speaker in this app.
 - The app reserves much less graphics memory (measured on Windows with four speakers: 105 MB
   instead of 285 MB).
+- On Windows a window is painted only when its picture changes. An open EQ or device window cost
+  most of the app's graphics load before, as it was painted anew with every step of the meters.
 
 ### Fixed
 
@@ -46,6 +48,13 @@
   switching between desk and compact mode.
 - The colour wheel of a strip's own colour no longer closes, and a typed colour code is no longer
   lost, when a speaker connects while it is open.
+- A fader dragged past its end stays at the end until the pointer is back there. Its handle used
+  to turn back at once and no longer matched the pointer. With Shift, for fine steps, it still
+  moves at once.
+- In the table of the EQ window the number of the chosen band is now readable; the first band's
+  was blue on blue.
+- On Linux under Wayland (KDE) a window you never resized now fits the speakers at the start too;
+  it stayed at its first size and cut off the lower end of the strips.
 
 ## [0.2.8] - 2026-12-05
 

@@ -16,7 +16,7 @@ use neumann_control_core::settings::{
     self, ColorChoice, GroupSettings, GroupStrip, Linkable, Settings, SETTINGS_FILE,
 };
 use neumann_control_core::simulator::{SimulatedModel, Simulator};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::time::Duration;
 
 #[test]
@@ -213,6 +213,26 @@ fn every_level_stands_right_under_its_fader() {
         let below = below.unwrap_or_else(|| panic!("no level under the fader at {fader:?}"));
         assert!(below.top() - fader.bottom() < 12.0, "{fader:?} {below:?}");
     }
+}
+
+/// "100.0" under a fader is a digit wider than "99.5": the meters beside it moved, and a window
+/// fitted to its strips changed its width while the fader was dragged.
+#[test]
+fn the_meters_stay_in_place_when_the_level_reaches_three_digits() {
+    let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    let mut meters_at = |level: f64| {
+        simulator.set_value(paths::OUTPUT_LEVEL, json!(level));
+        wait_for_level(&mut harness, level);
+        harness.run_steps(4);
+        harness
+            .query_all_by_role(Role::ProgressIndicator)
+            .map(|meter| meter.rect().left())
+            .collect::<Vec<_>>()
+    };
+    let two_digits = meters_at(99.5);
+    assert!(!two_digits.is_empty());
+    assert_eq!(meters_at(9.5), two_digits);
+    assert_eq!(meters_at(100.0), two_digits);
 }
 
 /// A change in the groups window counts at once; deleting asks first.

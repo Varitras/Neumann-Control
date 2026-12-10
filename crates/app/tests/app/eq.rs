@@ -10,6 +10,7 @@ use neumann_control_app::eq::Leaf;
 use neumann_control_app::eq_file;
 use neumann_control_app::paths;
 use neumann_control_app::texts;
+use neumann_control_app::ui_kit::theme::Tokens;
 use neumann_control_app::writes::Refusal;
 use neumann_control_core::settings::CrossoverGuard;
 use neumann_control_core::simulator::{Fault, SimulatedModel, Simulator};
@@ -214,6 +215,42 @@ fn a_drag_beyond_the_edge_stays_in_the_limits() {
     assert!(frequency <= 24000.0, "{frequency}");
     let boost = sets(&simulator, BOOST_POINTER)[0][9].as_f64().unwrap();
     assert_eq!(boost, 24.0);
+}
+
+/// The colour the number of `band` (from 1) is written in, in the table.
+fn number_color(harness: &Harness<'static, NeumannApp>, band: usize) -> egui::Color32 {
+    let label = band.to_string();
+    let number = harness.get_by_role_and_label(Role::Button, &label).rect();
+    harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.galley.text() == label && number.contains(text.pos) => {
+                let written = text.galley.job.sections[0].format.color;
+                Some(match written {
+                    egui::Color32::PLACEHOLDER => text.fallback_color,
+                    color => color,
+                })
+            }
+            _ => None,
+        })
+        .expect("the band's number")
+}
+
+/// The chosen band's number lies on the accent colour. Written in the band's own colour, the
+/// first band's was blue on blue.
+#[test]
+fn the_chosen_bands_number_is_written_in_the_text_colour_of_the_accent() {
+    let (_simulator, _directory, mut harness) = open_eq(SimulatedModel::Kh120Ii);
+    let on_accent = Tokens::current(&harness.ctx).accent_text;
+    let second = number_color(&harness, 2);
+    assert_ne!(second, on_accent);
+    assert_eq!(number_color(&harness, 1), on_accent);
+    harness.get_by_role_and_label(Role::Button, "2").click();
+    harness.run_steps(3);
+    assert_eq!(number_color(&harness, 2), on_accent);
+    assert_ne!(number_color(&harness, 1), on_accent, "its own colour again");
 }
 
 #[test]

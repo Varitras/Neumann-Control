@@ -4,7 +4,7 @@
 
 use crate::support::*;
 use eframe::egui::{self, accesskit::Role};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use neumann_control_app::app::NeumannApp;
 use neumann_control_app::panel_tabs::PanelTab;
@@ -19,6 +19,132 @@ fn click_at(harness: &mut Harness<'static, NeumannApp>, position: egui::Pos2) {
     harness.step();
     harness.drop_at(position);
     harness.run_steps(5);
+}
+
+fn shown_value(harness: &Harness<'static, NeumannApp>, label: &str) -> f64 {
+    harness
+        .get_by_role_and_label(Role::Slider, label)
+        .accesskit_node()
+        .numeric_value()
+        .unwrap()
+}
+
+/// Drags the fader `label` past one of its ends and back to where it was grabbed. The way past
+/// the end was forgotten, so on the way back the handle ran ahead of the pointer.
+fn assert_the_handle_waits_past_the_ends(harness: &mut Harness<'static, NeumannApp>, label: &str) {
+    let start = slider_center(harness, label);
+    let grabbed = shown_value(harness, label);
+    harness.drag_at(start);
+    harness.step();
+    let level_at = |harness: &mut Harness<'static, NeumannApp>, down: f32| {
+        harness.hover_at(start + egui::vec2(0.0, down));
+        harness.step();
+        shown_value(harness, label)
+    };
+    for past_the_end in [-300.0, 300.0] {
+        let end = level_at(harness, past_the_end);
+        assert_ne!(end, grabbed);
+        let on_the_way_back = level_at(harness, past_the_end * 0.9);
+        assert_eq!(on_the_way_back, end, "{label}: still past the end");
+        assert_eq!(
+            level_at(harness, 0.0),
+            grabbed,
+            "{label}: back at the start"
+        );
+    }
+    harness.drop_at(start);
+    harness.run_steps(5);
+}
+
+#[test]
+fn a_fader_dragged_past_its_end_waits_for_the_pointer_to_come_back() {
+    let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    assert_the_handle_waits_past_the_ends(&mut harness, texts::LEVEL.get());
+    barrier(&simulator);
+    assert!(level_sets(&simulator).is_empty());
+}
+
+#[test]
+fn a_group_fader_dragged_past_its_end_waits_for_the_pointer_to_come_back() {
+    let (kh120, _kh750, _directory, mut harness) = grouped(Vec::new());
+    assert_the_handle_waits_past_the_ends(&mut harness, &texts::group_level(GROUP_NAME));
+    barrier(&kh120);
+    assert!(level_sets(&kh120).is_empty());
+}
+
+/// With Shift the fader moves a tenth of the pointer's way: the way past the end had to be undone
+/// ten times over before the handle moved.
+#[test]
+fn a_fader_past_its_end_moves_at_once_with_shift() {
+    let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    let label = texts::LEVEL.get();
+    let start = slider_center(&harness, label);
+    harness.drag_at(start);
+    harness.step();
+    harness.hover_at(start - egui::vec2(0.0, 300.0));
+    harness.step();
+    let end = shown_value(&harness, label);
+    harness.event(egui::Event::ModifiersChanged(egui::Modifiers::SHIFT));
+    harness.step();
+    harness.hover_at(start - egui::vec2(0.0, 280.0));
+    harness.step();
+    assert!(shown_value(&harness, label) < end);
+}
+
+/// Shift and the way back can arrive in one frame: that way was taken off the way past the end
+/// and lost.
+#[test]
+fn shift_pressed_while_moving_back_counts_that_move() {
+    let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    let label = texts::LEVEL.get();
+    let start = slider_center(&harness, label);
+    harness.drag_at(start);
+    harness.step();
+    harness.hover_at(start - egui::vec2(0.0, 300.0));
+    harness.step();
+    let end = shown_value(&harness, label);
+    // Pushed at once: the harness gives each event of its own a frame.
+    harness.input_mut().events.extend([
+        egui::Event::ModifiersChanged(egui::Modifiers::SHIFT),
+        egui::Event::PointerMoved(start - egui::vec2(0.0, 280.0)),
+    ]);
+    harness.step();
+    assert!(shown_value(&harness, label) < end);
+}
+
+/// Past the far end the handle jumped back to the out-of-range level, and the release wrote
+/// nothing.
+#[test]
+fn a_fader_from_outside_its_range_stays_at_the_opposite_end() {
+    let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    simulator.set_value(paths::OUTPUT_LEVEL, json!(125.0));
+    wait_for_level(&mut harness, 125.0);
+    let label = texts::LEVEL.get();
+    let start = slider_center(&harness, label);
+    harness.drag_at(start);
+    harness.step();
+    for down in [300.0, 400.0, 500.0] {
+        harness.hover_at(start + egui::vec2(0.0, down));
+        harness.step();
+        assert_eq!(shown_value(&harness, label), 0.0, "{down} points down");
+    }
+    harness.drop_at(start + egui::vec2(0.0, 500.0));
+    wait_until(&mut harness, "the write", |_| {
+        level_sets(&simulator) == [0.0]
+    });
+}
+
+/// A knob takes more than a turn for its range: undoing every turn past its end would feel stuck.
+#[test]
+fn a_knob_turned_past_its_end_turns_back_at_once() {
+    let (_simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    let center = slider_center(&harness, DELAY_LABEL);
+    // The delay is 0, so this turns on past the low end.
+    turn_knob(&mut harness, DELAY_LABEL, 300.0, 60.0);
+    assert_eq!(shown_value(&harness, DELAY_LABEL), 0.0);
+    harness.hover_at(around(center, 14.0, 100.0));
+    harness.step();
+    assert!(shown_value(&harness, DELAY_LABEL) > 0.0);
 }
 
 #[test]

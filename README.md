@@ -604,7 +604,7 @@ The executable is `target\release\neumann-control.exe` (on Linux `target/release
 
 `check.ps1` runs the quality gates: guards against format widths taken at run time and stray
 carriage returns, a test of `release-notes.ps1`, format, licence check, `cargo audit`, clippy and
-the tests.
+the tests, those of the changed library copy in `vendor` too.
 It needs `cargo-audit` and `cargo-about`. `build-release.ps1` runs them on a clean working tree,
 raises the patch version in the file `VERSION` and commits that alone (`-KeepVersion` builds the
 version as it is), and writes `release\neumann-control-<version>\` (on Linux
@@ -639,6 +639,8 @@ More than four jobs did not make it faster, even on a machine with many more cor
 The workspace has three crates: `crates/core` (the SSC client, discovery, the path catalog,
 settings and a speaker simulator for the tests), `crates/app` (the window) and `crates/manual`
 (the manual generator, not part of the app).
+`vendor/egui-wgpu` is a copy of that library with a change of ours, see
+[`vendor/README.md`](vendor/README.md).
 
 ## Licence
 
