@@ -50,6 +50,8 @@
   lost, when a speaker connects while it is open.
 - A fader dragged past its end stays at the end until the pointer is back there. Its handle used
   to turn back at once and no longer matched the pointer.
+- In the table of the EQ window the number of the chosen band is now readable; the first band's
+  was blue on blue.
 
 ## [0.2.8] - 2026-12-05
 

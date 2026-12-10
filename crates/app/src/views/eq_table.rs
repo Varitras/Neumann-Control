@@ -13,6 +13,7 @@ use serde_json::Value;
 use super::number_field::{self, NumberField};
 use crate::eq::{Leaf, GAIN_GRID_DB, Q_STEP};
 use crate::texts;
+use crate::ui_kit::theme::Tokens;
 
 const TABLE_HEIGHT: f32 = 260.0;
 /// Where a table keeps its measured column (width, row height) for the next frame.
@@ -175,14 +176,15 @@ fn row_cells(
     row: &TableRow,
 ) -> Vec<TableAction> {
     let mut actions = Vec::new();
+    let chosen = band == table.selected;
     let mut number = RichText::new((band + 1).to_string()).strong();
-    if let Some(color) = table.colors.get(band) {
+    // The chosen one lies on the accent colour, which the band's own colour may resemble.
+    if chosen {
+        number = number.color(Tokens::current(ui.ctx()).accent_text);
+    } else if let Some(color) = table.colors.get(band) {
         number = number.color(*color);
     }
-    if ui
-        .selectable_label(band == table.selected, number)
-        .clicked()
-    {
+    if ui.selectable_label(chosen, number).clicked() {
         actions.push(TableAction::Select(band));
     }
     let mut enabled = row.enabled;
