@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.34] - 2026-12-10
 
 ### Added
 
@@ -21,12 +21,13 @@
 - A strip's mutes stand together in one bar under the level; identify, auto standby and EQ are
   smaller round buttons below it.
 - All faders of the desk start on one line, those of the group and master strips too.
+- Group, master and Windows volume strips are a little wider, so their labels fit.
 - Each strip shows its level right under its fader, the number large and the unit below it;
   group and master strips show the unit too.
 - The toolbar shows the average response time with a small symbol instead of "Ø", and no longer
   the number of speakers.
 - The standby countdown on the strip is now called **Standby in**.
-- The speaker's own words no longer stand in capitals: the input interface offers **Analog
+- The inputs no longer stand in the speaker's capitals: the input interface offers **Analog
   only**, **Digital only** and **Digital takes priority** (German: **Nur analog**, **Nur
   digital**, **Digital hat Vorrang**), and the current input reads **Analog**.
 - The EQ graph starts at ±12 dB instead of ±24 dB, so small corrections are easier to see; it
@@ -46,8 +47,6 @@
   interface name (`eth0:`), after a bare colon, or before a service name (`:http`).
 - A main window you only moved, without resizing it, now reopens where you left it, also after
   switching between desk and compact mode.
-- The colour wheel of a strip's own colour no longer closes, and a typed colour code is no longer
-  lost, when a speaker connects while it is open.
 - A fader dragged past its end stays at the end until the pointer is back there. Its handle used
   to turn back at once and no longer matched the pointer. With Shift, for fine steps, it still
   moves at once.
