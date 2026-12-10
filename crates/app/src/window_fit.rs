@@ -31,7 +31,7 @@ pub struct WindowFit {
     settled: Option<Vec2>,
     /// A size asked for and granted a little smaller: not asked for again.
     granted_short: Option<Vec2>,
-    /// The size the window had before the last request.
+    /// The size the window had before the last request, until the window gains the focus.
     before_request: Option<Vec2>,
     focused: bool,
     /// The user sized the window: the fit is over.
@@ -67,16 +67,22 @@ impl WindowFit {
 
     /// Told before `next` whether the window has the focus, at its `current` size. KWin (Wayland)
     /// sends a size along with the focus: the one from before a request made just then, which
-    /// is thereby undone and has to be made again.
+    /// is thereby undone and has to be made again. Only the first focus after a request counts:
+    /// later the old size is one the user chose.
     pub fn focus(&mut self, focused: bool, current: Vec2) {
-        let changed = focused != self.focused;
+        let gained = focused && !self.focused;
         self.focused = focused;
+        if !gained {
+            return;
+        }
         let undone = self
             .before_request
+            .take()
             .is_some_and(|before| close(current, before));
-        if changed && undone {
+        if undone {
             self.pending = None;
             self.settled = None;
+            self.granted_short = None;
         }
     }
 
@@ -319,6 +325,46 @@ mod tests {
         fit.focus(true, START);
         assert_eq!(fit.next(START, wanted, SCREEN, 1.0), Some(wanted));
         assert!(!fit.is_over());
+    }
+
+    /// The same with the request granted a pixel short: it was not made again, as a short grant
+    /// otherwise is not.
+    #[test]
+    fn a_short_grant_undone_with_the_focus_is_asked_for_again() {
+        let scale = 1.75;
+        let mut fit = WindowFit::default();
+        fit.focus(false, START);
+        let asked = fit
+            .next(START, vec2(751.0, 634.0), SCREEN, scale)
+            .expect("a request");
+        let short = asked - vec2(1.0 / scale, 0.0);
+        fit.focus(false, short);
+        assert_eq!(fit.next(short, vec2(751.0, 634.0), SCREEN, scale), None);
+        fit.focus(true, START);
+        assert_eq!(
+            fit.next(START, vec2(751.0, 634.0), SCREEN, scale),
+            Some(asked)
+        );
+    }
+
+    /// Long after the start the old size is the user's, also in the frame the focus goes.
+    #[test]
+    fn an_old_size_given_by_the_user_later_stays() {
+        let wanted = vec2(750.0, 634.0);
+        for focused in [false, true] {
+            let mut fit = WindowFit::default();
+            fit.focus(false, START);
+            fit.next(START, wanted, SCREEN, 1.0);
+            fit.focus(true, wanted);
+            fit.next(wanted, wanted, SCREEN, 1.0);
+            if focused {
+                fit.focus(false, wanted);
+                fit.next(wanted, wanted, SCREEN, 1.0);
+            }
+            fit.focus(focused, START);
+            assert_eq!(fit.next(START, wanted, SCREEN, 1.0), None, "{focused}");
+            assert!(fit.is_over());
+        }
     }
 
     /// A size the user gives the window stays theirs, whatever the focus does.
