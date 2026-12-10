@@ -111,15 +111,16 @@ impl GestureState {
 
 /// Where a move from `start` to `target` may land in `range`. From inside, a move past an end
 /// stops there. From a device value outside the range, only a move back toward the range counts
-/// and lands at its near end; a move further out goes nowhere.
+/// and lands at its near end, or at the far one when it goes past that; a move further out goes
+/// nowhere.
 pub fn bounded_move(start: f64, target: f64, range: &RangeInclusive<f64>) -> Option<f64> {
     let inside = range.contains(&start);
-    let inward = distance(target, range) < distance(start, range);
+    let inward = if start > *range.end() {
+        target < start
+    } else {
+        target > start
+    };
     (inside || inward).then(|| target.clamp(*range.start(), *range.end()))
-}
-
-fn distance(value: f64, range: &RangeInclusive<f64>) -> f64 {
-    (range.start() - value).max(value - range.end()).max(0.0)
 }
 
 /// What a drag from `start` to `end` writes: the end on the control's grid, and only when that
@@ -178,6 +179,8 @@ mod tests {
         assert_eq!(bounded_move(130.0, 135.0, &LEVEL_RANGE), None);
         assert_eq!(bounded_move(-10.0, -5.0, &LEVEL_RANGE), Some(0.0));
         assert_eq!(bounded_move(-10.0, -15.0, &LEVEL_RANGE), None);
+        assert_eq!(bounded_move(130.0, -20.0, &LEVEL_RANGE), Some(0.0));
+        assert_eq!(bounded_move(-10.0, 140.0, &LEVEL_RANGE), Some(120.0));
     }
 
     #[test]

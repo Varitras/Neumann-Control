@@ -112,6 +112,28 @@ fn shift_pressed_while_moving_back_counts_that_move() {
     assert!(shown_value(&harness, label) < end);
 }
 
+/// Past the far end the handle jumped back to the out-of-range level, and the release wrote
+/// nothing.
+#[test]
+fn a_fader_from_outside_its_range_stays_at_the_opposite_end() {
+    let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    simulator.set_value(paths::OUTPUT_LEVEL, json!(125.0));
+    wait_for_level(&mut harness, 125.0);
+    let label = texts::LEVEL.get();
+    let start = slider_center(&harness, label);
+    harness.drag_at(start);
+    harness.step();
+    for down in [300.0, 400.0, 500.0] {
+        harness.hover_at(start + egui::vec2(0.0, down));
+        harness.step();
+        assert_eq!(shown_value(&harness, label), 0.0, "{down} points down");
+    }
+    harness.drop_at(start + egui::vec2(0.0, 500.0));
+    wait_until(&mut harness, "the write", |_| {
+        level_sets(&simulator) == [0.0]
+    });
+}
+
 /// A knob takes more than a turn for its range: undoing every turn past its end would feel stuck.
 #[test]
 fn a_knob_turned_past_its_end_turns_back_at_once() {
