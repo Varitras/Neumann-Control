@@ -2022,6 +2022,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "neumann-control-software-render"
+version = "0.0.0"
+dependencies = [
+ "epaint",
+ "windows-sys 0.61.2",
+ "winit",
+]
+
+[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

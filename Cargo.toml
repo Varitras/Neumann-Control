@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/app", "crates/manual"]
+members = ["crates/core", "crates/app", "crates/manual", "crates/software-render"]
 exclude = ["vendor/egui-wgpu"]
 resolver = "2"
 
