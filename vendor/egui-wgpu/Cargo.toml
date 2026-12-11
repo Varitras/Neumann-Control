@@ -126,6 +126,10 @@ features = [
 ]
 default-features = false
 
+# Not part of egui: draws on the CPU where wgpu has only the software adapter.
+[dependencies.neumann-control-software-render]
+path = "../../crates/software-render"
+
 [dependencies.winit]
 version = "0.30.13"
 optional = true

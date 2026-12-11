@@ -22,6 +22,7 @@ pub use wgpu;
 mod renderer;
 
 mod setup;
+// Not part of egui.
 #[cfg(feature = "winit")]
 mod shown;
 

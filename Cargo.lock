@@ -850,6 +850,7 @@ dependencies = [
  "egui",
  "epaint",
  "log",
+ "neumann-control-software-render",
  "profiling",
  "thiserror 2.0.21",
  "type-map",
@@ -1989,6 +1990,8 @@ dependencies = [
  "libc",
  "log",
  "neumann-control-core",
+ "neumann-control-software-render",
+ "pollster",
  "rfd",
  "serde_json",
  "simplelog",
@@ -2019,6 +2022,15 @@ name = "neumann-control-manual"
 version = "0.0.0"
 dependencies = [
  "pulldown-cmark",
+]
+
+[[package]]
+name = "neumann-control-software-render"
+version = "0.0.0"
+dependencies = [
+ "epaint",
+ "windows-sys 0.61.2",
+ "winit",
 ]
 
 [[package]]

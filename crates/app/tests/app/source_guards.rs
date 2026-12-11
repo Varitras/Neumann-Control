@@ -91,7 +91,9 @@ fn the_release_script_ships_the_manual_the_app_opens() {
 }
 
 /// After an update of egui our copy has the wrong version; Cargo then takes the released library
-/// with no more than a warning, and every window is painted anew in every frame again.
+/// with no more than a warning, and every window is painted anew in every frame again. A copy
+/// brought over without the CPU renderer leaves machines without a graphics card on Windows'
+/// software driver, at about two frames a second.
 #[test]
 fn the_app_is_built_with_our_copy_of_egui_wgpu() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -103,6 +105,11 @@ fn the_app_is_built_with_our_copy_of_egui_wgpu() {
     assert_eq!(copies.len(), 1, "{copies:?}");
     assert!(
         !copies[0].contains("\nsource = "),
+        "see vendor/README.md: {}",
+        copies[0]
+    );
+    assert!(
+        copies[0].contains("\n \"neumann-control-software-render\",\n"),
         "see vendor/README.md: {}",
         copies[0]
     );

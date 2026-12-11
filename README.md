@@ -71,7 +71,10 @@ with a graphics card of its own.
 
 ## Requirements
 
-- Windows 10 or 11 with a DirectX 12 capable graphics adapter, or
+- Windows 10 or 11. A graphics card is not needed: where Windows offers only its software
+  driver (a server used over Remote Desktop, many virtual machines), the app draws on the
+  processor itself. The environment variable `NEUMANN_CONTROL_RENDERER` set to `cpu` or `gpu`
+  forces one way. Or
 - Linux on x86_64 with glibc 2.39 or newer (Ubuntu 24.04, Debian 13 or later), a Wayland or X11
   desktop and Vulkan or OpenGL graphics drivers. Under X11 the library `libxkbcommon-x11` must
   be installed. The file dialog of the EQ import and export needs the desktop's XDG portal (or
@@ -638,9 +641,10 @@ cargo mutants --workspace -j 4 --in-diff <patch>  # the lines a change touched
 
 More than four jobs did not make it faster, even on a machine with many more cores.
 
-The workspace has three crates: `crates/core` (the SSC client, discovery, the path catalog,
-settings and a speaker simulator for the tests), `crates/app` (the window) and `crates/manual`
-(the manual generator, not part of the app).
+The workspace has four crates: `crates/core` (the SSC client, discovery, the path catalog,
+settings and a speaker simulator for the tests), `crates/app` (the window), `crates/software-render`
+(drawing on the processor where Windows has no graphics card) and `crates/manual` (the manual
+generator, not part of the app).
 `vendor/egui-wgpu` is a copy of that library with a change of ours, see
 [`vendor/README.md`](vendor/README.md).
 

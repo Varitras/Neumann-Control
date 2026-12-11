@@ -71,3 +71,9 @@ winresource = "0.1"
 egui_kittest = { version = "0.38", features = ["eframe"] }
 neumann-control-core = { path = "../core", features = ["test-support"] }
 tempfile = "3"
+
+[target.'cfg(windows)'.dev-dependencies]
+# Compared with the picture wgpu draws on Windows' software adapter.
+neumann-control-software-render = { path = "../software-render" }
+# Already in the tree through eframe; waits for wgpu in that comparison.
+pollster = "1"
