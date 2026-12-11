@@ -4,11 +4,11 @@
 #![expect(unsafe_code)]
 
 use crate::shown::{Picture, Shown};
-use neumann_control_software_render::{Repaint, SoftwareRenderer};
 use crate::{RenderState, SurfaceConfig, SurfaceErrorAction, WgpuConfiguration, renderer};
 use crate::{RendererOptions, capture::CaptureState};
 use core::num::NonZeroU32;
 use egui::{Context, ViewportId, ViewportIdMap, ViewportIdSet};
+use neumann_control_software_render::{Repaint, SoftwareRenderer};
 use std::sync::Arc;
 
 /// Not part of egui. Windows keeps the picture of a window that was covered or minimized; on X11
