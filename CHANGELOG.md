@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- On Windows without a graphics card, for example on a server used over Remote Desktop, the app
+  draws on the processor itself. Windows' software driver managed about two pictures a second
+  with moving meters there and kept most of the processor busy; now the app is about as fast as
+  with a graphics card (measured with four simulated speakers).
+
 ## [0.2.34] - 2026-12-10
 
 ### Added
