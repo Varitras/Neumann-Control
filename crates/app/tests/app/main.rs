@@ -12,6 +12,8 @@ mod help;
 mod history;
 mod labels;
 mod shortcuts;
+#[cfg(windows)]
+mod software_render_picture;
 mod source_guards;
 mod speakers;
 mod strip_layout;

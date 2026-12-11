@@ -4,6 +4,7 @@
 #![expect(unsafe_code)]
 
 use crate::shown::{Picture, Shown};
+use neumann_control_software_render::{Repaint, SoftwareRenderer};
 use crate::{RenderState, SurfaceConfig, SurfaceErrorAction, WgpuConfiguration, renderer};
 use crate::{RendererOptions, capture::CaptureState};
 use core::num::NonZeroU32;
@@ -84,6 +85,9 @@ pub struct Painter {
 
     /// Not part of egui: how often the textures changed, see [`Picture::texture_changes`].
     texture_changes: u64,
+
+    /// Not part of egui: draws on the CPU where wgpu has only the software adapter.
+    software: Option<SoftwareRenderer<ViewportId>>,
 }
 
 impl Painter {
@@ -121,6 +125,7 @@ impl Painter {
             surfaces: Default::default(),
             msaa_texture_view: Default::default(),
             texture_changes: 0,
+            software: None,
         }
     }
 
@@ -402,6 +407,10 @@ impl Painter {
             let render_state =
                 RenderState::create(&self.config, &self.instance, Some(&surface), self.options)
                     .await?;
+            let adapter_is_software =
+                render_state.adapter.get_info().device_type == wgpu::DeviceType::Cpu;
+            self.software = neumann_control_software_render::wanted(adapter_is_software)
+                .then(SoftwareRenderer::default);
             self.render_state = Some(render_state);
         }
         let transparent = self.support_transparent_backbuffer;
@@ -492,6 +501,12 @@ impl Painter {
         surface_state.height = height;
         // Configured anew below, also when the size is the same: its picture may be gone.
         surface_state.shown = None;
+
+        // Not part of egui: no swapchain, which would take the window's content from GDI.
+        if let Some(software) = &mut self.software {
+            software.content_may_be_lost(viewport_id);
+            return;
+        }
 
         Self::configure_surface(surface_state, render_state, &self.config.surface);
 
@@ -640,6 +655,29 @@ impl Painter {
                     self.queue.submit([]);
                 }
             }
+        }
+
+        // Not part of egui: screenshots are not served on this path; the app takes none.
+        if let Some(software) = &mut self.software {
+            let Some(surface) = self.surfaces.get(&viewport_id) else {
+                return 0.0;
+            };
+            let size = (surface.width, surface.height);
+            let repaint = software.paint(
+                viewport_id,
+                window,
+                size,
+                pixels_per_point,
+                clear_color,
+                clipped_primitives,
+                textures_delta,
+            );
+            match repaint {
+                Repaint::Nothing => {}
+                Repaint::Now => self.context.request_repaint_of(viewport_id),
+                Repaint::After(delay) => self.context.request_repaint_after_for(delay, viewport_id),
+            }
+            return 0.0;
         }
 
         let capture = !capture_data.is_empty();
@@ -937,6 +975,9 @@ impl Painter {
     }
 
     pub fn gc_viewports(&mut self, active_viewports: &ViewportIdSet) {
+        if let Some(software) = &mut self.software {
+            software.retain(|id| active_viewports.contains(id));
+        }
         self.surfaces.retain(|id, _| active_viewports.contains(id));
         self.depth_texture_view
             .retain(|id, _| active_viewports.contains(id));
