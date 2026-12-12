@@ -5,8 +5,8 @@
 ### Added
 
 - On Linux, **Settings** → **System** can add the app to the application menu. Under Wayland the
-  window shows the app's icon only with this entry; it can be updated after moving the app and
-  removed again.
+  window shows the app's icon only with this entry, from the app's next start; it can be updated
+  after moving the app and removed again.
 
 ### Changed
 

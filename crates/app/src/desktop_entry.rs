@@ -8,8 +8,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Every window's app id: the Wayland app id and the X11 window class. The desktop entry and
-/// the icon carry the same name, which is how the desktop finds the icon for the window.
+/// Every window's app id: the Wayland app id and the X11 window class. The desktop finds the
+/// window's entry by this name, and through the entry the icon.
 pub const APP_ID: &str = "io.github.varitras.NeumannControl";
 
 /// Title bar and taskbar, and the icon of the menu entry; the executable's own icon comes from
@@ -19,7 +19,8 @@ pub const ICON_PNG: &[u8] = include_bytes!("../assets/brand/icon.png");
 /// Tells an entry this app wrote from one of the same name it must not touch.
 const MARKER_LINE: &str = "X-Neumann-Control-Entry=true";
 const APPLICATIONS_FOLDER: &str = "applications";
-/// `ICON_PNG` is 512 by 512 pixels; the icon theme looks for it in the folder of its size.
+/// `ICON_PNG` is 512 by 512 pixels: the icon theme's folder of that size, where menus that look
+/// icons up by name would find it too.
 const ICON_FOLDER: [&str; 4] = ["icons", "hicolor", "512x512", "apps"];
 /// Where the data home is when `XDG_DATA_HOME` does not say, below `HOME`.
 const DEFAULT_DATA_HOME: [&str; 2] = [".local", "share"];
