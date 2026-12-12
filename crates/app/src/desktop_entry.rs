@@ -4,6 +4,7 @@
 //! settings. Compiled everywhere so that its tests run on every platform; only Linux offers it.
 
 use std::ffi::OsStr;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -144,6 +145,82 @@ pub fn state_of(entry: io::Result<Vec<u8>>, icon: io::Result<Vec<u8>>, wanted: &
     }
 }
 
+/// Why the entry was not written or removed.
+#[derive(Debug)]
+pub enum WriteError {
+    Foreign,
+    Unreadable(String),
+    Refused(Refusal),
+    Io(io::Error),
+}
+
+/// The entry's state on disk for `executable`.
+pub fn read_state(places: &Places, executable: &Path) -> EntryState {
+    match wanted_text(executable) {
+        Ok(wanted) => state_of(fs::read(&places.entry), fs::read(&places.icon), &wanted),
+        Err(refusal) => EntryState::Refused(refusal),
+    }
+}
+
+/// Writes the icon and the entry for `executable`, unless an entry of the same name is not ours.
+pub fn write(places: &Places, executable: &Path) -> Result<(), WriteError> {
+    let wanted = wanted_text(executable).map_err(WriteError::Refused)?;
+    match state_of(fs::read(&places.entry), fs::read(&places.icon), &wanted) {
+        EntryState::Foreign => return Err(WriteError::Foreign),
+        EntryState::Unreadable(error) => return Err(WriteError::Unreadable(error)),
+        EntryState::Refused(refusal) => return Err(WriteError::Refused(refusal)),
+        EntryState::Current => return Ok(()),
+        EntryState::Absent | EntryState::OutOfDate => {}
+    }
+    // The icon first: an entry is only ever there with its icon.
+    let icon_was_there = places.icon.exists();
+    replace(&places.icon, ICON_PNG).map_err(WriteError::Io)?;
+    if let Err(error) = replace(&places.entry, wanted.as_bytes()) {
+        if !icon_was_there {
+            // The entry's error is the one to report; an icon left behind only waits for the
+            // next attempt, which overwrites it.
+            let _ = fs::remove_file(&places.icon);
+        }
+        return Err(WriteError::Io(error));
+    }
+    Ok(())
+}
+
+/// Removes the entry and its icon, if the entry is ours.
+pub fn remove(places: &Places) -> Result<(), WriteError> {
+    let entry = match fs::read(&places.entry) {
+        Ok(entry) => entry,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(WriteError::Unreadable(error.to_string())),
+    };
+    if !is_ours(&entry) {
+        return Err(WriteError::Foreign);
+    }
+    fs::remove_file(&places.entry).map_err(WriteError::Io)?;
+    match fs::remove_file(&places.icon) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(WriteError::Io(error)),
+        _ => Ok(()),
+    }
+}
+
+fn wanted_text(executable: &Path) -> Result<String, Refusal> {
+    entry_text(checked_executable(executable)?)
+}
+
+/// `path` with `bytes`, its folders made: written beside it under a hidden name the menu does
+/// not read, then renamed, so no half-written file is ever seen.
+fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let folder = path.parent().unwrap_or(Path::new(""));
+    fs::create_dir_all(folder)?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let temporary = folder.join(format!(".{name}.tmp"));
+    let written = fs::write(&temporary, bytes).and_then(|()| fs::rename(&temporary, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written
+}
+
 fn is_ours(entry: &[u8]) -> bool {
     String::from_utf8_lossy(entry)
         .lines()
@@ -241,6 +318,175 @@ mod tests {
         let present = folder.path().join("neumann-control");
         std::fs::write(&present, b"").unwrap();
         assert_eq!(checked_executable(&present), Ok(present.to_str().unwrap()));
+    }
+
+    /// A data home and an executable in a temporary folder.
+    struct Setup {
+        _folder: tempfile::TempDir,
+        places: Places,
+        executable: PathBuf,
+    }
+
+    fn setup() -> Setup {
+        let folder = tempfile::tempdir().unwrap();
+        let places = places(Some(folder.path().join("data").as_os_str()), None).unwrap();
+        let executable = folder.path().join("neumann-control");
+        std::fs::write(&executable, b"").unwrap();
+        Setup {
+            _folder: folder,
+            places,
+            executable,
+        }
+    }
+
+    fn put(path: &Path, bytes: &[u8]) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder)
+            .map(|entries| {
+                entries
+                    .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn writing_creates_entry_and_icon_with_their_folders() {
+        let setup = setup();
+        write(&setup.places, &setup.executable).unwrap();
+        assert_eq!(std::fs::read(&setup.places.icon).unwrap(), ICON_PNG);
+        let text = std::fs::read_to_string(&setup.places.entry).unwrap();
+        assert_eq!(text, entry_text(setup.executable.to_str().unwrap()).unwrap());
+        assert_eq!(
+            read_state(&setup.places, &setup.executable),
+            EntryState::Current
+        );
+        let applications = setup.places.entry.parent().unwrap();
+        assert_eq!(names_in(applications), [ENTRY_NAME]);
+    }
+
+    #[test]
+    fn a_foreign_entry_is_neither_written_nor_removed() {
+        let setup = setup();
+        let foreign = b"[Desktop Entry]\nName=Other\n";
+        put(&setup.places.entry, foreign);
+        put(&setup.places.icon, b"their icon");
+        assert_eq!(
+            read_state(&setup.places, &setup.executable),
+            EntryState::Foreign
+        );
+        assert!(matches!(
+            write(&setup.places, &setup.executable),
+            Err(WriteError::Foreign)
+        ));
+        assert!(matches!(remove(&setup.places), Err(WriteError::Foreign)));
+        assert_eq!(std::fs::read(&setup.places.entry).unwrap(), foreign);
+        assert_eq!(std::fs::read(&setup.places.icon).unwrap(), b"their icon");
+    }
+
+    #[test]
+    fn an_out_of_date_entry_is_updated() {
+        let setup = setup();
+        let moved = setup.executable.with_file_name("moved");
+        std::fs::write(&moved, b"").unwrap();
+        write(&setup.places, &setup.executable).unwrap();
+        assert_eq!(read_state(&setup.places, &moved), EntryState::OutOfDate);
+        write(&setup.places, &moved).unwrap();
+        assert_eq!(read_state(&setup.places, &moved), EntryState::Current);
+    }
+
+    #[test]
+    fn a_lone_icon_is_overwritten() {
+        let setup = setup();
+        put(&setup.places.icon, b"older icon");
+        write(&setup.places, &setup.executable).unwrap();
+        assert_eq!(std::fs::read(&setup.places.icon).unwrap(), ICON_PNG);
+    }
+
+    #[test]
+    fn removing_deletes_entry_and_icon() {
+        let setup = setup();
+        write(&setup.places, &setup.executable).unwrap();
+        remove(&setup.places).unwrap();
+        assert!(!setup.places.entry.exists());
+        assert!(!setup.places.icon.exists());
+        assert_eq!(
+            read_state(&setup.places, &setup.executable),
+            EntryState::Absent
+        );
+    }
+
+    #[test]
+    fn removing_succeeds_without_the_icon() {
+        let setup = setup();
+        write(&setup.places, &setup.executable).unwrap();
+        std::fs::remove_file(&setup.places.icon).unwrap();
+        remove(&setup.places).unwrap();
+        assert!(!setup.places.entry.exists());
+    }
+
+    #[test]
+    fn an_unreadable_entry_is_not_written() {
+        let setup = setup();
+        std::fs::create_dir_all(&setup.places.entry).unwrap();
+        assert!(matches!(
+            read_state(&setup.places, &setup.executable),
+            EntryState::Unreadable(_)
+        ));
+        assert!(matches!(
+            write(&setup.places, &setup.executable),
+            Err(WriteError::Unreadable(_))
+        ));
+        assert!(!setup.places.icon.exists());
+    }
+
+    #[test]
+    fn a_refused_executable_writes_nothing() {
+        let setup = setup();
+        let replaced = setup.executable.with_file_name("neumann-control (deleted)");
+        assert_eq!(
+            read_state(&setup.places, &replaced),
+            EntryState::Refused(Refusal::NotAFile)
+        );
+        assert!(matches!(
+            write(&setup.places, &replaced),
+            Err(WriteError::Refused(Refusal::NotAFile))
+        ));
+        assert!(!setup.places.icon.exists());
+        assert!(!setup.places.entry.exists());
+    }
+
+    #[test]
+    fn a_failed_write_leaves_no_new_icon() {
+        let setup = setup();
+        put(
+            setup.places.entry.parent().unwrap(),
+            b"a file where the folder belongs",
+        );
+        assert!(write(&setup.places, &setup.executable).is_err());
+        assert!(!setup.places.icon.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_folder_leaves_no_new_icon_and_no_temporary_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let setup = setup();
+        let applications = setup.places.entry.parent().unwrap();
+        std::fs::create_dir_all(applications).unwrap();
+        std::fs::set_permissions(applications, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let result = write(&setup.places, &setup.executable);
+        std::fs::set_permissions(applications, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(result, Err(WriteError::Io(_))));
+        assert!(!setup.places.icon.exists());
+        assert!(names_in(applications).is_empty());
+        assert!(names_in(setup.places.icon.parent().unwrap()).is_empty());
     }
 
     #[cfg(unix)]
