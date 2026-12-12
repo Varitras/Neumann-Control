@@ -3,8 +3,8 @@
 //! of the panel; the EQ window's over its own contents. They only draw and report.
 
 use eframe::egui::{
-    self, Button, Context, Grid, Id, Modal, RichText, ScrollArea, Ui, Vec2, ViewportBuilder,
-    ViewportClass, ViewportCommand, ViewportId,
+    self, Button, Context, Grid, Id, Modal, RichText, ScrollArea, Ui, Vec2, ViewportClass,
+    ViewportCommand, ViewportId,
 };
 
 use super::{escape_closes, placed, Opening};
@@ -28,7 +28,7 @@ pub fn in_window<R>(
     title: &str,
     mut body: impl FnMut(&mut Ui) -> R,
 ) -> (R, bool) {
-    let builder = ViewportBuilder::default()
+    let builder = super::window()
         .with_title(title)
         .with_min_inner_size(WINDOW_MIN_SIZE);
     let builder = placed(builder, opening, Vec2::from(WINDOW_SIZE));

@@ -336,3 +336,36 @@ fn production_code(text: &str) -> &str {
     let start = text[..module].rfind("#[cfg(test)]").unwrap_or(module);
     &text[..start]
 }
+
+/// Under Wayland the desktop finds a window's icon by its app id, and under X11 by its window
+/// class: a window built without `views::window` showed the generic icon.
+#[test]
+fn every_window_carries_the_app_id() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rust_files(&source, &mut files);
+    let helper = Path::new("views").join("mod.rs");
+    let mut helper_calls = 0;
+    let mut found = Vec::new();
+    for file in &files {
+        let text = fs::read_to_string(file).unwrap();
+        let calls = production_code(&text)
+            .matches("ViewportBuilder::default()")
+            .count();
+        if file.ends_with(&helper) {
+            helper_calls += calls;
+        } else if file.ends_with("main.rs") {
+            assert!(
+                text.contains(".with_app_id(desktop_entry::APP_ID)"),
+                "the main window has no app id"
+            );
+        } else if calls > 0 {
+            found.push(file.display().to_string());
+        }
+    }
+    assert_eq!(helper_calls, 1, "views::window builds every window");
+    assert!(
+        found.is_empty(),
+        "windows built without views::window in: {found:?}"
+    );
+}

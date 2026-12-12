@@ -262,6 +262,8 @@ fn build_scaled(
             app.set_help(Arc::new(FakeHelp::default()));
             // Nor Windows' hot keys, which would take Ctrl+Shift+Alt keys from the machine.
             app.set_global_keys(Box::new(FakeGlobalKeys::default()));
+            // Nor the real home folder's application menu.
+            app.set_menu_entry_places(None);
             app
         })
 }

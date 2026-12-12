@@ -448,6 +448,42 @@ pub const DETAILED_LOG_HINT: Text = Text::new(
     "Schreibt jeden Schreibvorgang und jeden Fehler in neumann-control.log, ohne Namen und Kennungen",
     "Writes every write and every failure to neumann-control.log, without names or identifiers",
 );
+pub const MENU_ENTRY_TITLE: Text = Text::new("Anwendungsmenü", "Application menu");
+pub const MENU_ENTRY_HINT: Text = Text::new(
+    "Mit einem Eintrag im Anwendungsmenü zeigt das Fenster unter Wayland sein Icon. Er liegt in deinem Benutzerordner, nicht neben der Programmdatei.",
+    "With an entry in the application menu the window shows its icon under Wayland. It lies in your home folder, not next to the program file.",
+);
+pub const MENU_ENTRY_ADD: Text = Text::new(
+    "Ins Anwendungsmenü aufnehmen",
+    "Add to the application menu",
+);
+pub const MENU_ENTRY_UPDATE: Text = Text::new("Eintrag aktualisieren", "Update the entry");
+pub const MENU_ENTRY_REMOVE: Text = Text::new(
+    "Aus dem Anwendungsmenü entfernen",
+    "Remove from the application menu",
+);
+pub const MENU_ENTRY_CURRENT: Text = Text::new("Im Anwendungsmenü.", "In the application menu.");
+pub const MENU_ENTRY_OUT_OF_DATE: Text = Text::new(
+    "Der Eintrag ist veraltet oder zeigt auf einen anderen Ort.",
+    "The entry is out of date or points elsewhere.",
+);
+pub const MENU_ENTRY_FOREIGN: Text = Text::new(
+    "Ein anderer Eintrag mit diesem Namen ist schon da; er bleibt, wie er ist.",
+    "Another entry of this name is already there; it stays as it is.",
+);
+pub const MENU_ENTRY_REPLACED: Text = Text::new(
+    "Die Programmdatei wurde ersetzt. Nach einem Neustart geht es wieder.",
+    "The program file was replaced. It works again after a restart.",
+);
+pub const MENU_ENTRY_PATH: Text = Text::new(
+    "Der Pfad der Programmdatei oder des Icons enthält Zeichen, die ein Menüeintrag nicht fassen kann.",
+    "The path of the program file or of the icon holds characters a menu entry cannot take.",
+);
+pub const MENU_ENTRY_WRITTEN: Text = Text::new(
+    "Eingetragen. Das Icon erscheint ab dem nächsten Start.",
+    "Added. The icon shows from the next start.",
+);
+pub const MENU_ENTRY_REMOVED: Text = Text::new("Entfernt.", "Removed.");
 pub const TAB_OVERVIEW: Text = Text::new("Übersicht", "Overview");
 pub const TAB_OUTPUTS: Text = Text::new("Ausgänge", "Outputs");
 pub const TAB_INPUTS: Text = Text::new("Eingänge", "Inputs");
@@ -576,6 +612,48 @@ pub fn applies_to_every(model: &str) -> String {
     pick(
         format!("gilt für alle {model}"),
         format!("applies to every {model}"),
+    )
+}
+
+/// Why the menu entry cannot point at the program file.
+pub fn menu_entry_refusal(refusal: crate::desktop_entry::Refusal) -> Text {
+    match refusal {
+        crate::desktop_entry::Refusal::NotAFile => MENU_ENTRY_REPLACED,
+        crate::desktop_entry::Refusal::NotUnicode
+        | crate::desktop_entry::Refusal::ForbiddenCharacter => MENU_ENTRY_PATH,
+    }
+}
+
+pub fn menu_entry_unreadable(error: &str) -> String {
+    pick(
+        format!("Eintrag nicht lesbar: {error}"),
+        format!("Entry not readable: {error}"),
+    )
+}
+
+fn menu_entry_problem(error: &crate::desktop_entry::WriteError) -> String {
+    use crate::desktop_entry::WriteError;
+    match error {
+        WriteError::Foreign => MENU_ENTRY_FOREIGN.get().to_owned(),
+        WriteError::Unreadable(error) => menu_entry_unreadable(error),
+        WriteError::Refused(refusal) => menu_entry_refusal(*refusal).get().to_owned(),
+        WriteError::Io(error) => error.to_string(),
+    }
+}
+
+pub fn menu_entry_not_written(error: &crate::desktop_entry::WriteError) -> String {
+    let problem = menu_entry_problem(error);
+    pick(
+        format!("Nicht eingetragen: {problem}"),
+        format!("Not added: {problem}"),
+    )
+}
+
+pub fn menu_entry_not_removed(error: &crate::desktop_entry::WriteError) -> String {
+    let problem = menu_entry_problem(error);
+    pick(
+        format!("Nicht entfernt: {problem}"),
+        format!("Not removed: {problem}"),
     )
 }
 

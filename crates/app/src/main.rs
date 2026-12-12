@@ -10,6 +10,7 @@ use eframe::egui::ViewportBuilder;
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
 use eframe::wgpu;
 use neumann_control_app::app::NeumannApp;
+use neumann_control_app::desktop_entry;
 use neumann_control_app::log_detail;
 use neumann_control_app::single_instance::{self, Claim};
 use neumann_control_app::spawner::CoreSpawner;
@@ -21,9 +22,6 @@ use neumann_control_app::window_placement::{
 };
 use neumann_control_core::settings::{self, LOG_FILE, SETTINGS_FILE};
 use simplelog::{ConfigBuilder, LevelFilter, WriteLogger};
-
-/// Title bar and taskbar; the executable's own icon comes from `build.rs`.
-const WINDOW_ICON: &[u8] = include_bytes!("../assets/brand/icon.png");
 
 // Our crates only: wgpu logs the graphics adapters with their bus ids at info level.
 const LOG_TARGET_PREFIX: &str = "neumann_control";
@@ -69,7 +67,7 @@ fn with_small_memory_blocks(mut options: WgpuConfiguration) -> WgpuConfiguration
 }
 
 fn window_icon() -> Result<eframe::egui::IconData, Box<dyn Error>> {
-    Ok(eframe::icon_data::from_png_bytes(WINDOW_ICON)?)
+    Ok(eframe::icon_data::from_png_bytes(desktop_entry::ICON_PNG)?)
 }
 
 /// The app still runs without a log, e.g. from a read-only folder.
@@ -123,6 +121,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let compact = saved.settings.desk.compact;
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
+            .with_app_id(desktop_entry::APP_ID)
             .with_title(texts::WINDOW_TITLE)
             .with_icon(Arc::new(window_icon().inspect_err(log_start_failure)?))
             .with_inner_size(first_window_size(saved.settings.desk.compact))

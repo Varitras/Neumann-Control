@@ -11,6 +11,7 @@ mod groups;
 mod help;
 mod history;
 mod labels;
+mod menu_entry;
 mod shortcuts;
 #[cfg(windows)]
 mod software_render_picture;

@@ -3,7 +3,7 @@
 
 use eframe::egui::{
     self, vec2, Button, Color32, Context, Id, Modal, RichText, ScrollArea, Shape, Stroke, Ui,
-    ViewportBuilder, ViewportClass, ViewportId,
+    ViewportClass, ViewportId,
 };
 
 use super::eq_graph::{self, Graph, GraphAction};
@@ -149,7 +149,7 @@ pub enum EqAction {
 }
 
 pub fn show(context: &Context, view: &EqView) -> Vec<EqAction> {
-    let builder = ViewportBuilder::default()
+    let builder = super::window()
         .with_title(&view.title)
         .with_min_inner_size(EQ_WINDOW_MIN_SIZE);
     let builder = placed(builder, view.opening, Vec2::from(EQ_WINDOW_SIZE));

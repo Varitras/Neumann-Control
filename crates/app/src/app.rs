@@ -22,6 +22,7 @@ use neumann_control_core::settings::{
 };
 use neumann_control_core::speaker::{Command, Event, Events, SpeakerHandle, Target};
 
+use crate::desktop_entry::{self, EntryState, Places, Refusal, WriteError};
 use crate::display;
 use crate::file_dialog::{FileDialog, NativeFileDialog};
 use crate::frame_limit::FrameLimit;
@@ -54,7 +55,9 @@ use crate::views::group_settings::{GroupEdit, MemberChoice};
 use crate::views::groups_window::{self, GroupsAction, GroupsView};
 use crate::views::remove_speaker::{self, RemoveAction};
 use crate::views::scan_choice::{self as scan_choice_view, ScanChoiceAction};
-use crate::views::settings_dialog::{self, Offered, SettingsAction};
+use crate::views::settings_dialog::{
+    self, MenuEntryRequest, MenuEntryView, Offered, SettingsAction,
+};
 use crate::views::toolbar::{self, ToolbarAction, ToolbarFacts};
 use crate::views::{all_values, panel, wheel};
 use crate::window_fit::WindowFit;
@@ -181,6 +184,44 @@ pub struct NeumannApp {
     audio_devices: Vec<AudioDevice>,
     /// What "like Windows" means, asked of Windows at the start.
     system_language: Language,
+    /// Linux only: `None` where the app offers no menu entry.
+    menu_entry: Option<MenuEntry>,
+}
+
+/// The Linux application menu entry: where it goes, its state as last read and what the last
+/// button did.
+struct MenuEntry {
+    places: Places,
+    state: EntryState,
+    message: Option<String>,
+}
+
+impl MenuEntry {
+    fn new(places: Places) -> MenuEntry {
+        MenuEntry {
+            places,
+            state: EntryState::Absent,
+            message: None,
+        }
+    }
+
+    fn read(&mut self) {
+        self.state = match std::env::current_exe() {
+            Ok(executable) => desktop_entry::read_state(&self.places, &executable),
+            Err(_) => EntryState::Refused(Refusal::NotAFile),
+        };
+    }
+}
+
+/// Only Linux offers the entry: Windows shows the executable's own icon.
+fn default_menu_entry_places() -> Option<Places> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    desktop_entry::places(
+        std::env::var_os("XDG_DATA_HOME").as_deref(),
+        std::env::var_os("HOME").as_deref(),
+    )
 }
 
 impl NeumannApp {
@@ -243,6 +284,7 @@ impl NeumannApp {
                 LoadOutcome::Read | LoadOutcome::PartlyUnderstood | LoadOutcome::SetAside => None,
             },
             writes_log: true,
+            menu_entry: default_menu_entry_places().map(MenuEntry::new),
             add_address: None,
             removal: None,
             panels: Vec::new(),
@@ -288,6 +330,41 @@ impl NeumannApp {
     /// Keeps frames at least `MIN_FRAME_INTERVAL` apart, for the real window.
     pub fn limit_frame_rate(&mut self) {
         self.frame_limit = Some(FrameLimit::default());
+    }
+
+    /// Where the Linux menu entry goes; `None` offers none. The tests' stand-in for the home folder.
+    pub fn set_menu_entry_places(&mut self, places: Option<Places>) {
+        self.menu_entry = places.map(MenuEntry::new);
+    }
+
+    fn change_menu_entry(&mut self, request: MenuEntryRequest) {
+        let Some(menu_entry) = &mut self.menu_entry else {
+            return;
+        };
+        let executable =
+            std::env::current_exe().map_err(|_| WriteError::Refused(Refusal::NotAFile));
+        let message = match request {
+            MenuEntryRequest::Write => {
+                match executable
+                    .and_then(|executable| desktop_entry::write(&menu_entry.places, &executable))
+                {
+                    Ok(()) => texts::MENU_ENTRY_WRITTEN.get().to_owned(),
+                    Err(error) => {
+                        log::warn!("menu entry not written: {error:?}");
+                        texts::menu_entry_not_written(&error)
+                    }
+                }
+            }
+            MenuEntryRequest::Remove => match desktop_entry::remove(&menu_entry.places) {
+                Ok(()) => texts::MENU_ENTRY_REMOVED.get().to_owned(),
+                Err(error) => {
+                    log::warn!("menu entry not removed: {error:?}");
+                    texts::menu_entry_not_removed(&error)
+                }
+            },
+        };
+        menu_entry.message = Some(message);
+        menu_entry.read();
     }
 
     pub fn set_global_keys(&mut self, global_keys: Box<dyn GlobalKeys>) {
@@ -603,6 +680,10 @@ impl NeumannApp {
             ToolbarAction::Settings => {
                 self.settings_open = true;
                 self.audio_devices = self.system_audio.devices();
+                if let Some(menu_entry) = &mut self.menu_entry {
+                    menu_entry.message = None;
+                    menu_entry.read();
+                }
             }
             ToolbarAction::History => self.open_history(),
             ToolbarAction::ToggleCompact => self.toggle_compact(ui.ctx()),
@@ -959,6 +1040,10 @@ impl NeumannApp {
             offered,
             &self.audio_devices,
             &labels,
+            self.menu_entry.as_ref().map(|menu_entry| MenuEntryView {
+                state: &menu_entry.state,
+                message: menu_entry.message.as_deref(),
+            }),
         );
         self.remember_place(&context, viewport, WindowKind::Settings);
         match action {
@@ -970,6 +1055,7 @@ impl NeumannApp {
                 self.settings_unsaved = true;
             }
             SettingsAction::Close => self.settings_open = false,
+            SettingsAction::MenuEntry(request) => self.change_menu_entry(request),
             SettingsAction::None => {}
         }
         // The dialog is embedded in the main window where there are no windows of their own.
