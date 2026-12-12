@@ -496,7 +496,12 @@ built-in colours back.
 - whether the log is detailed (**Detailed log**, off by default): `neumann-control.log` then also
   holds every write with its path and value (texts such as names left out), every failed request,
   where windows open and every ten seconds how many frames the window drew, how long they took,
-  how much CPU the app used and what asked for the frames most, for troubleshooting.
+  how much CPU the app used and what asked for the frames most, for troubleshooting,
+- on Linux, an entry in the application menu (**Add to the application menu**). Under Wayland the
+  window shows the app's icon only with this entry. It is written to your home folder (see
+  [Files and privacy](#files-and-privacy)) and starts the app from where it is now; after moving
+  the app's folder, **Update the entry**. **Remove from the application menu** deletes it again.
+  The icon shows from the next start.
 
 ### Help and updates
 
@@ -556,7 +561,11 @@ The app talks to the speakers on the local network. It goes to the internet only
 with the app's name and version as its user agent.
 
 The app is portable and writes only next to the executable, apart from an EQ **Export…** to the
-place you choose:
+place you choose and, on Linux, the application menu entry when you add it in **Settings** →
+**System**: `io.github.varitras.NeumannControl.desktop` in `~/.local/share/applications` and the
+icon of the same name (`.png`) in `~/.local/share/icons/hicolor/512x512/apps` (below
+`$XDG_DATA_HOME` instead of `~/.local/share` if that is set). The app never changes an entry of
+that name it did not write.
 
 | File | Content |
 |------|---------|
