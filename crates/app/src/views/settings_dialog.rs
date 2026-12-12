@@ -13,6 +13,7 @@ use neumann_control_core::settings::{
 };
 
 use super::{escape_closes, placed, Opening};
+use crate::desktop_entry::EntryState;
 use crate::system_audio::AudioDevice;
 use crate::texts;
 use crate::texts::Text;
@@ -56,6 +57,21 @@ pub enum SettingsAction {
     None,
     Changed,
     Close,
+    /// Outside the settings: changes no setting, so nothing is saved for it.
+    MenuEntry(MenuEntryRequest),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuEntryRequest {
+    Write,
+    Remove,
+}
+
+/// The application menu entry as the system tab shows it (Linux only).
+pub struct MenuEntryView<'a> {
+    pub state: &'a EntryState,
+    /// What the last button did, until the settings open again.
+    pub message: Option<&'a str>,
 }
 
 /// The settings window's viewport, to read where the user left it.
@@ -81,6 +97,7 @@ pub fn show(
     offered: Offered,
     devices: &[AudioDevice],
     curve_labels: &[(String, String)],
+    menu_entry: Option<MenuEntryView<'_>>,
 ) -> SettingsAction {
     let builder = super::window()
         .with_title(texts::SETTINGS_TITLE.get())
@@ -89,12 +106,20 @@ pub fn show(
     context.show_viewport_immediate(viewport(), builder, |ui, class| {
         super::note_repaint_causes(ui);
         let mut scrolled = |ui: &mut Ui| {
-            let tab = tab_bar(ui, offered);
+            let tab = tab_bar(ui, offered, menu_entry.is_some());
             ui.separator();
             ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    contents(ui, tab, settings, offered, devices, curve_labels)
+                    contents(
+                        ui,
+                        tab,
+                        settings,
+                        offered,
+                        devices,
+                        curve_labels,
+                        menu_entry.as_ref(),
+                    )
                 })
                 .inner
         };
@@ -111,12 +136,12 @@ pub fn show(
     })
 }
 
-/// Whether the system tab has anything to set: on Linux without a log it has not.
-fn offers_system(offered: Offered) -> bool {
-    offered.system_audio || offered.global_shortcuts || offered.detailed_log
+/// Whether the system tab has anything to set: on Linux without a log or a menu entry it has not.
+fn offers_system(offered: Offered, menu_entry: bool) -> bool {
+    offered.system_audio || offered.global_shortcuts || offered.detailed_log || menu_entry
 }
 
-fn tab_bar(ui: &mut Ui, offered: Offered) -> SettingsTab {
+fn tab_bar(ui: &mut Ui, offered: Offered, menu_entry: bool) -> SettingsTab {
     let id = Id::unique(TAB_ID);
     let mut tab = ui
         .data(|data| data.get_temp::<SettingsTab>(id))
@@ -127,7 +152,7 @@ fn tab_bar(ui: &mut Ui, offered: Offered) -> SettingsTab {
         (SettingsTab::Desk, texts::SETTINGS_DESK),
         (SettingsTab::Eq, texts::EQ_DISPLAY),
     ];
-    if offers_system(offered) {
+    if offers_system(offered, menu_entry) {
         tabs.push((SettingsTab::System, texts::SETTINGS_SYSTEM));
     }
     if !tabs.iter().any(|(shown, _)| *shown == tab) {
@@ -149,18 +174,23 @@ fn contents(
     offered: Offered,
     devices: &[AudioDevice],
     curve_labels: &[(String, String)],
+    menu_entry: Option<&MenuEntryView<'_>>,
 ) -> SettingsAction {
     let before = (
         settings.desk.clone(),
         settings.system_audio.clone(),
         settings.eq_display.clone(),
     );
+    let mut request = None;
     match tab {
         SettingsTab::Appearance => appearance(ui, &mut settings.desk),
         SettingsTab::Colors => colors(ui, &mut settings.desk),
         SettingsTab::Desk => desk_behaviour(ui, &mut settings.desk),
         SettingsTab::Eq => eq_display(ui, &mut settings.eq_display, curve_labels),
-        SettingsTab::System => system(ui, settings, offered, devices),
+        SettingsTab::System => request = system(ui, settings, offered, devices, menu_entry),
+    }
+    if let Some(request) = request {
+        return SettingsAction::MenuEntry(request);
     }
     let after = (
         settings.desk.clone(),
@@ -341,7 +371,13 @@ fn desk_behaviour(ui: &mut Ui, desk: &mut DeskSettings) {
     }
 }
 
-fn system(ui: &mut Ui, settings: &mut Settings, offered: Offered, devices: &[AudioDevice]) {
+fn system(
+    ui: &mut Ui,
+    settings: &mut Settings,
+    offered: Offered,
+    devices: &[AudioDevice],
+    menu_entry: Option<&MenuEntryView<'_>>,
+) -> Option<MenuEntryRequest> {
     if offered.system_audio {
         system_audio(ui, &mut settings.system_audio, devices);
     }
@@ -353,6 +389,53 @@ fn system(ui: &mut Ui, settings: &mut Settings, offered: Offered, devices: &[Aud
         ui.checkbox(&mut desk.detailed_log, texts::DETAILED_LOG)
             .on_hover_text(texts::DETAILED_LOG_HINT);
     }
+    menu_entry.and_then(|view| menu_entry_section(ui, view))
+}
+
+/// The entry's state and the buttons it allows: none for an entry the app did not write or
+/// cannot read.
+fn menu_entry_section(ui: &mut Ui, view: &MenuEntryView<'_>) -> Option<MenuEntryRequest> {
+    ui.separator();
+    ui.strong(texts::MENU_ENTRY_TITLE);
+    ui.label(texts::MENU_ENTRY_HINT);
+    let buttons: &[(Text, MenuEntryRequest)] = match view.state {
+        EntryState::Absent => &[(texts::MENU_ENTRY_ADD, MenuEntryRequest::Write)],
+        EntryState::Current => {
+            ui.label(texts::MENU_ENTRY_CURRENT);
+            &[(texts::MENU_ENTRY_REMOVE, MenuEntryRequest::Remove)]
+        }
+        EntryState::OutOfDate => {
+            ui.label(texts::MENU_ENTRY_OUT_OF_DATE);
+            &[
+                (texts::MENU_ENTRY_UPDATE, MenuEntryRequest::Write),
+                (texts::MENU_ENTRY_REMOVE, MenuEntryRequest::Remove),
+            ]
+        }
+        EntryState::Foreign => {
+            ui.label(texts::MENU_ENTRY_FOREIGN);
+            &[]
+        }
+        EntryState::Unreadable(error) => {
+            ui.label(texts::menu_entry_unreadable(error));
+            &[]
+        }
+        EntryState::Refused(refusal) => {
+            ui.label(texts::menu_entry_refusal(*refusal));
+            &[]
+        }
+    };
+    let mut request = None;
+    ui.horizontal_wrapped(|ui| {
+        for (text, choice) in buttons {
+            if ui.button(*text).clicked() {
+                request = Some(*choice);
+            }
+        }
+    });
+    if let Some(message) = view.message {
+        ui.label(message);
+    }
+    request
 }
 
 /// Which bands show their own curve, and the colours of bands and curves.
