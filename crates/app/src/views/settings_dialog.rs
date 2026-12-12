@@ -5,7 +5,7 @@
 
 use eframe::egui::{
     self, ComboBox, Context, Grid, Id, ScrollArea, TextStyle, TextWrapMode, Theme, Ui, Vec2,
-    ViewportBuilder, ViewportClass, ViewportId, WidgetText,
+    ViewportClass, ViewportId, WidgetText,
 };
 use neumann_control_core::settings::{
     BandCurves, ButtonLabels, CrossoverGuard, DelayUnit, DeskSettings, EqDisplaySettings,
@@ -82,7 +82,7 @@ pub fn show(
     devices: &[AudioDevice],
     curve_labels: &[(String, String)],
 ) -> SettingsAction {
-    let builder = ViewportBuilder::default()
+    let builder = super::window()
         .with_title(texts::SETTINGS_TITLE.get())
         .with_min_inner_size(SETTINGS_WINDOW_MIN_SIZE);
     let builder = placed(builder, opening, Vec2::from(SETTINGS_WINDOW_SIZE));

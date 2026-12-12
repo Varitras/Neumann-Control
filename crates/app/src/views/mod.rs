@@ -116,6 +116,11 @@ pub enum Opening {
     Open,
 }
 
+/// Every window's builder: with the app id the desktop finds the app's icon by.
+pub(crate) fn window() -> ViewportBuilder {
+    ViewportBuilder::default().with_app_id(crate::desktop_entry::APP_ID)
+}
+
 /// `builder` for a window of `default_size` drawn as `opening` says. An open window gets
 /// neither position nor size: egui sends every difference from the last frame's builder to the
 /// window, which fought the user moving or sizing it.
@@ -147,8 +152,16 @@ mod tests {
     const DEFAULT_SIZE: eframe::egui::Vec2 = vec2(400.0, 300.0);
 
     #[test]
+    fn every_window_has_the_app_id() {
+        assert_eq!(
+            window().app_id.as_deref(),
+            Some(crate::desktop_entry::APP_ID)
+        );
+    }
+
+    #[test]
     fn an_open_window_is_neither_moved_nor_sized() {
-        let builder = placed(ViewportBuilder::default(), Opening::Open, DEFAULT_SIZE);
+        let builder = placed(window(), Opening::Open, DEFAULT_SIZE);
         assert_eq!(builder.position, None);
         assert_eq!(builder.inner_size, None);
     }
@@ -160,7 +173,7 @@ mod tests {
             size: vec2(500.0, 200.0),
             maximized: false,
         };
-        let builder = placed(ViewportBuilder::default(), Opening::At(place), DEFAULT_SIZE);
+        let builder = placed(window(), Opening::At(place), DEFAULT_SIZE);
         assert_eq!(builder.position, Some(pos2(10.0, 20.0)));
         assert_eq!(builder.inner_size, Some(vec2(500.0, 200.0)));
         assert_eq!(builder.maximized, Some(false));
@@ -173,13 +186,13 @@ mod tests {
             size: vec2(500.0, 200.0),
             maximized: true,
         };
-        let builder = placed(ViewportBuilder::default(), Opening::At(place), DEFAULT_SIZE);
+        let builder = placed(window(), Opening::At(place), DEFAULT_SIZE);
         assert_eq!(builder.maximized, Some(true));
     }
 
     #[test]
     fn a_window_never_left_opens_at_its_default_size() {
-        let builder = placed(ViewportBuilder::default(), Opening::Default, DEFAULT_SIZE);
+        let builder = placed(window(), Opening::Default, DEFAULT_SIZE);
         assert_eq!(builder.position, None);
         assert_eq!(builder.inner_size, Some(DEFAULT_SIZE));
     }

@@ -2,9 +2,7 @@
 //! window of its own like the EQ and the panel. The only thing it can ask the worker for is a
 //! fresh read.
 
-use eframe::egui::{
-    self, Context, Id, Label, ScrollArea, Ui, ViewportBuilder, ViewportClass, ViewportId,
-};
+use eframe::egui::{self, Context, Id, Label, ScrollArea, Ui, ViewportClass, ViewportId};
 use neumann_control_core::catalog::Catalog;
 use neumann_control_core::speaker::Command;
 
@@ -35,7 +33,7 @@ pub fn show(
     opening: Opening,
 ) -> Vec<Command> {
     let viewport = viewport_of(speaker);
-    let builder = ViewportBuilder::default()
+    let builder = super::window()
         .with_title(texts::all_values_title(&speaker.display_name()))
         .with_min_inner_size(ALL_VALUES_MIN_SIZE);
     let builder = placed(builder, opening, Vec2::from(DEFAULT_WINDOW_SIZE));

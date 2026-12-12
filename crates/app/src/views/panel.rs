@@ -2,8 +2,8 @@
 //! anywhere, opened from its strip. It closes on Escape or the window's close button.
 
 use eframe::egui::{
-    self, Color32, ComboBox, Context, Id, Label, RichText, ScrollArea, Ui, Vec2, ViewportBuilder,
-    ViewportClass, ViewportId,
+    self, Color32, ComboBox, Context, Id, Label, RichText, ScrollArea, Ui, Vec2, ViewportClass,
+    ViewportId,
 };
 use neumann_control_core::catalog::Catalog;
 use neumann_control_core::mask::mask_serial;
@@ -87,7 +87,7 @@ pub fn show(
     view: &PanelView,
     group: Option<GroupEdit>,
 ) -> PanelResponse {
-    let builder = ViewportBuilder::default()
+    let builder = super::window()
         .with_title(texts::panel_window_title(&speaker.display_name()))
         .with_min_inner_size(PANEL_WINDOW_MIN_SIZE);
     let builder = placed(builder, opening, Vec2::from(PANEL_WINDOW_SIZE));

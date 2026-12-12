@@ -2,9 +2,7 @@
 //! deleting. A window of its own, opened from the toolbar, a group strip or a member's name; it
 //! closes on Escape or the window's close button.
 
-use eframe::egui::{
-    self, Context, Id, ScrollArea, Ui, Vec2, ViewportBuilder, ViewportClass, ViewportId,
-};
+use eframe::egui::{self, Context, Id, ScrollArea, Ui, Vec2, ViewportClass, ViewportId};
 
 use super::group_settings::{self, GroupEdit};
 use super::{escape_closes, placed, Opening};
@@ -43,7 +41,7 @@ pub fn viewport() -> ViewportId {
 }
 
 pub fn show(context: &Context, opening: Opening, view: GroupsView) -> GroupsAction {
-    let builder = ViewportBuilder::default()
+    let builder = super::window()
         .with_title(texts::GROUPS.get())
         .with_min_inner_size(GROUPS_WINDOW_MIN_SIZE);
     let builder = placed(builder, opening, Vec2::from(GROUPS_WINDOW_SIZE));

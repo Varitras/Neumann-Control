@@ -362,7 +362,10 @@ mod tests {
         write(&setup.places, &setup.executable).unwrap();
         assert_eq!(std::fs::read(&setup.places.icon).unwrap(), ICON_PNG);
         let text = std::fs::read_to_string(&setup.places.entry).unwrap();
-        assert_eq!(text, entry_text(setup.executable.to_str().unwrap()).unwrap());
+        assert_eq!(
+            text,
+            entry_text(setup.executable.to_str().unwrap()).unwrap()
+        );
         assert_eq!(
             read_state(&setup.places, &setup.executable),
             EntryState::Current

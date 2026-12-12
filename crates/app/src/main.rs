@@ -121,6 +121,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let compact = saved.settings.desk.compact;
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
+            .with_app_id(desktop_entry::APP_ID)
             .with_title(texts::WINDOW_TITLE)
             .with_icon(Arc::new(window_icon().inspect_err(log_start_failure)?))
             .with_inner_size(first_window_size(saved.settings.desk.compact))
