@@ -85,10 +85,11 @@ pub fn checked_executable(executable: &Path) -> Result<&str, Refusal> {
     executable.to_str().ok_or(Refusal::NotUnicode)
 }
 
-/// The entry's text for `executable`.
-pub fn entry_text(executable: &str) -> Result<String, Refusal> {
+/// The entry's text for `executable` and the icon at `icon`. The icon is named by its path: a
+/// running KWin found one added by its theme name only after its own restart.
+pub fn entry_text(executable: &str, icon: &str) -> Result<String, Refusal> {
     let forbidden = |character: char| character.is_control() || character == '%';
-    if executable.chars().any(forbidden) {
+    if executable.chars().chain(icon.chars()).any(forbidden) {
         return Err(Refusal::ForbiddenCharacter);
     }
     Ok(format!(
@@ -98,13 +99,14 @@ pub fn entry_text(executable: &str) -> Result<String, Refusal> {
          Comment=Control Neumann KH DSP speakers\n\
          Comment[de]=Neumann-KH-DSP-Lautsprecher steuern\n\
          Exec={exec}\n\
-         Icon={APP_ID}\n\
+         Icon={icon}\n\
          Terminal=false\n\
          Categories=AudioVideo;Audio;\n\
          StartupWMClass={APP_ID}\n\
          {MARKER_LINE}\n",
         name = crate::texts::WINDOW_TITLE,
         exec = quoted_argument(executable),
+        icon = escaped_string(icon),
     ))
 }
 
@@ -119,7 +121,12 @@ fn quoted_argument(argument: &str) -> String {
         quoted.push(character);
     }
     quoted.push('"');
-    quoted.replace('\\', "\\\\")
+    escaped_string(&quoted)
+}
+
+/// Escaped as the specification asks of a string value (control characters are refused before).
+fn escaped_string(value: &str) -> String {
+    value.replace('\\', "\\\\")
 }
 
 /// The state from what reading the entry and the icon gave, against `wanted`, the entry text the
@@ -156,7 +163,7 @@ pub enum WriteError {
 
 /// The entry's state on disk for `executable`.
 pub fn read_state(places: &Places, executable: &Path) -> EntryState {
-    match wanted_text(executable) {
+    match wanted_text(places, executable) {
         Ok(wanted) => state_of(fs::read(&places.entry), fs::read(&places.icon), &wanted),
         Err(refusal) => EntryState::Refused(refusal),
     }
@@ -164,7 +171,7 @@ pub fn read_state(places: &Places, executable: &Path) -> EntryState {
 
 /// Writes the icon and the entry for `executable`, unless an entry of the same name is not ours.
 pub fn write(places: &Places, executable: &Path) -> Result<(), WriteError> {
-    let wanted = wanted_text(executable).map_err(WriteError::Refused)?;
+    let wanted = wanted_text(places, executable).map_err(WriteError::Refused)?;
     match state_of(fs::read(&places.entry), fs::read(&places.icon), &wanted) {
         EntryState::Foreign => return Err(WriteError::Foreign),
         EntryState::Unreadable(error) => return Err(WriteError::Unreadable(error)),
@@ -203,8 +210,9 @@ pub fn remove(places: &Places) -> Result<(), WriteError> {
     }
 }
 
-fn wanted_text(executable: &Path) -> Result<String, Refusal> {
-    entry_text(checked_executable(executable)?)
+fn wanted_text(places: &Places, executable: &Path) -> Result<String, Refusal> {
+    let icon = places.icon.to_str().ok_or(Refusal::NotUnicode)?;
+    entry_text(checked_executable(executable)?, icon)
 }
 
 /// `path` with `bytes`, its folders made: written beside it under a hidden name the menu does
@@ -233,6 +241,7 @@ mod tests {
 
     const ENTRY_NAME: &str = "io.github.varitras.NeumannControl.desktop";
     const ICON_NAME: &str = "io.github.varitras.NeumannControl.png";
+    const ICON_PATH: &str = "/data/icons/io.github.varitras.NeumannControl.png";
 
     fn not_found() -> io::Result<Vec<u8>> {
         Err(io::Error::from(io::ErrorKind::NotFound))
@@ -243,7 +252,7 @@ mod tests {
     }
 
     fn wanted() -> String {
-        entry_text("/opt/neumann-control/neumann-control").unwrap()
+        entry_text("/opt/neumann-control/neumann-control", ICON_PATH).unwrap()
     }
 
     #[test]
@@ -285,10 +294,10 @@ mod tests {
 
     #[test]
     fn the_entry_quotes_the_executable() {
-        let text = entry_text("/opt/a b/neumann-control").unwrap();
+        let text = entry_text("/opt/a b/neumann-control", ICON_PATH).unwrap();
         for line in [
             "Exec=\"/opt/a b/neumann-control\"",
-            "Icon=io.github.varitras.NeumannControl",
+            "Icon=/data/icons/io.github.varitras.NeumannControl.png",
             "StartupWMClass=io.github.varitras.NeumannControl",
             "X-Neumann-Control-Entry=true",
             "Comment[de]=Neumann-KH-DSP-Lautsprecher steuern",
@@ -299,15 +308,36 @@ mod tests {
 
     #[test]
     fn reserved_characters_are_escaped() {
-        let text = entry_text("/t/a\"b$c`d\\e").unwrap();
+        let text = entry_text("/t/a\"b$c`d\\e", ICON_PATH).unwrap();
         let exec = text.lines().find(|line| line.starts_with("Exec=")).unwrap();
         assert_eq!(exec, r#"Exec="/t/a\\"b\\$c\\`d\\\\e""#);
     }
 
+    /// A running KWin found an icon added by its theme name only after its own restart, one
+    /// named by its path at once.
+    #[test]
+    fn the_icon_is_named_by_its_path() {
+        let text = entry_text("/t/app", "/data/a\\b.png").unwrap();
+        assert!(
+            text.lines().any(|line| line == "Icon=/data/a\\\\b.png"),
+            "{text}"
+        );
+    }
+
     #[test]
     fn a_percent_or_control_character_is_refused() {
-        assert_eq!(entry_text("/t/50%"), Err(Refusal::ForbiddenCharacter));
-        assert_eq!(entry_text("/t/a\nb"), Err(Refusal::ForbiddenCharacter));
+        assert_eq!(
+            entry_text("/t/50%", ICON_PATH),
+            Err(Refusal::ForbiddenCharacter)
+        );
+        assert_eq!(
+            entry_text("/t/a\nb", ICON_PATH),
+            Err(Refusal::ForbiddenCharacter)
+        );
+        assert_eq!(
+            entry_text("/t/app", "/data/a\nb.png"),
+            Err(Refusal::ForbiddenCharacter)
+        );
     }
 
     #[test]
@@ -364,7 +394,11 @@ mod tests {
         let text = std::fs::read_to_string(&setup.places.entry).unwrap();
         assert_eq!(
             text,
-            entry_text(setup.executable.to_str().unwrap()).unwrap()
+            entry_text(
+                setup.executable.to_str().unwrap(),
+                setup.places.icon.to_str().unwrap()
+            )
+            .unwrap()
         );
         assert_eq!(
             read_state(&setup.places, &setup.executable),

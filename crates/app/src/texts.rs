@@ -476,8 +476,8 @@ pub const MENU_ENTRY_REPLACED: Text = Text::new(
     "The program file was replaced. It works again after a restart.",
 );
 pub const MENU_ENTRY_PATH: Text = Text::new(
-    "Der Pfad der Programmdatei enthält Zeichen, die ein Menüeintrag nicht fassen kann.",
-    "The program file's path holds characters a menu entry cannot take.",
+    "Der Pfad der Programmdatei oder des Icons enthält Zeichen, die ein Menüeintrag nicht fassen kann.",
+    "The path of the program file or of the icon holds characters a menu entry cannot take.",
 );
 pub const MENU_ENTRY_WRITTEN: Text = Text::new(
     "Eingetragen. Das Icon erscheint ab dem nächsten Start.",
