@@ -276,18 +276,18 @@ path** shows:
   delay (or **muted**) and, where the speaker reports one, their level: on the KH 750 outputs A,
   B and **Subwoofer** (its own woofer), on other models one **Output**,
 - a line for every input an output plays; one turned down carries its dB, one that is off has no
-  line,
+  line; while the speaker has not reported an output's mix, its Σ shows **?**,
 - in front of each output a Σ where its inputs meet, and then its stages:
   - on the KH 750 in the order of Neumann's block diagram: on A and B **EQ**, **Phase**, **FIR**,
     **Delay**, **Level**; on the woofer **EQ**, **Phase**, **Low cut**, **Delay**, **Level**,
-    **Polarity**, **Limiter**. The level of A and B is greyed: the block diagram does not show
+    **Phase inversion**, **Limiter**. The level of A and B is greyed: the block diagram does not show
     where it sits.
-  - on other models what the speaker has (**EQ**, **Delay**, **Level**, **Polarity**), all
+  - on other models what the speaker has (**EQ**, **Delay**, **Level**, **Phase inversion**), all
     greyed: no block diagram is known for them, so their order is not documented.
 
 Pointing at a mark or a line shows its value and what it is. Clicking:
 
-- an output box, **Delay**, **Level** or (on monitors) **Polarity** opens that output's settings
+- an output box, **Delay**, **Level** or (on monitors) **Phase inversion** opens that output's settings
   next to it: level, each input on or off and its share, delay, mute and, on monitors, phase
   inversion; an input box opens where that input goes,
 - **EQ** opens the EQ window on that output's EQ 2,
@@ -295,7 +295,7 @@ Pointing at a mark or a line shows its value and what it is. Clicking:
   output's settings,
 - **Limiter** (KH 750) switches to the **Device** tab with the temperature.
 
-On the KH 750, **Phase**, **Low cut** and **Polarity** are switches on the back of the speaker
+On the KH 750, **Phase**, **Low cut** and **Phase inversion** are controls on the back of the speaker
 and cannot be set over the network; **FIR** has no setting the app knows. Changes made in the
 picture are the same writes as in the columns: they are checked the same way, can be undone, and
 the level and mute of the speaker's own output follow a group's linked settings. On models the
