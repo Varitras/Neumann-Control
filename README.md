@@ -295,6 +295,9 @@ Pointing at a mark or a line shows its value and what it is. Clicking:
   output's settings,
 - **Limiter** (KH 750) switches to the **Device** tab with the temperature.
 
+While the EQ window has an EQ preset or an imported filter file open, it stays on that EQ; a click
+in the picture only brings the window to the front.
+
 On the KH 750, **Phase**, **Low cut** and **Phase inversion** are controls on the back of the speaker
 and cannot be set over the network; **FIR** has no setting the app knows. Changes made in the
 picture are the same writes as in the columns: they are checked the same way, can be undone, and

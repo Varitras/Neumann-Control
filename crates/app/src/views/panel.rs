@@ -350,13 +350,13 @@ fn header(ui: &mut Ui, speaker: &SpeakerState) {
     }
 }
 
-/// The speaker's group: which one it is in, that group's settings, copying a linked value to
-/// the other members, and the way to the groups window.
 /// The panel of this speaker, as a key for what it edits.
 fn panel_place(speaker: &SpeakerState) -> String {
     format!("panel:{:?}", speaker.key)
 }
 
+/// The speaker's group: which one it is in, that group's settings, copying a linked value to
+/// the other members, and the way to the groups window.
 fn group_tab(
     ui: &mut Ui,
     groups: &GroupChoice,

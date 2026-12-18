@@ -1115,6 +1115,15 @@ mod tests {
         assert!(!window.steer(2, 1));
         assert_eq!((window.output, window.container), (0, 0));
         window.preset = None;
+        window.import = Some(PendingImport {
+            file: "filter.txt".to_owned(),
+            imported: None,
+            notes: Vec::new(),
+            refusal: None,
+        });
+        assert!(!window.steer(2, 1));
+        assert_eq!((window.output, window.container), (0, 0));
+        window.import = None;
         assert!(window.steer(2, 1));
         assert_eq!((window.output, window.container), (2, 1));
     }

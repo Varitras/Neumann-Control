@@ -386,11 +386,12 @@ fn the_input_switches_are_greyed_without_a_connection() {
     open_editor(&mut harness, Socket::A);
     simulator.stop();
     let switch = texts::signal_input_on(1, socket_name(Socket::A));
-    assert!(harness.query_by_label(&switch).is_some(), "the switch");
-    wait_until(&mut harness, "the switches greyed", |harness| {
-        harness
+    wait_until(&mut harness, "the switch greyed", |harness| {
+        let nodes: Vec<bool> = harness
             .query_all_by_label(&switch)
-            .all(|node| node.accesskit_node().is_disabled())
+            .map(|node| node.accesskit_node().is_disabled())
+            .collect();
+        !nodes.is_empty() && nodes.iter().all(|disabled| *disabled)
     });
 }
 
@@ -399,18 +400,34 @@ fn the_input_switches_are_greyed_without_a_connection() {
 #[test]
 fn every_part_of_the_picture_has_a_name() {
     let (_simulator, _directory, mut harness) = picture();
+    let unnamed = |harness: &Harness<'static, NeumannApp>| -> Vec<Role> {
+        let roles = [Role::Button, Role::CheckBox, Role::SpinButton];
+        harness
+            .root()
+            .query_all(egui_kittest::kittest::By::default())
+            .map(|node| node.accesskit_node())
+            .filter(|node| roles.contains(&node.role()))
+            .filter(|node| node.label().is_none_or(|label| label.trim().is_empty()))
+            .map(|node| node.role())
+            .collect()
+    };
     open_editor(&mut harness, Socket::A);
+    let output_switch = texts::signal_input_on(1, socket_name(Socket::A));
+    assert!(
+        harness.query_by_label(&output_switch).is_some(),
+        "output editor"
+    );
+    assert!(unnamed(&harness).is_empty(), "{:?}", unnamed(&harness));
     click_button(&mut harness, &texts::clip_channel(true, "B"));
-    let roles = [Role::Button, Role::CheckBox, Role::SpinButton];
-    let unnamed: Vec<Role> = harness
-        .root()
-        .query_all(egui_kittest::kittest::By::default())
-        .map(|node| node.accesskit_node())
-        .filter(|node| roles.contains(&node.role()))
-        .filter(|node| node.label().is_none_or(|label| label.trim().is_empty()))
-        .map(|node| node.role())
-        .collect();
-    assert!(unnamed.is_empty(), "{unnamed:?}");
+    // Input B reaches socket B at -6 dB: its share, named after the output.
+    assert!(
+        harness
+            .query_all_by_role_and_label(Role::SpinButton, socket_name(Socket::B))
+            .next()
+            .is_some(),
+        "input editor"
+    );
+    assert!(unnamed(&harness).is_empty(), "{:?}", unnamed(&harness));
 }
 
 /// An arrow key held a changed share until the field lost focus; the click on "aus" took the
@@ -576,4 +593,7 @@ fn the_woofer_s_level_follows_a_linked_group() {
     wait_until(&mut harness, "the partner's level", |_| {
         level_sets(&kh120).contains(&90.0)
     });
+    barrier(&kh120);
+    assert_eq!(level_sets(&kh750), vec![90.0]);
+    assert_eq!(level_sets(&kh120), vec![90.0]);
 }
