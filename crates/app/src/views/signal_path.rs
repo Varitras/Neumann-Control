@@ -19,7 +19,8 @@ use crate::meter;
 use crate::panel_tabs::PanelTab;
 use crate::paths;
 use crate::signal_path::{
-    self, passes, route_target, stages, switched_mix, Route, Socket, Stage, Target, INPUTS,
+    self, passes, route_target, stages, switched_mix, Route, Socket, Stage, StageKind, Target,
+    INPUTS,
 };
 use crate::state::SpeakerState;
 use crate::texts;
@@ -31,12 +32,12 @@ use crate::writes;
 pub const SIGNAL_PATH_MIN_WIDTH: f32 = 700.0;
 /// Between a focused part and its focus frame.
 const FOCUS_GAP: f32 = 2.0;
-const PICTURE_HEIGHT: f32 = 206.0;
+const PICTURE_HEIGHT: f32 = 224.0;
 const INPUT_BOX: Vec2 = Vec2::new(136.0, 56.0);
-const OUTPUT_BOX: Vec2 = Vec2::new(140.0, 56.0);
-const INPUT_TOP: f32 = 26.0;
+const OUTPUT_BOX: Vec2 = Vec2::new(140.0, 66.0);
+const INPUT_TOP: f32 = 32.0;
 const INPUT_STEP: f32 = 98.0;
-const OUTPUT_STEP: f32 = 72.0;
+const OUTPUT_STEP: f32 = 76.0;
 /// From an input box's right edge to the Σ of the outputs.
 const SUM_OFFSET: f32 = 64.0;
 const SUM_RADIUS: f32 = 10.0;
@@ -57,6 +58,8 @@ const BOX_RADIUS: u8 = 6;
 const TITLE_SIZE: f32 = 13.0;
 const DETAIL_SIZE: f32 = 11.0;
 const DETAIL_OFFSET: f32 = 18.0;
+/// From one line under a box's title to the next.
+const DETAIL_LINE: f32 = 14.0;
 const CHIP_SIZE: f32 = 10.0;
 const CHIP_PADDING: Vec2 = Vec2::new(8.0, 6.0);
 const CHIP_RADIUS: u8 = 4;
@@ -449,7 +452,7 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
         let meter = speaker.input_meters.get(input);
         let shown = BoxText {
             title: input_name(input),
-            detail: source.clone(),
+            detail: vec![source.clone()],
             danger: false,
         };
         let state = box_state(Picked::Input(input), hovered_box, picked);
@@ -457,13 +460,10 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
     }
     for &socket in &sockets {
         let muted = signal_path::muted(speaker, socket) == Some(true);
-        let detail = match muted {
-            true => texts::SIGNAL_MUTED.get().to_owned(),
-            false => labelled_value(speaker, catalog, &socket.delay_path()),
-        };
+        let stages = shown_stages(socket, speaker, catalog);
         let shown = BoxText {
             title: name_of(socket).to_owned(),
-            detail,
+            detail: output_lines(speaker, catalog, socket, &stages),
             danger: muted,
         };
         let meter = speaker.output_meters.get(socket.meter_index());
@@ -746,18 +746,45 @@ fn marks(
                 response
             }
         };
+        // An inverted phase is set on its mark, also for a screen reader, not only in its tip.
+        let lit = signal_path::inverted(speaker, std::slice::from_ref(stage));
+        if stage.kind == StageKind::Polarity {
+            let role = match stage.target {
+                Some(_) => Role::Button,
+                None => Role::Label,
+            };
+            response.widget_info(|| {
+                let mut info = WidgetInfo::labeled(role, true, &name);
+                info.selected = Some(lit);
+                info
+            });
+        }
         if response.has_focus() {
             *focused = Some(rect);
         }
         let hovered = response.hovered() && stage.target.is_some();
         let clicked = response.clicked();
         response.on_hover_text(mark_tip(stage, speaker, catalog, several));
-        draw_mark(painter, paint, rect, galley, stage, lane.color, hovered);
+        let look = MarkLook {
+            line: lane.color,
+            hovered,
+            lit,
+        };
+        draw_mark(painter, paint, rect, galley, stage, look);
         if clicked {
             wish = stage.target.clone();
         }
     }
     wish
+}
+
+/// How a mark is drawn: its lane's colour, under the pointer, and filled while its setting is
+/// on (an inverted phase).
+#[derive(Clone, Copy)]
+struct MarkLook {
+    line: Color32,
+    hovered: bool,
+    lit: bool,
 }
 
 fn draw_mark(
@@ -766,14 +793,19 @@ fn draw_mark(
     rect: Rect,
     galley: std::sync::Arc<egui::Galley>,
     stage: &Stage,
-    color: Color32,
-    hovered: bool,
+    look: MarkLook,
 ) {
+    let MarkLook { line, hovered, lit } = look;
     let radius = CornerRadius::same(CHIP_RADIUS);
-    painter.rect_filled(rect, radius, paint.fill);
-    let (border, text) = match stage.documented {
-        true => (color, paint.strong),
-        false => (paint.weak, paint.weak),
+    let fill = match lit {
+        true => paint.tokens.accent,
+        false => paint.fill,
+    };
+    painter.rect_filled(rect, radius, fill);
+    let (border, text) = match (lit, stage.documented) {
+        (true, _) => (paint.tokens.accent, paint.tokens.accent_text),
+        (false, true) => (line, paint.strong),
+        (false, false) => (paint.weak, paint.weak),
     };
     painter.rect_stroke(rect, radius, Stroke::new(1.0, border), StrokeKind::Inside);
     if hovered {
@@ -799,12 +831,6 @@ fn mark_tip(stage: &Stage, speaker: &SpeakerState, catalog: &Catalog, several: b
         Some(path) => format!("{}\n{what}", value_text(speaker, catalog, path)),
         None => what,
     }
-}
-
-/// "Verzögerung 2,00 ms": the catalog's label before the value.
-fn labelled_value(speaker: &SpeakerState, catalog: &Catalog, path: &SscPath) -> String {
-    let label = paths::setting_label(catalog, path);
-    format!("{label} {}", value_text(speaker, catalog, path))
 }
 
 /// A value as the columns show it, in the chosen unit; "?" while unknown.
@@ -835,8 +861,26 @@ fn box_state(which: Picked, hovered: Option<Picked>, picked: Option<Picked>) -> 
 
 struct BoxText {
     title: String,
-    detail: String,
+    /// One line each, under the title.
+    detail: Vec<String>,
     danger: bool,
+}
+
+/// What an output's box says under its name: its level, or "muted" instead, and below an
+/// inverted phase. Its delay shows when pointing at its mark, and in the editor.
+fn output_lines(
+    speaker: &SpeakerState,
+    catalog: &Catalog,
+    socket: Socket,
+    stages: &[Stage],
+) -> Vec<String> {
+    let first = match signal_path::muted(speaker, socket) == Some(true) {
+        true => texts::SIGNAL_MUTED.get().to_owned(),
+        false => value_text(speaker, catalog, &socket.level_path()),
+    };
+    let inverted = signal_path::inverted(speaker, stages);
+    let below = inverted.then(|| texts::SIGNAL_INVERTED.get().to_owned());
+    std::iter::once(first).chain(below).collect()
 }
 
 fn draw_box(
@@ -873,14 +917,16 @@ fn draw_box(
         true => paint.tokens.danger,
         false => paint.weak,
     };
-    let detail_at = inner.left_top() + Vec2::new(0.0, DETAIL_OFFSET);
-    painter.text(
-        detail_at,
-        Align2::LEFT_TOP,
-        &shown.detail,
-        FontId::proportional(DETAIL_SIZE),
-        detail_color,
-    );
+    for (index, line) in shown.detail.iter().enumerate() {
+        let below = DETAIL_OFFSET + index as f32 * DETAIL_LINE;
+        painter.text(
+            inner.left_top() + Vec2::new(0.0, below),
+            Align2::LEFT_TOP,
+            line,
+            FontId::proportional(DETAIL_SIZE),
+            detail_color,
+        );
+    }
     // Monitors report no output meters: no bar rather than an empty one.
     let Some(meter) = meter else {
         return;
@@ -1026,6 +1072,56 @@ fn message_line(ui: &mut Ui, speaker: &SpeakerState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::SpeakerKey;
+    use neumann_control_core::address::{parse_address, SSC_PORT};
+    use neumann_control_core::speaker::Event;
+    use serde_json::json;
+
+    fn speaker_with(values: &[(&str, Value)]) -> SpeakerState {
+        let address = parse_address("fe80::1%7", SSC_PORT).unwrap();
+        let mut speaker = SpeakerState::new(SpeakerKey::Address(address), address);
+        for (text, value) in values {
+            let path = paths::path(text);
+            speaker.apply(
+                Event::Value {
+                    path,
+                    value: value.clone(),
+                },
+                0.0,
+            );
+        }
+        speaker
+    }
+
+    /// The box names the output's level and, on its own line below, an inverted phase; muted
+    /// says so instead of the level.
+    #[test]
+    fn an_output_box_shows_its_level_and_an_inverted_phase_below() {
+        let catalog = Catalog::embedded();
+        let monitor = stages(Socket::Own, catalog, "KH 120 II");
+        let speaker = speaker_with(&[
+            ("audio/out/level", json!(100.0)),
+            ("audio/out/phaseinversion", json!(true)),
+        ]);
+        let lines = output_lines(&speaker, catalog, Socket::Own, &monitor);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].contains("100") && lines[0].contains("dB SPL"),
+            "{lines:?}"
+        );
+        assert_eq!(lines[1], texts::SIGNAL_INVERTED.get());
+        let plain = speaker_with(&[("audio/out/level", json!(100.0))]);
+        assert_eq!(
+            output_lines(&plain, catalog, Socket::Own, &monitor).len(),
+            1
+        );
+        let muted = speaker_with(&[
+            ("audio/out/level", json!(100.0)),
+            ("audio/out/mute", json!(true)),
+        ]);
+        let lines = output_lines(&muted, catalog, Socket::Own, &monitor);
+        assert_eq!(lines, vec![texts::SIGNAL_MUTED.get().to_owned()]);
+    }
 
     fn area(width: f32) -> Rect {
         Rect::from_min_size(Pos2::ZERO, Vec2::new(width, PICTURE_HEIGHT))

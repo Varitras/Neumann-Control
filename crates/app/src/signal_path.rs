@@ -297,6 +297,16 @@ pub fn switched_mix(
 }
 
 /// The output's mute as the speaker will hold it.
+/// Whether the polarity stage among an output's `stages` reports its phase inverted; unknown
+/// counts as not inverted.
+pub fn inverted(speaker: &SpeakerState, stages: &[Stage]) -> bool {
+    stages
+        .iter()
+        .filter(|stage| stage.kind == StageKind::Polarity)
+        .filter_map(|stage| stage.value.as_ref())
+        .any(|path| speaker.latest(path) == Some(&Value::Bool(true)))
+}
+
 pub fn muted(speaker: &SpeakerState, socket: Socket) -> Option<bool> {
     speaker.latest(&socket.mute_path())?.as_bool()
 }
@@ -321,6 +331,25 @@ mod tests {
         }
         speaker
     }
+
+    /// The phase is inverted where the output's polarity stage reports true: a monitor's own
+    /// switch or the KH 750 woofer's rear switch; unknown and off are not inverted.
+    #[test]
+    fn the_phase_is_inverted_where_the_polarity_stage_says_so() {
+        let catalog = Catalog::embedded();
+        let monitor = stages(Socket::Own, catalog, "KH 120 II");
+        let woofer = stages(Socket::Own, catalog, "KH 750 DSP");
+        let on = speaker_with(&[(PHASE_INVERSION_PATH, json!(true))]);
+        assert!(inverted(&on, &monitor));
+        let off = speaker_with(&[(PHASE_INVERSION_PATH, json!(false))]);
+        assert!(!inverted(&off, &monitor));
+        assert!(!inverted(&speaker_with(&[]), &monitor));
+        let rear = speaker_with(&[(POLARITY_SWITCH, json!(true))]);
+        assert!(inverted(&rear, &woofer));
+        assert!(!inverted(&rear, &monitor));
+    }
+
+    const PHASE_INVERSION_PATH: &str = "audio/out/phaseinversion";
 
     /// The KH 750's factory mix, measured (A and B to their sockets, both to the woofer), with
     /// input B turned down to -6 dB on socket B.

@@ -12,7 +12,8 @@
   all, and **Settings** → **Desk** → **Count clips** switches counting off.
 - The **Outputs** tab can show the signal path as a picture instead of the columns: which input
   reaches which output and the stages in front of each output, on the KH 750 in the order of
-  Neumann's block diagram. Clicking a part opens its settings, its EQ or its crossover.
+  Neumann's block diagram, and each output's level and an inverted phase. Clicking a part opens
+  its settings, its EQ or its crossover.
 - On Linux, **Settings** → **System** can add the app to the application menu. Under Wayland the
   window shows the app's icon only with this entry, from the app's next start; it can be updated
   after moving the app and removed again.

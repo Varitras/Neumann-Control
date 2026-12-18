@@ -273,8 +273,9 @@ next start and holds for every speaker; **Columns** is the tab as described abov
 path** shows:
 
 - inputs A and B on the left with their source and level, the outputs on the right with their
-  delay (or **muted**) and, where the speaker reports one, their level: on the KH 750 outputs A,
-  B and **Subwoofer** (its own woofer), on other models one **Output**,
+  level setting in dB SPL (or **muted**), below it **Phase inverted** while the phase is inverted,
+  and, where the speaker reports one, their meter: on the KH 750 outputs A, B and **Subwoofer**
+  (its own woofer), on other models one **Output**,
 - a line for every input an output plays; one turned down carries its dB, one that is off has no
   line; while the speaker has not reported an output's mix, its Σ shows **?**,
 - in front of each output a Σ where its inputs meet, and then its stages:
@@ -284,6 +285,8 @@ path** shows:
     where it sits.
   - on other models what the speaker has (**EQ**, **Delay**, **Level**, **Phase inversion**), all
     greyed: no block diagram is known for them, so their order is not documented.
+
+  **Phase inversion** is filled blue while the phase is inverted.
 
 Pointing at a mark or a line shows its value and what it is. Clicking:
 

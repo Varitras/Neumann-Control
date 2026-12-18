@@ -532,6 +532,31 @@ fn the_editor_does_not_come_back_with_the_picture() {
         .is_none());
 }
 
+/// An inverted phase shows on its mark, to the eye and to a screen reader, not only when
+/// pointing at it.
+#[test]
+fn an_inverted_phase_lights_its_mark() {
+    let model = SimulatedModel::Kh120Ii;
+    let (simulator, _directory, mut harness) = connected_speaker_with(model, |simulator| {
+        simulator.set_value("audio/out/phaseinversion", json!(true));
+    });
+    wait_for_initial_read(&mut harness, &simulator);
+    open_panel_on(&mut harness, device_name(model), PanelTab::Outputs);
+    harness
+        .get_by_label(texts::OUTPUTS_SIGNAL_PATH.get())
+        .click();
+    harness.run_steps(4);
+    let mark = texts::signal_stage(StageKind::Polarity, monitor_output());
+    let toggled = |harness: &Harness<'static, NeumannApp>| {
+        harness.get_by_label(&mark).accesskit_node().toggled()
+    };
+    assert_eq!(toggled(&harness), Some(Toggled::True));
+    simulator.set_value("audio/out/phaseinversion", json!(false));
+    wait_until(&mut harness, "the mark off", |harness| {
+        toggled(harness) == Some(Toggled::False)
+    });
+}
+
 /// A path the speaker answers 404 for has no mark, as its field is left out of the editor.
 #[test]
 fn a_path_the_speaker_lacks_has_no_mark() {

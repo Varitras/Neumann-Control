@@ -1699,6 +1699,8 @@ pub fn signal_mix_unknown(output: &str) -> String {
 
 /// A box's mute line.
 pub const SIGNAL_MUTED: Text = Text::new("stumm", "muted");
+/// A box's line under the level while the output's phase is inverted.
+pub const SIGNAL_INVERTED: Text = Text::new("Phase invertiert", "Phase inverted");
 /// An input switched off for an output: the switch's word and a route's share at the floor.
 pub const SIGNAL_INPUT_OFF: Text = Text::new("aus", "off");
 pub const SIGNAL_INPUT_ON: Text = Text::new("an", "on");
