@@ -199,10 +199,18 @@ fn adding(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> ToolbarAct
 /// The clips of all speakers in the warning colour; selected while the list is open.
 fn clip_button(ui: &mut Ui, labels: ButtonLabels, count: usize, open: bool) -> egui::Response {
     let word = texts::clips(count);
-    let (label, hidden) = shown(ui, labels, icons::CLIPS, &word);
     let danger = crate::ui_kit::theme::Tokens::current(ui.ctx()).danger;
-    let response = ui.add(Button::new(label.color(danger)).selected(open));
+    let (label, hidden) = clip_label(labels, &word, labels::body_size(ui), danger);
+    let response = ui.add(Button::new(label).selected(open));
     labels::named(response, &word, hidden, Role::Button, Some(open))
+}
+
+/// The clip button's label in `danger`, as words, symbol or both.
+fn clip_label(labels: ButtonLabels, word: &str, size: f32, danger: Color32) -> (WidgetText, bool) {
+    match labels {
+        ButtonLabels::Text => (RichText::new(word).color(danger).into(), false),
+        _ => labels::shown_in(labels, icons::CLIPS, word, size, Some(danger)),
+    }
 }
 
 /// A toolbar button named `word`, showing it, its symbol or both. "+ Adresse" drops its plus
@@ -339,4 +347,34 @@ fn paint_pen(painter: &Painter, center: Pos2, color: Color32) {
     painter.add(Shape::convex_polygon(body, color, Stroke::NONE));
     let point = vec![tip, shaft + across, shaft - across];
     painter.add(Shape::convex_polygon(point, color, Stroke::NONE));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With its symbol the label is a layout job, which a plain colour does not reach.
+    #[test]
+    fn the_clip_label_is_in_the_warning_colour_in_every_style() {
+        let danger = Color32::from_rgb(200, 40, 40);
+        for labels in [
+            ButtonLabels::Text,
+            ButtonLabels::TextAndSymbols,
+            ButtonLabels::Symbols,
+        ] {
+            let (label, _) = clip_label(labels, "1 Clip", 14.0, danger);
+            let style = egui::Style::default();
+            let job =
+                label.into_layout_job(&style, egui::FontSelection::Default, egui::Align::Center);
+            let colors: Vec<Color32> = job
+                .sections
+                .iter()
+                .map(|section| section.format.color)
+                .collect();
+            assert!(
+                colors.iter().all(|color| *color == danger),
+                "{labels:?}: {colors:?}"
+            );
+        }
+    }
 }
