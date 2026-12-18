@@ -240,7 +240,7 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
     // with the panel reopened, it is gone.
     let mut picked: Option<Picked> = ui
         .data(|data| data.get_temp::<(Option<Picked>, u64)>(picked_id))
-        .filter(|(_, shown)| shown + 1 >= frame)
+        .filter(|(_, shown)| shown_just_before(*shown, frame))
         .and_then(|(picked, _)| picked);
     let mut focused: Option<Rect> = None;
 
@@ -514,10 +514,21 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
     response
 }
 
+/// Whether the picture was shown in this frame or the one before; anything older belongs to a
+/// picture since left.
+fn shown_just_before(shown: u64, frame: u64) -> bool {
+    shown <= frame && frame - shown <= 1
+}
+
 /// A clickable part of the picture under `name`, for the pointer and for screen readers.
 fn clickable(ui: &mut Ui, rect: Rect, id: Id, name: &str) -> Response {
     let response = ui.interact(rect, id, Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+    // The parts are placed by hand, not laid out, so egui does not scroll a focused one into
+    // a narrow panel's view by itself.
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
     response
 }
 
@@ -1063,6 +1074,16 @@ mod tests {
             }
         });
         output.textures_delta.clear();
+    }
+
+    /// A closed native panel takes its frame count with it; the new one counts from zero, and
+    /// a choice from a later frame of the old one is not this picture's.
+    #[test]
+    fn a_choice_from_a_window_since_closed_is_not_kept() {
+        assert!(shown_just_before(41, 42));
+        assert!(shown_just_before(42, 42));
+        assert!(!shown_just_before(40, 42));
+        assert!(!shown_just_before(100, 3));
     }
 
     #[test]

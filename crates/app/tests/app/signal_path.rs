@@ -233,6 +233,39 @@ fn a_click_on_the_edge_of_a_db_mark_opens_its_route() {
     });
 }
 
+/// In a narrow panel the picture scrolls sideways; a part reached with Tab is scrolled into
+/// view instead of taking the focus out of sight.
+#[test]
+fn tab_scrolls_a_part_out_of_sight_into_view() {
+    let (_simulator, _directory, mut harness) = picture();
+    harness.set_size(eframe::egui::vec2(420.0, 900.0));
+    harness.run_steps(4);
+    let output = socket_name(Socket::B);
+    let outside = harness.get_by_label(output).rect();
+    let view = harness.get_by_label(texts::SIGNAL_PATH_HINT.get()).rect();
+    assert!(
+        outside.right() > view.right(),
+        "already in view {outside:?} {view:?}"
+    );
+    harness
+        .get_by_label(&texts::clip_channel(true, "B"))
+        .focus();
+    harness.run_steps(2);
+    // From input B past output A to output B.
+    for _ in 0..2 {
+        harness.key_press(eframe::egui::Key::Tab);
+        harness.run_steps(2);
+    }
+    let focused = harness.get_by_label(output);
+    assert!(focused.accesskit_node().is_focused(), "the focus");
+    let rect = focused.rect();
+    // The hint above the picture is wrapped to the panel's width, short of its edge by at most
+    // a word: the box ends near it, not a box width beyond.
+    let view = harness.get_by_label(texts::SIGNAL_PATH_HINT.get()).rect();
+    let edge = view.right() + rect.width() / 2.0;
+    assert!(rect.right() < edge, "out of sight {rect:?} {view:?}");
+}
+
 #[test]
 fn the_limiter_mark_shows_the_device_tab() {
     let (_simulator, _directory, mut harness) = picture();
