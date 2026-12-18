@@ -31,6 +31,12 @@
 - When Windows could not set up the drawing area of the app's window again, for example after the
   window had been minimized for a long time, the app crashed. It now sets the area up anew
   instead.
+- Undoing a change that wrote one setting twice, for example an input's share still being typed
+  and a click on the other input's switch, now restores the setting as it was before. Before, the
+  other input stayed on, and the app asked about a change no one else had made.
+- After the connection to a speaker was lost, its input mixes and EQs can be changed again only
+  once the speaker has reported them anew. Before, a change right after reconnecting could send
+  back entries from before, for example switch an input on again that had just been switched off.
 
 ## [0.2.34] - 2026-12-10
 
