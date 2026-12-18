@@ -4,6 +4,12 @@
 
 ### Added
 
+- The device panel's **Device** tab shows, for every model, what happened in the last two hours:
+  warnings with the speaker's own text, probable standby and times the speaker could not be
+  reached, on a band and as a list of events. Before, only the KH 750 had a trend there.
+- Clips are counted: after a clip, the meter shows how often it clipped, and the toolbar opens a
+  list of every clip of all speakers with its time. The counts can be reset per speaker and for
+  all, and **Settings** → **Desk** → **Count clips** switches counting off.
 - On Linux, **Settings** → **System** can add the app to the application menu. Under Wayland the
   window shows the app's icon only with this entry, from the app's next start; it can be updated
   after moving the app and removed again.

@@ -39,7 +39,10 @@ strips on a desk, with level faders, meters, groups and a master.
 - **A desk of channel strips**: status LEDs, the input and the standby countdown, a level fader,
   input meters (on the KH 750 also its output meters), mute and identify; what a strip shows can
   be changed per model or per speaker.
-- **A device panel** per speaker with every setting the catalog knows for its model.
+- **A device panel** per speaker with every setting the catalog knows for its model, and what
+  happened in the last two hours: warnings, standby and times the speaker could not be reached.
+- **Clips counted**: a meter shows how often it clipped since you last reset the count, and one
+  list shows every clip of all speakers with its time.
 - **Groups and a master**: move or mute several speakers at once, and link settings within a
   group.
 - **EQ** in a window of its own: a computed response graph and a table of the bands.
@@ -160,7 +163,9 @@ Each speaker has a channel strip:
 - the output level fader (0–120 dB SPL in 0.5 dB steps) with its value below,
 - input meters for channels A and B with clip lamps; the KH 750 also shows its output meters A, B
   and Sub, captioned "Out". A thin line marks each meter's peak of the last 1.5 seconds, and the
-  number under the channel shows it in whole dB ("–" below the meter range),
+  number under the channel shows it in whole dB ("–" below the meter range). Once a channel has
+  clipped, its lamp turns into the number of clips since the last reset (from 100 on "99+");
+  pointing at it shows the time of the last one, a click opens the clip list,
 - the response time, and by default the mutes as one bar (red while muted; on the KH 750
   **Mute** and, for its outputs A and B, **A** and **B**), below it **Ident.** (identify) and
   **EQ** as small round buttons; **EQ** opens the speaker's EQ window once the speaker has
@@ -205,6 +210,14 @@ The toolbar shows, after a small symbol, the average response time of the connec
 that it fits, the desk's window is at least 660 pixels wide at 100 % scaling; the compact window
 can be narrower.
 
+After the first clip the toolbar also shows a warning sign with the number of clips of all speakers
+(for example **3 Clips**), in the desk and in the compact mode. It opens the **clip list**, a
+window of its own: every clip since the app started or since **Reset all**, newest first, with its
+time, the speaker and the channel ("Input A", "Output Sub"). The list keeps the newest 500 clips of
+each speaker; the counts go on beyond them. The app reads the clip lamps up to ten times a second,
+so a very short clip between two readings can be missed. **Settings** → **Desk** → **Count clips**
+switches counting off; switched on again, it starts from zero.
+
 ### Faders and knobs
 
 - **Fader**: grab it anywhere and drag; it moves with the pointer and never jumps to it. Shift
@@ -234,8 +247,9 @@ serial number; below it, tabs sort every setting the catalog knows for that mode
 - **Outputs**: one column per output, side by side (on the KH 750 its own woofer, then A and B),
 - **Inputs**: the input settings and what the rear panel reports,
 - **Standby**: standby time, level and the countdown,
-- **Device**: the name (changed on **Overview**), identify, the device's own facts, the
-  temperature trend, **All values…** and **Full scan**.
+- **Device**: the name (changed on **Overview**), identify, the device's own facts, **All
+  values…** and **Full scan**, the history of the last two hours and the number of clips with
+  **Reset** for this speaker.
 
 A tab without anything for that model is left out. The panel opens on **Overview**; another tab
 stays while it is open. In each topic what can be set comes before what is only shown.
@@ -266,11 +280,16 @@ panel. A preset belongs to its model: saving under a name this model already has
 preset, and the dialog says so (**Replace**). **Delete** in the load dialog asks before the preset
 goes.
 
-**Trend (2 h)** on the **Device** tab shows what the app read in this session, at most the last two
-hours, on models with a temperature (KH 750): the temperature as a line, with its highest and
-lowest value at the left and the current one at its end in °C, and the warnings as a bar, red
-while a warning was active. Hover over them for the value and how long ago it was read.
-Gaps mark the times the speaker could not be read.
+**Trend (2 h)** on the **Device** tab shows what happened in this session, at most the last two
+hours. On models with a temperature (KH 750) a line shows it, with its highest and lowest value
+at the left and the current one at its end in °C. For every model the **State** band shows in red
+the times the speaker reported a warning, in the faded accent colour the times it was probably in
+standby, and
+in grey the times it could not be reached; pointing at the band shows the time and, during a
+warning, the speaker's own text for it. Below, **Events** lists them, newest first, with their
+time and how long they lasted. A speaker in standby does not answer, so the app takes a gap for
+standby only when the speaker's standby countdown counted down to its last minute just before;
+any other gap counts as unreachable.
 
 To remove a speaker, press **Remove** in its panel and confirm. The speaker is no
 longer remembered, and it also leaves its group and its place in the order; its strip colour
@@ -453,8 +472,8 @@ it). Its settings stand in tabs:
   comma; typed values take a comma or a point.
 - the button labels of the strips, the compact rows and the toolbar: text, text and symbols (the
   default), or symbols only (pointing at a button then shows its word). Where the window is too
-  narrow for text and symbols, the toolbar's left buttons show their symbols only, and if that is
-  not enough, the right ones too.
+  narrow for the words, the toolbar's left buttons show their symbols only, and if that is not
+  enough, the right ones too.
 
 **Colours** — each colour is a swatch; a click opens a colour wheel with a brightness slider and
 a field for a hex code such as `#a3a0d8` below it. Every section has a button that brings its
@@ -474,6 +493,7 @@ built-in colours back.
 - whether delays are shown and typed in milliseconds or in meters, as the distance sound travels
   in that time (343 m/s, at 20 °C); the speakers still get samples,
 - whether response times are shown,
+- whether clips are counted (on by default; see [The desk](#the-desk)),
 - whether the master strip (and its row in the compact mode) is shown (off by default),
 - whether every speaker of a model has the same strip and compact layout (on by default; see
   [The desk](#the-desk)),
@@ -589,7 +609,8 @@ start.
 - SSC has no authentication. Anyone on the network segment can read and change the settings of
   every speaker; use the app only on a network you trust.
 - A speaker in standby does not answer on the network, so it looks the same as a speaker that is
-  switched off ("unreachable (off or standby)").
+  switched off ("unreachable (off or standby)"). The history in the device panel tells standby
+  from unreachable only by the standby countdown, so it says "probably".
 - A speaker accepts only a few TCP connections at a time (about four). With more clients connected
   (vendor app, home automation), it can look unreachable as well.
 - On the KH 750, auto standby is shown but not written: it follows the AUTO STANDBY switch on the
