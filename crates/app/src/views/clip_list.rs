@@ -75,7 +75,7 @@ fn contents(ui: &mut Ui, view: &ClipListView) -> ClipListAction {
     }
     ui.separator();
     let danger = Tokens::current(ui.ctx()).danger;
-    let widths_id = Id::new(WINDOW_ID).with("column_widths");
+    let widths_id = Id::unique(WINDOW_ID).with("column_widths");
     let mut widths: [f32; COLUMNS] = ui.data(|data| data.get_temp(widths_id).unwrap_or_default());
     let header = [texts::CLIP_TIME, texts::CLIP_SPEAKER, texts::CLIP_CHANNEL]
         .map(|text| WidgetText::from(RichText::new(text).weak()));
