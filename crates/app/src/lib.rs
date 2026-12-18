@@ -1,5 +1,6 @@
 pub mod all_values;
 pub mod app;
+pub mod clip_log;
 pub mod compact_layout;
 pub mod desktop_entry;
 pub mod display;
