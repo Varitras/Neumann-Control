@@ -208,7 +208,10 @@ impl MenuEntry {
     fn read(&mut self) {
         self.state = match std::env::current_exe() {
             Ok(executable) => desktop_entry::read_state(&self.places, &executable),
-            Err(_) => EntryState::Refused(Refusal::NotAFile),
+            Err(_) => EntryState::Refused {
+                refusal: Refusal::NotAFile,
+                removable: desktop_entry::is_removable(&self.places),
+            },
         };
     }
 }
@@ -341,11 +344,10 @@ impl NeumannApp {
         let Some(menu_entry) = &mut self.menu_entry else {
             return;
         };
-        let executable =
-            std::env::current_exe().map_err(|_| WriteError::Refused(Refusal::NotAFile));
         let message = match request {
             MenuEntryRequest::Write => {
-                match executable
+                match std::env::current_exe()
+                    .map_err(|_| WriteError::Refused(Refusal::NotAFile))
                     .and_then(|executable| desktop_entry::write(&menu_entry.places, &executable))
                 {
                     Ok(()) => texts::MENU_ENTRY_WRITTEN.get().to_owned(),

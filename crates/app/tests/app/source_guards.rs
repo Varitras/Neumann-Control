@@ -355,6 +355,7 @@ fn every_window_carries_the_app_id() {
         if file.ends_with(&helper) {
             helper_calls += calls;
         } else if file.ends_with("main.rs") {
+            assert_eq!(calls, 1, "main.rs builds only the main window");
             assert!(
                 text.contains(".with_app_id(desktop_entry::APP_ID)"),
                 "the main window has no app id"

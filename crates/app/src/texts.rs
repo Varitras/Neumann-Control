@@ -89,6 +89,14 @@ impl Text {
         Text { german, english }
     }
 
+    pub fn german(self) -> &'static str {
+        self.german
+    }
+
+    pub fn english(self) -> &'static str {
+        self.english
+    }
+
     /// The text in the current language.
     pub fn get(self) -> &'static str {
         pick(self.german, self.english)
@@ -464,8 +472,8 @@ pub const MENU_ENTRY_REMOVE: Text = Text::new(
 );
 pub const MENU_ENTRY_CURRENT: Text = Text::new("Im Anwendungsmenü.", "In the application menu.");
 pub const MENU_ENTRY_OUT_OF_DATE: Text = Text::new(
-    "Der Eintrag ist veraltet oder zeigt auf einen anderen Ort.",
-    "The entry is out of date or points elsewhere.",
+    "Der Eintrag ist veraltet, zeigt auf einen anderen Ort oder sein Icon fehlt.",
+    "The entry is out of date, points elsewhere or lacks its icon.",
 );
 pub const MENU_ENTRY_FOREIGN: Text = Text::new(
     "Ein anderer Eintrag mit diesem Namen ist schon da; er bleibt, wie er ist.",
@@ -484,6 +492,19 @@ pub const MENU_ENTRY_WRITTEN: Text = Text::new(
     "Added. The icon shows from the next start.",
 );
 pub const MENU_ENTRY_REMOVED: Text = Text::new("Entfernt.", "Removed.");
+/// The `Comment` the application menu shows for the entry, in both languages at once.
+pub const MENU_ENTRY_COMMENT: Text = Text::new(
+    "Neumann-KH-DSP-Lautsprecher steuern",
+    "Control Neumann KH DSP speakers",
+);
+const MENU_ENTRY_PERMISSION: Text = Text::new(
+    "Keine Berechtigung für den Ordner.",
+    "No permission for the folder.",
+);
+const MENU_ENTRY_READ_ONLY: Text = Text::new(
+    "Das Laufwerk ist schreibgeschützt.",
+    "The drive is read-only.",
+);
 pub const TAB_OVERVIEW: Text = Text::new("Übersicht", "Overview");
 pub const TAB_OUTPUTS: Text = Text::new("Ausgänge", "Outputs");
 pub const TAB_INPUTS: Text = Text::new("Eingänge", "Inputs");
@@ -624,7 +645,17 @@ pub fn menu_entry_refusal(refusal: crate::desktop_entry::Refusal) -> Text {
     }
 }
 
-pub fn menu_entry_unreadable(error: &str) -> String {
+/// The expected failures in the interface language; the system's own text for the rest.
+fn file_problem(kind: std::io::ErrorKind, message: &str) -> String {
+    match kind {
+        std::io::ErrorKind::PermissionDenied => MENU_ENTRY_PERMISSION.get().to_owned(),
+        std::io::ErrorKind::ReadOnlyFilesystem => MENU_ENTRY_READ_ONLY.get().to_owned(),
+        _ => message.to_owned(),
+    }
+}
+
+pub fn menu_entry_unreadable(problem: &crate::desktop_entry::Problem) -> String {
+    let error = file_problem(problem.kind, &problem.message);
     pick(
         format!("Eintrag nicht lesbar: {error}"),
         format!("Entry not readable: {error}"),
@@ -637,7 +668,7 @@ fn menu_entry_problem(error: &crate::desktop_entry::WriteError) -> String {
         WriteError::Foreign => MENU_ENTRY_FOREIGN.get().to_owned(),
         WriteError::Unreadable(error) => menu_entry_unreadable(error),
         WriteError::Refused(refusal) => menu_entry_refusal(*refusal).get().to_owned(),
-        WriteError::Io(error) => error.to_string(),
+        WriteError::Io(error) => file_problem(error.kind(), &error.to_string()),
     }
 }
 
@@ -1370,6 +1401,30 @@ fn export_note(note: &ExportNote) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A read-only folder is the expected failure; the system's own text for it is English.
+    #[test]
+    fn a_permission_error_of_the_menu_entry_is_told_in_the_interface_language() {
+        use crate::desktop_entry::WriteError;
+        let denied = || WriteError::Io(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        set_language(Language::German);
+        let german = menu_entry_not_written(&denied());
+        set_language(Language::English);
+        let english = menu_entry_not_removed(&denied());
+        set_language(Language::German);
+        assert_eq!(
+            german,
+            "Nicht eingetragen: Keine Berechtigung für den Ordner."
+        );
+        assert_eq!(english, "Not removed: No permission for the folder.");
+        let unreadable = crate::desktop_entry::Problem::from(&std::io::Error::from(
+            std::io::ErrorKind::PermissionDenied,
+        ));
+        assert_eq!(
+            menu_entry_unreadable(&unreadable),
+            "Eintrag nicht lesbar: Keine Berechtigung für den Ordner."
+        );
+    }
 
     /// Scale, floor setting and the number under the meter show one and the same minus.
     #[test]
