@@ -1,8 +1,8 @@
 use neumann_control_core::settings::{
     load, load_checked, load_untouched, save, BandCurves, ButtonLabels, ColorChoice, ColorSettings,
     CompactButton, CrossoverGuard, DelayUnit, DeskSettings, EqPreset, GroupSettings, GroupStrip,
-    Language, LanguageChoice, Linkable, LoadOutcome, ManualSpeaker, MeterFloor, Settings,
-    SettingsPreset, StoredStripLayout, StripElement, SystemAudioSettings, ThemeChoice,
+    Language, LanguageChoice, Linkable, LoadOutcome, ManualSpeaker, MeterFloor, OutputsView,
+    Settings, SettingsPreset, StoredStripLayout, StripElement, SystemAudioSettings, ThemeChoice,
     WindowGeometry, WindowPosition, SETTINGS_FILE,
 };
 use neumann_control_core::ssc::wire::SscPath;
@@ -994,4 +994,30 @@ fn a_group_colour_choice_is_saved_only_when_not_the_default() {
     assert_eq!(load(&path).groups, settings.groups);
     let text = fs::read_to_string(&path).unwrap();
     assert_eq!(text.matches("color_choice").count(), 1, "{text}");
+}
+
+/// The KH 750's outputs tab remembers the picture; a file without the choice, or with one a later
+/// version wrote, shows the columns.
+#[test]
+fn the_outputs_view_is_kept_and_falls_back_to_the_columns() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    let settings = Settings {
+        desk: DeskSettings {
+            outputs_view: OutputsView::SignalPath,
+            ..DeskSettings::default()
+        },
+        ..Settings::default()
+    };
+    save(&settings, &path).unwrap();
+    assert_eq!(load(&path).desk.outputs_view, OutputsView::SignalPath);
+    fs::write(
+        &path,
+        r#"{"desk": {"outputs_view": "Matrix", "compact": true}}"#,
+    )
+    .unwrap();
+    let loaded = load(&path);
+    assert_eq!(loaded.desk.outputs_view, OutputsView::Columns);
+    assert!(loaded.desk.compact, "the rest of the desk stays");
+    assert_eq!(DeskSettings::default().outputs_view, OutputsView::Columns);
 }
