@@ -10,6 +10,9 @@
 - Clips are counted: after a clip, the meter shows how often it clipped, and the toolbar opens a
   list of every clip of all speakers with its time. The counts can be reset per speaker and for
   all, and **Settings** → **Desk** → **Count clips** switches counting off.
+- The **Outputs** tab can show the signal path as a picture instead of the columns: which input
+  reaches which output and the stages in front of each output, on the KH 750 in the order of
+  Neumann's block diagram. Clicking a part opens its settings, its EQ or its crossover.
 - On Linux, **Settings** → **System** can add the app to the application menu. Under Wayland the
   window shows the app's icon only with this entry, from the app's next start; it can be updated
   after moving the app and removed again.
@@ -28,6 +31,12 @@
 - When Windows could not set up the drawing area of the app's window again, for example after the
   window had been minimized for a long time, the app crashed. It now sets the area up anew
   instead.
+- Undoing a change that wrote one setting twice, for example an input's share still being typed
+  and a click on the other input's switch, now restores the setting as it was before. Before, the
+  other input stayed on, and the app asked about a change no one else had made.
+- After the connection to a speaker was lost, its input mixes and EQs can be changed again only
+  once the speaker has reported them anew. Before, a change right after reconnecting could send
+  back entries from before, for example switch an input on again that had just been switched off.
 
 ## [0.2.34] - 2026-12-10
 

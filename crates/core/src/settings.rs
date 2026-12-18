@@ -295,6 +295,9 @@ pub struct DeskSettings {
     pub crossovers: CrossoverGuard,
     #[serde(deserialize_with = "or_default")]
     pub delay_unit: DelayUnit,
+    /// What the outputs tab of every speaker shows: the columns or the signal path.
+    #[serde(deserialize_with = "or_default")]
+    pub outputs_view: OutputsView,
     /// Words, symbols or both on the buttons of the strips and the toolbar.
     #[serde(deserialize_with = "or_default")]
     pub button_labels: ButtonLabels,
@@ -435,6 +438,7 @@ impl Default for DeskSettings {
             compact: false,
             crossovers: CrossoverGuard::Open,
             delay_unit: DelayUnit::Milliseconds,
+            outputs_view: OutputsView::Columns,
             button_labels: ButtonLabels::TextAndSymbols,
             strip_layouts: BTreeMap::new(),
             compact_layouts: BTreeMap::new(),
@@ -541,6 +545,14 @@ pub enum ButtonLabels {
     #[default]
     TextAndSymbols,
     Symbols,
+}
+
+/// The outputs tab as columns of settings, or as the picture of which input reaches which output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum OutputsView {
+    #[default]
+    Columns,
+    SignalPath,
 }
 
 /// How delays are shown and typed: in time, or as the distance sound travels in it.

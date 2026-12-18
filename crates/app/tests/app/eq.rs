@@ -1189,8 +1189,13 @@ fn an_import_keeps_what_changed_in_untouched_bands_meanwhile() {
     // A reconnect reads the container at once; its own poll is slow.
     let reads_before = boost_reads(&simulator);
     simulator.inject(Fault::CloseConnection);
-    wait_until(&mut harness, "the boost read anew", |_| {
+    // Until the lists are read in the new connection the import waits for them.
+    wait_until(&mut harness, "the EQ read anew", |harness| {
         boost_reads(&simulator) > reads_before
+            && !harness
+                .get_by_role_and_label(Role::Button, texts::WRITE_PRESET.get())
+                .accesskit_node()
+                .is_disabled()
     });
     harness.run_steps(4);
     harness

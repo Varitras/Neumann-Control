@@ -1,7 +1,7 @@
 //! The EQ windows on the app side: which are open, what they show, and the band writes they
 //! ask for, which go through the write policy like every other write.
 
-use eframe::egui::{Color32, Context, Id, Vec2, ViewportId};
+use eframe::egui::{Color32, Context, Id, Vec2, ViewportCommand, ViewportId};
 use neumann_control_core::catalog::{Catalog, EqContainer, EQ_TYPES};
 use neumann_control_core::settings::{CrossoverGuard, EqPreset};
 use neumann_control_core::ssc::wire::SscPath;
@@ -76,6 +76,45 @@ pub(super) struct EqWindow {
     pub(super) import: Option<PendingImport>,
     /// What the last export did, line by line.
     pub(super) file_report: Vec<String>,
+    /// To be brought to the front in the next frame.
+    focus: bool,
+}
+
+impl EqWindow {
+    fn new(key: SpeakerKey) -> EqWindow {
+        EqWindow {
+            key,
+            output: 0,
+            container: 0,
+            band: 0,
+            refusal: None,
+            asking_reset: None,
+            compared: Vec::new(),
+            candidates: Vec::new(),
+            preset: None,
+            import: None,
+            file_report: Vec::new(),
+            focus: false,
+        }
+    }
+
+    /// Shows `container` of `output`; what belonged to the one shown before (the chosen band,
+    /// a reset being asked about, a refusal) goes.
+    fn select(&mut self, output: usize, container: usize) {
+        (self.output, self.container, self.band) = (output, container, 0);
+        self.asking_reset = None;
+        self.refusal = None;
+    }
+
+    /// `select` from outside the window, unless a preset or import waits for confirmation: it
+    /// is planned for the container it was opened on. True when the window now shows it.
+    fn steer(&mut self, output: usize, container: usize) -> bool {
+        if self.preset.is_some() || self.import.is_some() {
+            return false;
+        }
+        self.select(output, container);
+        true
+    }
 }
 
 /// A filter file read for import, shown before it is written.
@@ -114,19 +153,32 @@ impl NeumannApp {
         if self.eq_windows.iter().any(|window| window.key == key) {
             return;
         }
-        self.eq_windows.push(EqWindow {
-            key,
-            output: 0,
-            container: 0,
-            band: 0,
-            refusal: None,
-            asking_reset: None,
-            compared: Vec::new(),
-            candidates: Vec::new(),
-            preset: None,
-            import: None,
-            file_report: Vec::new(),
+        self.eq_windows.push(EqWindow::new(key));
+    }
+
+    /// The speaker's EQ window, opened or brought to the front, on the container at
+    /// `container`; a container the model does not have leaves the choice as it is.
+    pub(super) fn open_eq_on(&mut self, key: SpeakerKey, container: &SscPath) {
+        self.open_eq(key.clone());
+        let catalog = Catalog::embedded();
+        let found = self.speaker_of(&key).and_then(|speaker| {
+            outputs_of(catalog, speaker.product())
+                .iter()
+                .enumerate()
+                .find_map(|(output, (_, containers))| {
+                    containers
+                        .iter()
+                        .position(|shown| shown.path == *container)
+                        .map(|place| (output, place))
+                })
         });
+        let Some(window) = self.eq_windows.iter_mut().find(|window| window.key == key) else {
+            return;
+        };
+        window.focus = true;
+        if let Some((output, place)) = found {
+            window.steer(output, place);
+        }
     }
 
     /// Every open window, each drawn in its own viewport; a window whose speaker is gone closes.
@@ -166,6 +218,9 @@ impl NeumannApp {
             return Vec::new();
         };
         let viewport = ViewportId::from_hash_of(id);
+        if std::mem::take(&mut self.eq_windows[index].focus) {
+            context.send_viewport_cmd_to(viewport, ViewportCommand::Focus);
+        }
         let size = Vec2::from(eq_window::EQ_WINDOW_SIZE);
         let opening = self.opening(context, viewport, WindowKind::Eq, index, size);
         let window = &self.eq_windows[index];
@@ -529,16 +584,8 @@ impl NeumannApp {
         let window = &mut self.eq_windows[index];
         match action {
             EqAction::Close => {}
-            EqAction::Output(output) => {
-                (window.output, window.container, window.band) = (output, 0, 0);
-                window.asking_reset = None;
-                window.refusal = None;
-            }
-            EqAction::Container(container) => {
-                (window.container, window.band) = (container, 0);
-                window.asking_reset = None;
-                window.refusal = None;
-            }
+            EqAction::Output(output) => window.select(output, 0),
+            EqAction::Container(container) => window.select(window.output, container),
             EqAction::ResetAsk(kind) => window.asking_reset = Some(kind),
             EqAction::ResetCancel => window.asking_reset = None,
             EqAction::ResetConfirm => {
@@ -1053,5 +1100,31 @@ mod tests {
             (&right, "audio/out/eq2/gain"),
         ]);
         assert!(!is_eq_entry_of(&both, &left, catalog));
+    }
+
+    /// A preset or import waiting for confirmation is planned for the container it was opened
+    /// on; a click in the signal path switched the container under it, and the confirmation
+    /// wrote another EQ.
+    #[test]
+    fn a_waiting_dialog_keeps_its_container() {
+        let mut window = EqWindow::new(key("SIM1"));
+        window.preset = Some(EqPresetDialog::Load {
+            selected: None,
+            deleting: false,
+        });
+        assert!(!window.steer(2, 1));
+        assert_eq!((window.output, window.container), (0, 0));
+        window.preset = None;
+        window.import = Some(PendingImport {
+            file: "filter.txt".to_owned(),
+            imported: None,
+            notes: Vec::new(),
+            refusal: None,
+        });
+        assert!(!window.steer(2, 1));
+        assert_eq!((window.output, window.container), (0, 0));
+        window.import = None;
+        assert!(window.steer(2, 1));
+        assert_eq!((window.output, window.container), (2, 1));
     }
 }

@@ -230,11 +230,18 @@ fn before_from(source: &Change, change: &Change, open: &mut Vec<usize>) -> Optio
     Some(Value::Array(before))
 }
 
-/// Whether the speaker's latest value (`SpeakerState::latest`) is another than the change
-/// wrote. A value it has not reported is no reason to ask: the write policy decides about that
-/// speaker anyway.
-pub fn changed_since(change: &Change, latest: Option<&Value>, step: Option<f64>) -> bool {
-    latest.is_some_and(|latest| !same_value(latest, &change.after, step))
+/// Whether the speaker's latest value (`SpeakerState::latest`) is another than the change at
+/// `index` of an entry's `changes` wrote, where no later change of the entry wrote over it. A
+/// value it has not reported is no reason to ask: the write policy decides about that speaker
+/// anyway.
+pub fn changed_since(
+    changes: &[Change],
+    index: usize,
+    latest: Option<&Value>,
+    step: Option<f64>,
+) -> bool {
+    let left = left_by_later(changes, index);
+    is_given(&left) && latest.is_some_and(|latest| !same_value(latest, &left, step))
 }
 
 /// Why an entry without an open change is closed.
@@ -301,6 +308,33 @@ pub fn merged(base: Option<&Value>, written: &Value) -> Value {
         }
     });
     Value::Array(entries.collect())
+}
+
+/// What the change at `index` still says once the later open changes of its entry to the same
+/// setting were written: `null` where they gave a value, `null` altogether for a value that is
+/// not an array or does not line up. One action can write a setting twice (a held field and a
+/// click on its neighbour), and only what the last write left is to be found on the speaker.
+fn left_by_later(changes: &[Change], index: usize) -> Value {
+    let change = &changes[index];
+    let later = changes[index + 1..].iter().filter(|later| {
+        is_open(later) && later.speaker == change.speaker && later.path == change.path
+    });
+    later.fold(change.after.clone(), |left, later| {
+        let (Some(left), Some(given)) = (left.as_array(), later.after.as_array()) else {
+            return Value::Null;
+        };
+        if left.len() != given.len() {
+            return Value::Null;
+        }
+        let entries = left
+            .iter()
+            .zip(given)
+            .map(|(left, given)| match given.is_null() {
+                true => left.clone(),
+                false => Value::Null,
+            });
+        Value::Array(entries.collect())
+    })
 }
 
 /// The part of `before` that `after` overwrites, in the same `null` form, so taking a band
@@ -535,10 +569,29 @@ mod tests {
 
     #[test]
     fn a_change_counts_as_changed_since_only_when_the_speaker_reports_another_value() {
-        let written = change(Some(json!(80.0)), json!(84.0));
-        assert!(!changed_since(&written, Some(&json!(84)), Some(0.5)));
-        assert!(changed_since(&written, Some(&json!(78.0)), Some(0.5)));
-        assert!(!changed_since(&written, None, Some(0.5)));
+        let written = [change(Some(json!(80.0)), json!(84.0))];
+        assert!(!changed_since(&written, 0, Some(&json!(84)), Some(0.5)));
+        assert!(changed_since(&written, 0, Some(&json!(78.0)), Some(0.5)));
+        assert!(!changed_since(&written, 0, None, Some(0.5)));
+    }
+
+    /// Only what the last write of one action to a setting left is on the speaker: the first
+    /// write is not "changed since" for the second.
+    #[test]
+    fn a_change_written_over_in_its_own_entry_is_compared_where_it_still_counts() {
+        let mix = [
+            change(Some(json!([-100.0, -6.0])), json!([0.0, -6.0])),
+            change(Some(json!([0.0, -6.0])), json!([0.0, -6.5])),
+        ];
+        let now = json!([0.0, -6.5]);
+        assert!(!changed_since(&mix, 0, Some(&now), Some(0.5)));
+        assert!(!changed_since(&mix, 1, Some(&now), Some(0.5)));
+        let bands = [
+            change(Some(json!([1.0, 2.0])), json!([5.0, null])),
+            change(Some(json!([5.0, 2.0])), json!([null, 6.0])),
+        ];
+        assert!(changed_since(&bands, 0, Some(&json!([9.0, 6.0])), None));
+        assert!(!changed_since(&bands, 0, Some(&json!([5.0, 6.0])), None));
     }
 
     #[test]

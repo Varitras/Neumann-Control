@@ -558,6 +558,10 @@ impl SpeakerState {
                 self.identity = Some(identity);
                 self.status = Status::Connected;
                 self.unreachable_since = None;
+                // A write the lost connection never answered may have changed a list. A mix is
+                // written whole, so switching one input would send the other's old entry back:
+                // until it is read again a list is unknown. A single value is written whole.
+                self.values.retain(|_, value| !value.is_array());
                 self.set_message(None, MessageSource::Connection);
                 self.link.connected(now);
                 self.clips.start(now);
@@ -885,6 +889,30 @@ mod tests {
                 .channel(MeterSide::Input, 1)
                 .map(|clips| clips.count),
             Some(1)
+        );
+    }
+
+    /// The speaker may have taken a write whose answer the lost connection never brought; a
+    /// list kept from before would be the base of the next element written and send its old
+    /// entries back. After a new connection a list is known again only once it is read.
+    #[test]
+    fn a_list_from_a_lost_connection_is_no_base_for_writes() {
+        let mix = "audio/out2/mixer/levels";
+        let mut speaker = state();
+        speaker.apply(Event::Connected(identity("left", "KH 750 DSP")), 0.0);
+        speaker.apply(value_event(mix, json!([0.0, -100.0])), 1.0);
+        speaker.apply(value_event(paths::OUTPUT_LEVEL, json!(84.0)), 1.0);
+        speaker.apply(Event::Unreachable("gone".to_owned()), 2.0);
+        speaker.apply(Event::Connected(identity("left", "KH 750 DSP")), 3.0);
+        assert_eq!(speaker.latest(&paths::path(mix)), None);
+        assert_eq!(
+            speaker.latest(&paths::path(paths::OUTPUT_LEVEL)),
+            Some(&json!(84.0))
+        );
+        speaker.apply(value_event(mix, json!([-100.0, -100.0])), 4.0);
+        assert_eq!(
+            speaker.latest(&paths::path(mix)),
+            Some(&json!([-100.0, -100.0]))
         );
     }
 

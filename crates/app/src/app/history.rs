@@ -271,11 +271,13 @@ impl NeumannApp {
         entry
             .changes
             .iter()
-            .filter(|change| is_open(change))
-            .filter_map(move |change| {
+            .enumerate()
+            .filter(|(_, change)| is_open(change))
+            .filter_map(move |(index, change)| {
                 let latest = self.latest(change);
                 let step = paths::catalog_entry(catalog, &change.path).and_then(|entry| entry.step);
-                let now = latest.filter(|_| changed_since(change, latest, step))?;
+                let changed = changed_since(&entry.changes, index, latest, step);
+                let now = latest.filter(|_| changed)?;
                 Some((change, now))
             })
     }
@@ -437,14 +439,17 @@ impl NeumannApp {
             .map(|change| change.speaker.clone())
             .collect();
         // As forward: EQ bands go off first and on last, so no prefix sounds a mixed band.
+        // Within a stage newest first: of two writes to one setting the older one's value
+        // before is the one to end with.
         let mut order: Vec<(usize, &Change)> = entry.changes.iter().enumerate().collect();
-        order.sort_by_key(|(_, change)| {
-            change
+        order.sort_by_key(|(index, change)| {
+            let stage = change
                 .before
                 .as_ref()
                 .map_or(WriteStage::Between, |before| {
                     take_back_rank(&change.path, before, &change.after)
-                })
+                });
+            (stage, std::cmp::Reverse(*index))
         });
         for (index, change) in order {
             if !is_open(change) {

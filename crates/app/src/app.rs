@@ -871,6 +871,8 @@ impl NeumannApp {
             tab: self.panels[panel].tab,
             wall_now,
             clip_line: clip_line.as_deref(),
+            outputs_view: self.settings.desk.outputs_view,
+            meter_floor: self.settings.desk.meter_floor.db(),
         };
         // A copy: the speaker's state is borrowed meanwhile; it goes back when it changed.
         let mut group = group_copy;
@@ -910,6 +912,10 @@ impl NeumannApp {
         if let Some(linkable) = response.copy_to_group {
             self.copy_to_group(index, linkable, catalog, &ids, now);
         }
+        if let Some(view) = response.outputs_view {
+            self.settings.desk.outputs_view = view;
+            self.save_settings();
+        }
         if response.reset_clips {
             self.speakers[index].state.clips.clear(now);
         }
@@ -924,6 +930,9 @@ impl NeumannApp {
         let key = speaker.key.clone();
         if response.open_eq {
             self.open_eq(key.clone());
+        }
+        if let Some(container) = &response.open_eq_on {
+            self.open_eq_on(key.clone(), container);
         }
         if response.save_preset {
             self.open_preset_save(key.clone());

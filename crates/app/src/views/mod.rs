@@ -27,6 +27,7 @@ pub mod preset_dialog;
 pub mod remove_speaker;
 pub mod scan_choice;
 pub mod settings_dialog;
+pub mod signal_path;
 pub mod start;
 pub mod strip;
 mod strip_drop;

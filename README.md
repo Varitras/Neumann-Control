@@ -43,6 +43,8 @@ strips on a desk, with level faders, meters, groups and a master.
   happened in the last two hours: warnings, standby and times the speaker could not be reached.
 - **Clips counted**: a meter shows how often it clipped since you last reset the count, and one
   list shows every clip of all speakers with its time.
+- **The signal path** as a picture, in place of the columns if you like: which input reaches which
+  output, and a click on a part opens its settings, its EQ or (on the KH 750) its crossover.
 - **Groups and a master**: move or mute several speakers at once, and link settings within a
   group.
 - **EQ** in a window of its own: a computed response graph and a table of the bands.
@@ -265,6 +267,42 @@ Each output also has **Input mix**, one field per input (Input A, Input B, −10
 much of each input that output plays. By default the KH 750 plays input A on output A, input B
 on output B and both on its own woofer. **Mute persist** is the speaker's own setting of that
 name; what it does has not been measured.
+
+The **Outputs** tab has a switch **View: Columns | Signal path**. The choice is kept for the
+next start and holds for every speaker; **Columns** is the tab as described above. **Signal
+path** shows:
+
+- inputs A and B on the left with their source and level, the outputs on the right with their
+  delay (or **muted**) and, where the speaker reports one, their level: on the KH 750 outputs A,
+  B and **Subwoofer** (its own woofer), on other models one **Output**,
+- a line for every input an output plays; one turned down carries its dB, one that is off has no
+  line; while the speaker has not reported an output's mix, its Σ shows **?**,
+- in front of each output a Σ where its inputs meet, and then its stages:
+  - on the KH 750 in the order of Neumann's block diagram: on A and B **EQ**, **Phase**, **FIR**,
+    **Delay**, **Level**; on the woofer **EQ**, **Phase**, **Low cut**, **Delay**, **Level**,
+    **Phase inversion**, **Limiter**. The level of A and B is greyed: the block diagram does not show
+    where it sits.
+  - on other models what the speaker has (**EQ**, **Delay**, **Level**, **Phase inversion**), all
+    greyed: no block diagram is known for them, so their order is not documented.
+
+Pointing at a mark or a line shows its value and what it is. Clicking:
+
+- an output box, **Delay**, **Level** or (on monitors) **Phase inversion** opens that output's settings
+  next to it: level, each input on or off and its share, delay, mute and, on monitors, phase
+  inversion; an input box opens where that input goes,
+- **EQ** opens the EQ window on that output's EQ 2,
+- a line opens, on the KH 750, the crossover of that input on that output, on other models the
+  output's settings,
+- **Limiter** (KH 750) switches to the **Device** tab with the temperature.
+
+While the EQ window has an EQ preset or an imported filter file open, it stays on that EQ; a click
+in the picture only brings the window to the front.
+
+On the KH 750, **Phase**, **Low cut** and **Phase inversion** are controls on the back of the speaker
+and cannot be set over the network; **FIR** has no setting the app knows. Changes made in the
+picture are the same writes as in the columns: they are checked the same way, can be undone, and
+the level and mute of the speaker's own output follow a group's linked settings. On models the
+app only reads, the settings are shown greyed.
 
 **All values…** opens a window of its own (Escape closes it) that lists every value the speaker
 reports in its own schema, with a path
