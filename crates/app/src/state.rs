@@ -558,9 +558,9 @@ impl SpeakerState {
                 self.identity = Some(identity);
                 self.status = Status::Connected;
                 self.unreachable_since = None;
-                // A write the lost connection never answered may have changed a list, and
-                // writing one element sends the whole list: until it is read again it is unknown,
-                // so no element is written over its old entries. A single value is written whole.
+                // A write the lost connection never answered may have changed a list. A mix is
+                // written whole, so switching one input would send the other's old entry back:
+                // until it is read again a list is unknown. A single value is written whole.
                 self.values.retain(|_, value| !value.is_array());
                 self.set_message(None, MessageSource::Connection);
                 self.link.connected(now);
