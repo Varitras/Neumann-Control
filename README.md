@@ -324,11 +324,11 @@ goes.
 
 **Trend (2 h)** on the **Device** tab shows what happened in this session, at most the last two
 hours. On models with a temperature (KH 750) a line shows it, with its highest and lowest value
-at the left and the current one at its end in °C. For every model the **State** band shows in red
-the times the speaker reported a warning, in the faded accent colour the times it was probably in
-standby, and
-in grey the times it could not be reached; pointing at the band shows the time and, during a
-warning, the speaker's own text for it. Below, **Events** lists them, newest first, with their
+at the left and the current one at its end in °C. For every model the **State** band shows in
+green the times the speaker was reachable, in red the times it reported a warning, in the faded
+accent colour the times it was probably in standby, and in grey the times it could not be
+reached; where it stays dark, nothing was recorded yet. Pointing at the band shows the time and,
+during a warning, the speaker's own text for it. Below, **Events** lists them, newest first, with their
 time and how long they lasted. A speaker in standby does not answer, so the app takes a gap for
 standby only when the speaker's standby countdown counted down to its last minute just before;
 any other gap counts as unreachable.

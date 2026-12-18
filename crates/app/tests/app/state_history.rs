@@ -80,4 +80,8 @@ fn a_speaker_back_after_a_gap_shows_unreachable_in_the_event_list() {
         .query_all_by_label(texts::STATE_UNREACHABLE.get())
         .count();
     assert_eq!(unreachable, 2, "legend and one event");
+    // Reachable is a colour of its own on the band, so the legend names it.
+    assert!(harness
+        .query_by_label(texts::STATE_REACHABLE.get())
+        .is_some());
 }

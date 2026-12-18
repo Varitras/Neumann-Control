@@ -10,7 +10,9 @@ use neumann_control_core::catalog::Conversion;
 
 use crate::display::converted;
 use crate::link::Link;
-use crate::state_history::{self, clock_at, event_rows, state_at, SpanKind, StateAt, StateSpan};
+use crate::state_history::{
+    self, clock_at, event_rows, reachable, state_at, SpanKind, StateAt, StateSpan,
+};
 use crate::texts;
 use crate::trend::{shown_span, whole_minutes, Trend, TrendPoint, TREND_WINDOW_SECONDS};
 use crate::ui_kit::theme::Tokens;
@@ -22,6 +24,8 @@ const STATE_BAND_RADIUS: f32 = 2.0;
 const MIN_SPAN_WIDTH: f32 = 3.0;
 /// The accent, faded, so standby reads as a quiet state beside the warning red.
 const STANDBY_OPACITY: f32 = 0.45;
+/// Reachable is the usual state: a quiet green, so warnings and gaps stand out against it.
+const REACHABLE_OPACITY: f32 = 0.45;
 const LEGEND_SWATCH: f32 = 10.0;
 const LEGEND_GAP: f32 = 8.0;
 const EVENTS_GAP: f32 = 6.0;
@@ -213,6 +217,13 @@ fn state_band(ui: &mut Ui, trends: &Trends, spans: &[StateSpan], start: f64, tok
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, STATE_BAND_RADIUS, tokens.clip_off);
     let axis = Axis { rect, start, now };
+    // Green where the speaker was known reachable; grey stays where nothing is known yet.
+    for (from, to) in reachable(trends.link, start) {
+        let left = axis.x(from);
+        let right = axis.x(to.unwrap_or(now)).max(left + MIN_SPAN_WIDTH);
+        let shape = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
+        painter.rect_filled(shape, 0.0, reachable_color(tokens));
+    }
     for span in spans {
         let left = axis.x(span.from);
         let right = axis.x(span.to.unwrap_or(now)).max(left + MIN_SPAN_WIDTH);
@@ -237,6 +248,10 @@ fn span_color(kind: &SpanKind, tokens: &Tokens) -> Color32 {
     }
 }
 
+fn reachable_color(tokens: &Tokens) -> Color32 {
+    tokens.connected.gamma_multiply(REACHABLE_OPACITY)
+}
+
 fn standby_color(tokens: &Tokens) -> Color32 {
     tokens.accent.gamma_multiply(STANDBY_OPACITY)
 }
@@ -258,6 +273,7 @@ fn held_text(held: &StateAt) -> String {
 fn legend(ui: &mut Ui, tokens: &Tokens) {
     ui.horizontal(|ui| {
         let entries = [
+            (reachable_color(tokens), texts::STATE_REACHABLE),
             (tokens.danger, texts::STATE_WARNING),
             (standby_color(tokens), texts::STATE_STANDBY),
             (tokens.unreachable, texts::STATE_UNREACHABLE),

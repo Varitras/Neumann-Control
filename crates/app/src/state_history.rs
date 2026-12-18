@@ -57,6 +57,19 @@ pub fn spans(link: &Trend<Link>, warnings: &Trend<Vec<String>>, start: f64) -> V
     spans
 }
 
+/// Where the speaker was reachable, from `start` on, as (from, until) with `None` while it
+/// still is; before the history begins nothing is known.
+pub fn reachable(link: &Trend<Link>, start: f64) -> Vec<(f64, Option<f64>)> {
+    let points: Vec<&TrendPoint<Link>> = link.points().collect();
+    points
+        .iter()
+        .enumerate()
+        .filter(|(_, point)| point.value == Some(Link::Reachable))
+        .map(|(index, point)| (point.time, points.get(index + 1).map(|next| next.time)))
+        .filter(|(_, to)| to.is_none_or(|to| to > start))
+        .collect()
+}
+
 fn push_in_window(
     spans: &mut Vec<StateSpan>,
     from: f64,
@@ -181,6 +194,25 @@ mod tests {
             kinds,
             [SpanKind::Warning(vec!["HOT".to_owned()]), SpanKind::Standby]
         );
+    }
+
+    /// The band is green only where the speaker was known reachable: not before the history
+    /// begins, not while it was unreachable or in standby.
+    #[test]
+    fn the_reachable_stretches_are_where_the_link_held_reachable() {
+        let link = link_of(&[
+            (10.0, Link::Reachable),
+            (40.0, Link::Unreachable),
+            (60.0, Link::Reachable),
+            (80.0, Link::Standby),
+            (90.0, Link::Reachable),
+        ]);
+        assert_eq!(
+            reachable(&link, 50.0),
+            vec![(60.0, Some(80.0)), (90.0, None)]
+        );
+        assert_eq!(reachable(&link, 0.0)[0], (10.0, Some(40.0)));
+        assert!(reachable(&Trend::default(), 0.0).is_empty());
     }
 
     #[test]
