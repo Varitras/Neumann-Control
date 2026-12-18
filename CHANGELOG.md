@@ -23,6 +23,12 @@
   with moving meters there and kept most of the processor busy; now the app is about as fast as
   with a graphics card (measured with four simulated speakers).
 
+### Fixed
+
+- When Windows could not set up the drawing area of the app's window again, for example after the
+  window had been minimized for a long time, the app crashed. It now sets the area up anew
+  instead.
+
 ## [0.2.34] - 2026-12-10
 
 ### Added

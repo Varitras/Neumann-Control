@@ -25,6 +25,9 @@ mod setup;
 // Not part of egui.
 #[cfg(feature = "winit")]
 mod shown;
+// Not part of egui.
+#[cfg(feature = "winit")]
+mod caught;
 
 pub use renderer::*;
 pub use setup::{
