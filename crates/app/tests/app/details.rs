@@ -179,13 +179,17 @@ fn an_announced_model_gives_no_write_controls_or_model_rows() {
     assert!(harness.query_by_label(LOGO_LABEL).is_none());
 }
 
-/// The history shows the temperature; a model without one (KH 120 II) gets no history section.
+/// Every model has the history; the temperature line only the one that reports a temperature.
 #[test]
-fn the_history_is_shown_only_for_a_model_with_a_temperature() {
+fn the_history_is_shown_for_every_model_and_the_temperature_where_reported() {
     let title = texts::trends_title(neumann_control_app::trend::TREND_WINDOW_SECONDS);
     let (_monitor, _directory, monitor_panel) =
         speaker_with_panel(SimulatedModel::Kh120Ii, PanelTab::Device);
-    assert!(monitor_panel.query_by_label_contains(&title).is_none());
+    assert!(monitor_panel.query_by_label_contains(&title).is_some());
+    let temperature = texts::temperature_trend("");
+    assert!(monitor_panel
+        .query_by_label_contains(&temperature)
+        .is_none());
     let (_subwoofer, _directory, subwoofer_panel) =
         speaker_with_panel(SimulatedModel::Kh750, PanelTab::Device);
     assert!(subwoofer_panel.query_by_label_contains(&title).is_some());
@@ -762,7 +766,7 @@ fn the_panel_shows_the_temperature_trend_of_a_kh750() {
             .next()
             .is_some()
     });
-    harness.get_by_label(texts::WARNING_TREND.get());
+    harness.get_by_label(texts::STATE_TREND.get());
 }
 
 /// The temperature line carries its lowest, highest and current value in °C.

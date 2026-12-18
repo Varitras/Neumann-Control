@@ -9,6 +9,7 @@ use neumann_control_core::catalog::Catalog;
 use neumann_control_core::mask::mask_serial;
 use neumann_control_core::settings::{ColorChoice, Linkable};
 use neumann_control_core::speaker::Command;
+use time::OffsetDateTime;
 
 use super::color_choice;
 use super::details;
@@ -64,6 +65,8 @@ pub struct PanelView<'a> {
     pub groups: &'a GroupChoice<'a>,
     pub layout: Option<&'a StripLayout>,
     pub tab: PanelTab,
+    /// The wall clock now, for the clock times of the state history.
+    pub wall_now: time::OffsetDateTime,
 }
 
 /// The groups the speaker could be in, which one it is in, and what that group links; the
@@ -143,7 +146,7 @@ fn contents(
             other => {
                 let details = details::show(ui, speaker, catalog, view.layout, other);
                 if other == PanelTab::Device {
-                    device_trend(ui, speaker, catalog);
+                    device_trend(ui, speaker, catalog, view.wall_now);
                 }
                 PanelResponse {
                     commands: details.commands,
@@ -157,14 +160,12 @@ fn contents(
     response
 }
 
-/// The temperature and warnings of the trend window, under the device's own facts.
-fn device_trend(ui: &mut Ui, speaker: &SpeakerState, catalog: &Catalog) {
-    // Without a temperature only the warnings would be left, which the LEDs show.
-    let trends = trends_of(ui, speaker, catalog);
-    if trends.temperature.is_some() {
-        ui.separator();
-        trends::show(ui, &trends);
-    }
+/// The temperature, if the model reports one, and the state history of the trend window,
+/// under the device's own facts.
+fn device_trend(ui: &mut Ui, speaker: &SpeakerState, catalog: &Catalog, wall_now: OffsetDateTime) {
+    let trends = trends_of(ui, speaker, catalog, wall_now);
+    ui.separator();
+    trends::show(ui, &trends);
 }
 
 /// The panel's own controls and the device name.
@@ -222,7 +223,12 @@ fn overview(
 }
 
 /// The speaker's trends; the temperature only where the catalog lists it for the model.
-fn trends_of<'a>(ui: &Ui, speaker: &'a SpeakerState, catalog: &'a Catalog) -> Trends<'a> {
+fn trends_of<'a>(
+    ui: &Ui,
+    speaker: &'a SpeakerState,
+    catalog: &'a Catalog,
+    wall_now: OffsetDateTime,
+) -> Trends<'a> {
     let path = paths::path(paths::TEMPERATURE);
     let temperature = catalog
         .entries_for(speaker.product())
@@ -239,6 +245,8 @@ fn trends_of<'a>(ui: &Ui, speaker: &'a SpeakerState, catalog: &'a Catalog) -> Tr
         now: ui.input(|input| input.time),
         temperature,
         warnings: &speaker.warnings,
+        link: speaker.link.trend(),
+        wall_now,
     }
 }
 

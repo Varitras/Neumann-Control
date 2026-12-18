@@ -854,6 +854,7 @@ impl NeumannApp {
             groups: &choice,
             layout: layout.as_ref(),
             tab: self.panels[panel].tab,
+            wall_now: local_now(),
         };
         // A copy: the speaker's state is borrowed meanwhile; it goes back when it changed.
         let mut group = group_copy;

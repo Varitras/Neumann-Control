@@ -2,17 +2,34 @@
 //! as a bar, over the last two hours; hovering shows how long ago and what was read.
 
 use eframe::egui::{
-    self, pos2, vec2, Align2, Color32, FontId, Rect, RichText, Role, Sense, Stroke, Ui, WidgetInfo,
+    self, pos2, vec2, Align2, Color32, FontId, Grid, Rect, RichText, Role, Sense, Stroke, Ui, Vec2,
+    WidgetInfo,
 };
 use neumann_control_core::catalog::Conversion;
 
 use crate::display::converted;
+use crate::link::Link;
+use crate::state_history::{self, clock_at, state_at, SpanKind, StateAt, StateSpan};
 use crate::texts;
 use crate::trend::{shown_span, whole_minutes, Trend, TrendPoint, TREND_WINDOW_SECONDS};
 use crate::ui_kit::theme::Tokens;
 
 const LINE_HEIGHT: f32 = 48.0;
-const BAR_HEIGHT: f32 = 8.0;
+const STATE_BAND_HEIGHT: f32 = 14.0;
+const STATE_BAND_RADIUS: f32 = 2.0;
+/// A warning of one poll still gets a visible mark.
+const MIN_SPAN_WIDTH: f32 = 3.0;
+/// The accent, faded, so standby reads as a quiet state beside the warning red.
+const STANDBY_OPACITY: f32 = 0.45;
+const LEGEND_SWATCH: f32 = 10.0;
+const LEGEND_GAP: f32 = 8.0;
+const EVENTS_GAP: f32 = 6.0;
+const EVENTS_ID: &str = "state_events";
+const EVENTS_SPACING: [f32; 2] = [14.0, 3.0];
+/// The newest events; older ones fall out of the two-hour window anyway.
+const EVENT_ROWS: usize = 8;
+/// An event this long shows its end too, a shorter one only its start.
+const RANGE_FROM_SECONDS: f64 = 300.0;
 const LINE_WIDTH: f32 = 1.5;
 /// Keeps the lowest and highest reading off the frame.
 const LINE_MARGIN: f32 = 6.0;
@@ -27,6 +44,9 @@ pub struct Trends<'a> {
     /// `None` for a model without a temperature.
     pub temperature: Option<TemperatureTrend<'a>>,
     pub warnings: &'a Trend<Vec<String>>,
+    pub link: &'a Trend<Link>,
+    /// The wall clock at `now`, for the clock times of the band and the events.
+    pub wall_now: time::OffsetDateTime,
 }
 
 pub struct TemperatureTrend<'a> {
@@ -44,13 +64,15 @@ pub fn show(ui: &mut Ui, trends: &Trends) {
         .temperature
         .as_ref()
         .filter(|temperature| !temperature.trend.is_empty());
-    if temperature.is_none() && trends.warnings.is_empty() {
+    let recorded = !trends.warnings.is_empty() || !trends.link.is_empty();
+    if temperature.is_none() && !recorded {
         ui.weak(texts::NO_TREND_VALUES);
         return;
     }
     let first = [
         temperature.and_then(|temperature| temperature.trend.first_time()),
         trends.warnings.first_time(),
+        trends.link.first_time(),
     ]
     .into_iter()
     .flatten()
@@ -60,13 +82,17 @@ pub fn show(ui: &mut Ui, trends: &Trends) {
     if let Some(temperature) = temperature {
         temperature_line(ui, temperature, start, trends.now, &tokens);
     }
-    warning_bar(ui, trends.warnings, start, trends.now, &tokens);
+    let state_spans = state_history::spans(trends.link, trends.warnings, start);
+    ui.label(texts::STATE_TITLE);
+    state_band(ui, trends, &state_spans, start, &tokens);
     ui.horizontal(|ui| {
         ui.small(RichText::new(texts::trend_start(span)).weak());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.small(RichText::new(texts::TREND_NOW).weak());
         });
     });
+    legend(ui, &tokens);
+    event_list(ui, trends, &state_spans);
 }
 
 /// Where a time lies on the trend's x axis.
@@ -182,36 +208,109 @@ fn temperature_line(
     }
 }
 
-fn warning_bar(ui: &mut Ui, trend: &Trend<Vec<String>>, start: f64, now: f64, tokens: &Tokens) {
+/// Warnings, standby and unreachable on one band; hovering tells the clock time and what held.
+fn state_band(ui: &mut Ui, trends: &Trends, spans: &[StateSpan], start: f64, tokens: &Tokens) {
+    let now = trends.now;
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, BAR_HEIGHT), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, STATE_BAND_HEIGHT), Sense::hover());
     let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, STATE_BAND_RADIUS, tokens.clip_off);
     let axis = Axis { rect, start, now };
-    let points: Vec<&TrendPoint<Vec<String>>> = trend.points().collect();
-    for (point, (from, to)) in points.iter().zip(spans(&points, now)) {
-        let color: Option<Color32> = match &point.value {
-            Some(active) if !active.is_empty() => Some(tokens.danger),
-            Some(_) => Some(tokens.clip_off),
-            None => None,
-        };
-        let Some(color) = color else {
-            continue;
-        };
-        let span = Rect::from_min_max(
-            pos2(axis.x(from), rect.top()),
-            pos2(axis.x(to), rect.bottom()),
-        );
-        painter.rect_filled(span, 0.0, color);
+    for span in spans {
+        let left = axis.x(span.from);
+        let right = axis.x(span.to.unwrap_or(now)).max(left + MIN_SPAN_WIDTH);
+        let shape = Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
+        painter.rect_filled(shape, 0.0, span_color(&span.kind, tokens));
     }
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, texts::WARNING_TREND.get()));
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, texts::STATE_TREND.get()));
     if let Some(pointer) = response.hover_pos() {
         let time = axis.time(pointer.x);
-        let text = reading_text(trend, time, |active| match active.is_empty() {
-            true => texts::NO_WARNING.get().to_owned(),
-            false => active.join(", "),
-        });
-        response.on_hover_text(texts::trend_hover(minutes_ago(now, time), &text));
+        let held = state_at(trends.link, trends.warnings, time);
+        let clock = clock_text(trends, time);
+        let hover = texts::state_hover(&clock, minutes_ago(now, time), &held_text(&held));
+        response.on_hover_text(hover);
     }
+}
+
+fn span_color(kind: &SpanKind, tokens: &Tokens) -> Color32 {
+    match kind {
+        SpanKind::Warning(_) => tokens.danger,
+        SpanKind::Standby => standby_color(tokens),
+        SpanKind::Unreachable => tokens.unreachable,
+    }
+}
+
+fn standby_color(tokens: &Tokens) -> Color32 {
+    tokens.accent.gamma_multiply(STANDBY_OPACITY)
+}
+
+/// The warning texts where there are any, else the link state.
+fn held_text(held: &StateAt) -> String {
+    if !held.warnings.is_empty() {
+        return texts::state_warning(&held.warnings);
+    }
+    let text = match held.link {
+        Some(Link::Reachable) => texts::STATE_REACHABLE,
+        Some(Link::Standby) => texts::STATE_STANDBY,
+        Some(Link::Unreachable) => texts::STATE_UNREACHABLE,
+        None => texts::NOT_RECORDED_YET,
+    };
+    text.get().to_owned()
+}
+
+fn legend(ui: &mut Ui, tokens: &Tokens) {
+    ui.horizontal(|ui| {
+        let entries = [
+            (tokens.danger, texts::STATE_WARNING),
+            (standby_color(tokens), texts::STATE_STANDBY),
+            (tokens.unreachable, texts::STATE_UNREACHABLE),
+        ];
+        for (color, text) in entries {
+            let size = Vec2::splat(LEGEND_SWATCH);
+            let (swatch, _) = ui.allocate_exact_size(size, Sense::hover());
+            ui.painter().rect_filled(swatch, STATE_BAND_RADIUS, color);
+            ui.small(text);
+            ui.add_space(LEGEND_GAP);
+        }
+    });
+}
+
+/// The spans, newest first, at most `EVENT_ROWS`.
+fn event_list(ui: &mut Ui, trends: &Trends, spans: &[StateSpan]) {
+    if spans.is_empty() {
+        return;
+    }
+    ui.add_space(EVENTS_GAP);
+    ui.label(texts::STATE_EVENTS);
+    Grid::new(EVENTS_ID)
+        .num_columns(3)
+        .spacing(EVENTS_SPACING)
+        .striped(true)
+        .show(ui, |ui| {
+            for span in spans.iter().rev().take(EVENT_ROWS) {
+                let lasted = span.to.unwrap_or(trends.now) - span.from;
+                let from = clock_text(trends, span.from);
+                let to = span.to.map(|to| clock_text(trends, to));
+                let with_end = lasted >= RANGE_FROM_SECONDS;
+                ui.label(texts::event_time(&from, to.as_deref(), with_end));
+                ui.label(event_text(&span.kind));
+                ui.weak(texts::event_duration(lasted));
+                ui.end_row();
+            }
+        });
+}
+
+fn event_text(kind: &SpanKind) -> String {
+    match kind {
+        SpanKind::Warning(warnings) => texts::state_warning(warnings),
+        SpanKind::Standby => texts::STATE_STANDBY.get().to_owned(),
+        SpanKind::Unreachable => texts::STATE_UNREACHABLE.get().to_owned(),
+    }
+}
+
+fn clock_text(trends: &Trends, time: f64) -> String {
+    let clock = clock_at(trends.wall_now, trends.now, time);
+    texts::clock_minutes(clock.hour, clock.minute)
 }
 
 fn minutes_ago(now: f64, time: f64) -> u64 {

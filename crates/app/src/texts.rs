@@ -358,8 +358,14 @@ pub const PROTECT_CROSSOVERS: Text = Text::new(
 );
 pub const NO_TREND_VALUES: Text = Text::new("Noch keine Werte", "No values yet");
 pub const TREND_NOW: Text = Text::new("jetzt", "now");
-pub const WARNING_TREND: Text = Text::new("Warnungsverlauf", "Warning trend");
-pub const NO_WARNING: Text = Text::new("keine Warnung", "no warning");
+/// Names the state band for screen readers.
+pub const STATE_TREND: Text = Text::new("Zustandsverlauf", "State history");
+pub const STATE_TITLE: Text = Text::new("Zustand", "State");
+pub const STATE_WARNING: Text = Text::new("Warnung", "Warning");
+pub const STATE_REACHABLE: Text = Text::new("Erreichbar", "Reachable");
+pub const STATE_STANDBY: Text = Text::new("Standby (vermutlich)", "Standby (probably)");
+pub const STATE_UNREACHABLE: Text = Text::new("Nicht erreichbar", "Unreachable");
+pub const STATE_EVENTS: Text = Text::new("Ereignisse", "Events");
 pub const NOT_READ: Text = Text::new("nicht erreichbar", "not reachable");
 /// A trend's time before its first reading.
 pub const NOT_RECORDED_YET: Text = Text::new("noch nicht aufgezeichnet", "not recorded yet");
@@ -1164,11 +1170,48 @@ pub fn trend_range(low: &str, high: &str) -> String {
 }
 
 /// What a trend held at the hovered time.
-pub fn trend_hover(minutes_ago: u64, value: &str) -> String {
-    pick(
-        format!("vor {minutes_ago} min: {value}"),
-        format!("{minutes_ago} min ago: {value}"),
-    )
+pub fn trend_hover(minutes: u64, value: &str) -> String {
+    format!("{}: {value}", minutes_ago(minutes))
+}
+
+pub fn minutes_ago(minutes: u64) -> String {
+    pick(format!("vor {minutes} min"), format!("{minutes} min ago"))
+}
+
+/// A warning of the state history with the speaker's own texts.
+pub fn state_warning(warnings: &[String]) -> String {
+    format!("{}: {}", STATE_WARNING.get(), warnings.join(", "))
+}
+
+/// The state band's hover: "14:31 (vor 9 min) · Warnung: …".
+pub fn state_hover(clock: &str, minutes: u64, state: &str) -> String {
+    format!("{clock} ({}) · {state}", minutes_ago(minutes))
+}
+
+/// When an event of the state history happened: its start, its start and end, or since when
+/// it holds.
+pub fn event_time(from: &str, to: Option<&str>, with_end: bool) -> String {
+    match to {
+        None => pick(format!("seit {from}"), format!("since {from}")),
+        Some(to) if with_end => format!("{from}–{to}"),
+        Some(_) => from.to_owned(),
+    }
+}
+
+/// How long an event lasted: seconds under a minute, else whole minutes.
+pub fn event_duration(seconds: f64) -> String {
+    let whole_seconds = seconds.round() as u64;
+    if whole_seconds < SECONDS_PER_MINUTE {
+        return format!("{whole_seconds} s");
+    }
+    format!("{} min", whole_seconds / SECONDS_PER_MINUTE)
+}
+
+const SECONDS_PER_MINUTE: u64 = 60;
+
+/// "14:31", the hour and minute of a clock time.
+pub fn clock_minutes(hour: u8, minute: u8) -> String {
+    format!("{hour:02}:{minute:02}")
 }
 
 /// How far the Windows volume fader moved: "+10 %".
