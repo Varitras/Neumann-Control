@@ -3,9 +3,11 @@
 //! the output. Boxes, marks and routes are
 //! clickable; the editor next to a box writes through the same fields as the columns.
 
+use std::sync::Arc;
+
 use eframe::egui::{
-    self, epaint::CubicBezierShape, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Order,
-    Pos2, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
+    self, epaint::CubicBezierShape, Align2, Color32, CornerRadius, CursorIcon, FontId, Galley, Id,
+    Order, Pos2, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
 use neumann_control_core::catalog::{Catalog, Entry, Group};
 use neumann_control_core::ssc::wire::SscPath;
@@ -61,6 +63,8 @@ const CHIP_RADIUS: u8 = 4;
 const CHIP_MIN_GAP: f32 = 3.0;
 const MARK_SIZE: f32 = 11.0;
 const MARK_PADDING: Vec2 = Vec2::new(10.0, 4.0);
+/// Between a dB mark and the Σ its route leads into.
+const MARK_GAP: f32 = 4.0;
 const METER_HEIGHT: f32 = 4.0;
 /// Room right of the meter for its readout.
 const READOUT_ROOM: f32 = 52.0;
@@ -272,14 +276,22 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
         .iter()
         .map(|route| route_target(route, catalog, product))
         .collect();
+    let route_marks: Vec<Option<Mark>> = routes
+        .iter()
+        .map(|route| {
+            let points = route_points(&parts, route.input, route.socket);
+            route_mark(ui, route, points, share_entry)
+        })
+        .collect();
     let tip_of = |route: &Route, target: &Target| route_tip(route, target, share_entry, several);
-    for (route, target) in routes.iter().zip(&targets) {
+    for ((route, target), mark) in routes.iter().zip(&targets).zip(&route_marks) {
         let points = route_points(&parts, route.input, route.socket);
         let name = match target {
             Target::Eq(_) => texts::signal_route(route.input, name_of(route.socket)),
             _ => texts::signal_route_into(route.input, name_of(route.socket)),
         };
-        let hit = Rect::from_center_size(curve(points).sample(ROUTE_MARK_AT), ROUTE_TARGET);
+        let least = Rect::from_center_size(curve(points).sample(ROUTE_MARK_AT), ROUTE_TARGET);
+        let hit = mark.as_ref().map_or(least, |mark| least.union(mark.pill));
         let own = clickable(
             ui,
             hit,
@@ -339,7 +351,7 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
         (None, Some(Picked::Input(input))) => input == route.input,
         (None, Some(Picked::Output(socket))) => socket == route.socket,
     };
-    for route in &routes {
+    for (route, mark) in routes.iter().zip(&route_marks) {
         let lit = lights(route);
         let is_pointed = pointed == Some(*route);
         draw_route(
@@ -349,7 +361,7 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             route,
             lit,
             is_pointed,
-            share_entry,
+            mark.as_ref(),
         );
     }
     let about = About {
@@ -555,10 +567,10 @@ fn draw_route(
     route: &Route,
     lit: bool,
     pointed: bool,
-    share_entry: Option<&Entry>,
+    mark: Option<&Mark>,
 ) {
     let points = route_points(parts, route.input, route.socket);
-    let full = route.share_db == 0.0;
+    let full = mark.is_none();
     let width = match (pointed, full) {
         (true, _) => POINTED_ROUTE_WIDTH,
         (false, true) => FULL_ROUTE_WIDTH,
@@ -571,22 +583,51 @@ fn draw_route(
         Color32::TRANSPARENT,
         Stroke::new(width, color),
     ));
-    if full {
+    let Some(mark) = mark else {
         return;
+    };
+    let radius = CornerRadius::same(8);
+    painter.rect_filled(mark.pill, radius, paint.panel);
+    painter.rect_stroke(
+        mark.pill,
+        radius,
+        Stroke::new(1.0, color),
+        StrokeKind::Inside,
+    );
+    let text_at = mark.pill.center() - mark.galley.size() / 2.0;
+    painter.galley(text_at, mark.galley.clone(), paint.strong);
+}
+
+/// A lowered route's dB mark: its text and where it is painted, which is also where it is
+/// clicked.
+struct Mark {
+    pill: Rect,
+    galley: Arc<Galley>,
+}
+
+/// The mark of a route below 0 dB; a route at full level has none.
+fn route_mark(
+    ui: &Ui,
+    route: &Route,
+    points: [Pos2; 4],
+    share_entry: Option<&Entry>,
+) -> Option<Mark> {
+    if route.share_db == 0.0 {
+        return None;
     }
-    let galley = painter.layout_no_wrap(
+    let galley = ui.painter().layout_no_wrap(
         share_text(share_entry, route.share_db),
         FontId::proportional(MARK_SIZE),
-        paint.strong,
+        ui.visuals().strong_text_color(),
     );
     let pill = Rect::from_center_size(
         curve(points).sample(ROUTE_MARK_AT),
         galley.size() + MARK_PADDING,
     );
-    let radius = CornerRadius::same(8);
-    painter.rect_filled(pill, radius, paint.panel);
-    painter.rect_stroke(pill, radius, Stroke::new(1.0, color), StrokeKind::Inside);
-    painter.galley(pill.center() - galley.size() / 2.0, galley, paint.strong);
+    // A long value would reach into the Σ; the curve runs flat there, so the mark moves left.
+    let overlap = pill.right() - (points[3].x - MARK_GAP);
+    let pill = pill.translate(Vec2::new(-overlap.max(0.0), 0.0));
+    Some(Mark { pill, galley })
 }
 
 /// The line from Σ to a socket the marks sit on.
@@ -993,6 +1034,35 @@ mod tests {
             let circle = Rect::from_center_size(sum, Vec2::splat(2.0 * SUM_RADIUS));
             assert!(boxes.iter().all(|part| !part.intersects(circle)));
         }
+    }
+
+    /// The longest dB mark stays left of the Σ it leads into, on every route of both inputs.
+    #[test]
+    fn a_long_db_mark_ends_before_its_sum() {
+        let context = egui::Context::default();
+        let mut output = context.run_ui(Default::default(), |ui| {
+            let parts = layout(area(SIGNAL_PATH_MIN_WIDTH), &Socket::ALL);
+            let share = paths::catalog_entry(Catalog::embedded(), &Socket::Own.mix_path());
+            for input in 0..INPUTS {
+                for socket in Socket::ALL {
+                    let route = Route {
+                        input,
+                        socket,
+                        share_db: -99.5,
+                    };
+                    let points = route_points(&parts, input, socket);
+                    let mark = route_mark(ui, &route, points, share).expect("a mark");
+                    assert!(mark.galley.text().contains("99"), "{}", mark.galley.text());
+                    let sum = parts.sums[parts.place(socket)].x - SUM_RADIUS;
+                    assert!(
+                        mark.pill.right() < sum,
+                        "{input} {socket:?} {:?}",
+                        mark.pill
+                    );
+                }
+            }
+        });
+        output.textures_delta.clear();
     }
 
     #[test]

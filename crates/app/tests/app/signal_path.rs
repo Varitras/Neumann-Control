@@ -209,6 +209,30 @@ fn a_route_opens_its_crossover_also_in_an_open_eq_window() {
     assert!(harness.query_by_label(texts::CANCEL.get()).is_none());
 }
 
+/// A route's dB mark answers a click wherever it is painted: its edge lay beyond the small
+/// target, and a curve passing there opened another crossover.
+#[test]
+fn a_click_on_the_edge_of_a_db_mark_opens_its_route() {
+    let (_simulator, _directory, mut harness) = picture();
+    let route = texts::signal_route(1, socket_name(Socket::B));
+    let rect = harness.get_by_label(&route).rect();
+    assert!(rect.width() > 30.0, "the mark's target {rect:?}");
+    let edge = eframe::egui::pos2(rect.left() + 2.0, rect.center().y);
+    harness.hover_at(edge);
+    for pressed in [true, false] {
+        harness.event(eframe::egui::Event::PointerButton {
+            pos: edge,
+            button: eframe::egui::PointerButton::Primary,
+            pressed,
+            modifiers: eframe::egui::Modifiers::NONE,
+        });
+    }
+    harness.run_steps(2);
+    wait_until(&mut harness, "the crossover", |harness| {
+        selected(harness, socket_name(Socket::B)) && selected(harness, "Weiche B")
+    });
+}
+
 #[test]
 fn the_limiter_mark_shows_the_device_tab() {
     let (_simulator, _directory, mut harness) = picture();
