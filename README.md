@@ -269,8 +269,11 @@ on output B and both on its own woofer. **Mute persist** is the speaker's own se
 name; what it does has not been measured.
 
 The **Outputs** tab has a switch **View: Columns | Signal path**. The choice is kept for the
-next start and holds for every speaker; **Columns** is the tab as described above. **Signal
-path** shows:
+next start and holds for every speaker; **Columns** is the tab as described above.
+
+![The Outputs tab of a KH 750 as a signal path: inputs A and B on the left, lines to the three outputs, and the stages in front of each](docs/images/panel-signal-path.png)
+
+**Signal path** shows:
 
 - inputs A and B on the left with their source and level, the outputs on the right with their
   level setting in dB SPL (or **muted**), below it **Phase inverted** while the phase is inverted,
