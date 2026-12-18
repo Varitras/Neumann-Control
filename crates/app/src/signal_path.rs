@@ -9,7 +9,7 @@ use neumann_control_core::ssc::wire::SscPath;
 use serde_json::Value;
 
 use crate::panel_tabs::PanelTab;
-use crate::paths::{self, path};
+use crate::paths::path;
 use crate::state::SpeakerState;
 
 /// The inputs in the order of a mix list: entry 0 is input A, entry 1 input B (measured).
@@ -110,9 +110,12 @@ pub fn outputs(catalog: &Catalog, product: &str) -> Vec<Socket> {
     }
 }
 
-/// A switch on the back of the KH 750; the speaker refuses writes to it (measured).
+// The KH 750's controls on its back: read over the network, writes refused (measured).
+/// The SUBWOOFER PHASE switch.
 pub const PHASE_SWITCH: &str = "ui/subwoofer_phase";
+/// The low cut control.
 pub const LOW_CUT_SWITCH: &str = "ui/subwoofer_low_cut";
+/// The polarity switch, 0° or 180°.
 pub const POLARITY_SWITCH: &str = "ui/subwoofer_phase_inversion";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -298,11 +301,6 @@ pub fn muted(speaker: &SpeakerState, socket: Socket) -> Option<bool> {
     speaker.latest(&socket.mute_path())?.as_bool()
 }
 
-/// The text of `audio/in/current_input`, the source both inputs come from.
-pub fn source_path() -> SscPath {
-    path(paths::CURRENT_INPUT)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,7 +474,7 @@ mod tests {
     #[test]
     fn off_is_the_catalog_s_floor() {
         let catalog = Catalog::embedded();
-        let entry = paths::catalog_entry(catalog, &Socket::A.mix_path()).unwrap();
+        let entry = crate::paths::catalog_entry(catalog, &Socket::A.mix_path()).unwrap();
         assert_eq!(entry.min, Some(MIX_OFF_DB));
     }
 

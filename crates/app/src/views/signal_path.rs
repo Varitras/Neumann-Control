@@ -1,5 +1,6 @@
-//! The KH 750's outputs as a picture: inputs left, outputs right, a curve for every route its
-//! mixes open, a Σ per output and the stages before the socket. Boxes, marks and routes are
+//! A speaker's outputs as a picture: inputs left, outputs right (the KH 750's three, another
+//! model's one), a curve for every route its mixes open, a Σ per output and the stages before
+//! the output. Boxes, marks and routes are
 //! clickable; the editor next to a box writes through the same fields as the columns.
 
 use eframe::egui::{
@@ -23,8 +24,11 @@ use crate::texts;
 use crate::ui_kit::theme::Tokens;
 use crate::writes;
 
-/// Below this width the picture scrolls sideways instead of drawing its parts over each other.
+/// The narrowest the picture is drawn; where its marks need more (`required_width`), it is
+/// wider. A narrower panel scrolls it sideways.
 pub const SIGNAL_PATH_MIN_WIDTH: f32 = 700.0;
+/// Between a focused part and its focus frame.
+const FOCUS_GAP: f32 = 2.0;
 const PICTURE_HEIGHT: f32 = 206.0;
 const INPUT_BOX: Vec2 = Vec2::new(150.0, 56.0);
 const OUTPUT_BOX: Vec2 = Vec2::new(150.0, 56.0);
@@ -209,21 +213,36 @@ pub(super) fn show(
 
 fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalPathResponse {
     let mut response = SignalPathResponse::default();
-    let width = ui.available_width().max(SIGNAL_PATH_MIN_WIDTH);
-    let (area, _) = ui.allocate_exact_size(Vec2::new(width, PICTURE_HEIGHT), Sense::hover());
     let speaker: &SpeakerState = fields.speaker;
     let catalog = fields.catalog;
     let product = speaker.product();
     let sockets = signal_path::outputs(catalog, product);
     let several = sockets.len() > 1;
     let name_of = |socket: Socket| socket_name(socket, several);
+    let widest_lane = sockets
+        .iter()
+        .map(|socket| lane_width(ui, &shown_stages(*socket, speaker, catalog)))
+        .fold(0.0, f32::max);
+    let width = ui
+        .available_width()
+        .max(SIGNAL_PATH_MIN_WIDTH)
+        .max(required_width(widest_lane));
+    let (area, _) = ui.allocate_exact_size(Vec2::new(width, PICTURE_HEIGHT), Sense::hover());
     let parts = layout(area, &sockets);
     let routes = signal_path::routes(speaker, &sockets);
     let picked_id = Id::unique((PICKED_ID, place));
-    let mut picked: Option<Picked> = ui.data(|data| data.get_temp(picked_id)).flatten();
+    let frame = ui.ctx().cumulative_frame_nr();
+    // The choice belongs to the picture as it was just shown: after another tab or view, or
+    // with the panel reopened, it is gone.
+    let mut picked: Option<Picked> = ui
+        .data(|data| data.get_temp::<(Option<Picked>, u64)>(picked_id))
+        .filter(|(_, shown)| shown + 1 >= frame)
+        .and_then(|(picked, _)| picked);
+    let mut focused: Option<Rect> = None;
 
-    // Under everything else: what is left of the picture are the curves.
-    let background = ui.interact(area, Id::unique((place, "signal_routes")), Sense::click());
+    // Under everything else: what is left of the picture are the curves. Not a Tab stop: it
+    // has no name of its own; the routes' targets are.
+    let background = ui.interact(area, Id::unique((place, "signal_routes")), Sense::CLICK);
     let mut clicked_box = false;
     let mut hovered_box = None;
     let boxes = (0..INPUTS)
@@ -235,6 +254,9 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
     for (which, rect, name) in boxes {
         let clicked = clickable(ui, rect, Id::unique((place, "signal_box", which)), &name)
             .on_hover_cursor(CursorIcon::PointingHand);
+        if clicked.has_focus() {
+            focused = Some(rect);
+        }
         if clicked.hovered() {
             hovered_box = Some(which);
         }
@@ -246,10 +268,13 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
     let share_entry = paths::catalog_entry(catalog, &Socket::Own.mix_path());
     let mut pointed = None;
     let mut wishes = Vec::new();
-    let tip_of = |route: &Route| route_tip(route, share_entry, catalog, product, several);
-    for route in &routes {
+    let targets: Vec<Target> = routes
+        .iter()
+        .map(|route| route_target(route, catalog, product))
+        .collect();
+    let tip_of = |route: &Route, target: &Target| route_tip(route, target, share_entry, several);
+    for (route, target) in routes.iter().zip(&targets) {
         let points = route_points(&parts, route.input, route.socket);
-        let target = route_target(route, catalog, product);
         let name = match target {
             Target::Eq(_) => texts::signal_route(route.input, name_of(route.socket)),
             _ => texts::signal_route_into(route.input, name_of(route.socket)),
@@ -262,12 +287,15 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             &name,
         )
         .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(tip_of(route));
+        .on_hover_text(tip_of(route, target));
+        if own.has_focus() {
+            focused = Some(hit);
+        }
         if own.hovered() {
             pointed = Some(*route);
         }
         if own.clicked() {
-            wishes.push(target);
+            wishes.push(target.clone());
         }
     }
     let on_curve = background
@@ -276,12 +304,16 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
         .and_then(|pointer| pointed_route(&routes, &parts, pointer));
     if let Some(route) = on_curve {
         pointed = Some(route);
+        let at = routes
+            .iter()
+            .position(|known| *known == route)
+            .unwrap_or_default();
         if background.clicked() {
-            wishes.push(route_target(&route, catalog, product));
+            wishes.push(targets[at].clone());
         }
         background
             .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(tip_of(&route));
+            .on_hover_text(tip_of(&route, &targets[at]));
     }
 
     let focus = hovered_box.or(picked);
@@ -299,12 +331,16 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
         border: ui.visuals().widgets.noninteractive.bg_stroke,
         panel: ui.visuals().panel_fill,
     };
+    // A route under the pointer lights alone; else what the box under the pointer or the open
+    // editor belongs to.
+    let lights = |route: &Route| match (pointed, focus) {
+        (Some(pointed), _) => pointed == *route,
+        (None, None) => true,
+        (None, Some(Picked::Input(input))) => input == route.input,
+        (None, Some(Picked::Output(socket))) => socket == route.socket,
+    };
     for route in &routes {
-        let lit = match focus {
-            None => true,
-            Some(Picked::Input(input)) => input == route.input,
-            Some(Picked::Output(socket)) => socket == route.socket,
-        };
+        let lit = lights(route);
         let is_pointed = pointed == Some(*route);
         draw_route(
             &painter,
@@ -323,12 +359,13 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
         several,
     };
     for &socket in &sockets {
-        let lit = match focus {
-            None => true,
-            Some(Picked::Input(input)) => routes
+        let lit = match (pointed, focus) {
+            (Some(pointed), _) => pointed.socket == socket,
+            (None, None) => true,
+            (None, Some(Picked::Input(input))) => routes
                 .iter()
                 .any(|route| route.input == input && route.socket == socket),
-            Some(Picked::Output(chosen)) => chosen == socket,
+            (None, Some(Picked::Output(chosen))) => chosen == socket,
         };
         let color = paint.line(lit);
         let center = parts.sums[parts.place(socket)];
@@ -338,20 +375,45 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             Stroke::new(2.0, color),
         );
         painter.circle(center, SUM_RADIUS, paint.panel, Stroke::new(1.5, color));
+        // Without a mix of two numbers the sum is unknown, not "every input off".
+        let known = signal_path::mix(speaker, socket).is_some();
+        let sign = match known {
+            true => texts::SIGNAL_SUM,
+            false => texts::UNKNOWN_VALUE,
+        };
         painter.text(
             center,
             Align2::CENTER_CENTER,
-            texts::SIGNAL_SUM,
+            sign,
             FontId::proportional(12.0),
             paint.strong,
         );
+        if !known {
+            let unknown = texts::signal_mix_unknown(name_of(socket));
+            let circle = Rect::from_center_size(center, Vec2::splat(2.0 * SUM_RADIUS));
+            let response = ui.interact(
+                circle,
+                Id::unique((place, "signal_sum", socket)),
+                Sense::hover(),
+            );
+            response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &unknown));
+            response.on_hover_text(unknown);
+        }
         let lane = Lane {
             from: center.x + SUM_RADIUS,
             to: target.x,
             y: center.y,
             color,
         };
-        wishes.extend(marks(ui, &painter, &paint, &lane, &about, socket));
+        wishes.extend(marks(
+            ui,
+            &painter,
+            &paint,
+            &lane,
+            &about,
+            socket,
+            &mut focused,
+        ));
     }
     for wish in wishes {
         match wish {
@@ -363,9 +425,10 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             Target::Tab(tab) => response.tab = Some(tab),
         }
     }
+    let source_path = paths::path(paths::CURRENT_INPUT);
     let source = speaker
-        .latest(&signal_path::source_path())
-        .zip(paths::catalog_entry(catalog, &signal_path::source_path()))
+        .latest(&source_path)
+        .zip(paths::catalog_entry(catalog, &source_path))
         .map_or_else(
             || texts::UNKNOWN_VALUE.to_owned(),
             |(value, entry)| shown_value(entry, value),
@@ -426,7 +489,16 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             picked = None;
         }
     }
-    ui.data_mut(|data| data.insert_temp(picked_id, picked));
+    if let Some(rect) = focused {
+        let stroke = ui.visuals().selection.stroke;
+        painter.rect_stroke(
+            rect.expand(FOCUS_GAP),
+            CornerRadius::same(BOX_RADIUS),
+            stroke,
+            StrokeKind::Outside,
+        );
+    }
+    ui.data_mut(|data| data.insert_temp(picked_id, (picked, frame)));
     response
 }
 
@@ -459,26 +531,17 @@ impl Paint {
     }
 }
 
-fn route_tip(
-    route: &Route,
-    entry: Option<&Entry>,
-    catalog: &Catalog,
-    product: &str,
-    several: bool,
-) -> String {
+fn route_tip(route: &Route, target: &Target, entry: Option<&Entry>, several: bool) -> String {
     let share = share_text(entry, route.share_db);
     let name = socket_name(route.socket, several);
-    match route_target(route, catalog, product) {
+    match target {
         Target::Eq(_) => texts::signal_route_tip(route.input, name, &share),
         _ => texts::signal_route_into_tip(route.input, name, &share),
     }
 }
 
-/// A route's share as the editor's field shows it, or "aus" for a route that is off.
+/// A route's share as the editor's field shows it.
 fn share_text(entry: Option<&Entry>, share_db: f64) -> String {
-    if !passes(share_db) {
-        return texts::SIGNAL_INPUT_OFF.get().to_owned();
-    }
     entry.map_or_else(
         || texts::UNKNOWN_VALUE.to_owned(),
         |entry| shown_value(entry, &Value::from(share_db)),
@@ -543,6 +606,44 @@ struct About<'a> {
     several: bool,
 }
 
+/// The output's stages without those whose setting the speaker answered it does not have, as
+/// its editor leaves their fields out.
+fn shown_stages(socket: Socket, speaker: &SpeakerState, catalog: &Catalog) -> Vec<Stage> {
+    stages(socket, catalog, speaker.product())
+        .into_iter()
+        .filter(|stage| {
+            stage
+                .value
+                .as_ref()
+                .is_none_or(|path| !speaker.absent.contains(path))
+        })
+        .collect()
+}
+
+/// What the marks of `stages` need between Σ and the output: their labels with padding and
+/// the smallest gaps.
+fn lane_width(ui: &Ui, stages: &[Stage]) -> f32 {
+    let font = FontId::proportional(CHIP_SIZE);
+    let labels: f32 = stages
+        .iter()
+        .map(|stage| {
+            let name = texts::signal_stage_name(stage.kind).to_owned();
+            let width = ui
+                .painter()
+                .layout_no_wrap(name, font.clone(), Color32::PLACEHOLDER)
+                .size()
+                .x;
+            width + CHIP_PADDING.x
+        })
+        .sum();
+    labels + (stages.len() as f32 + 1.0) * CHIP_MIN_GAP
+}
+
+/// The picture's width for a lane of `lane` points between Σ and the outputs.
+pub fn required_width(lane: f32) -> f32 {
+    INPUT_BOX.x + SUM_OFFSET + SUM_RADIUS + lane + OUTPUT_BOX.x
+}
+
 /// The output's stages as marks on its lane; the one clicked says where to go.
 fn marks(
     ui: &mut Ui,
@@ -551,6 +652,7 @@ fn marks(
     lane: &Lane,
     about: &About,
     socket: Socket,
+    focused: &mut Option<Rect>,
 ) -> Option<Target> {
     let About {
         speaker,
@@ -559,7 +661,7 @@ fn marks(
         several,
     } = *about;
     let font = FontId::proportional(CHIP_SIZE);
-    let stages = stages(socket, catalog, speaker.product());
+    let stages = shown_stages(socket, speaker, catalog);
     let galleys: Vec<_> = stages
         .iter()
         .map(|stage| {
@@ -592,6 +694,9 @@ fn marks(
                 response
             }
         };
+        if response.has_focus() {
+            *focused = Some(rect);
+        }
         let hovered = response.hovered() && stage.target.is_some();
         let clicked = response.clicked();
         response.on_hover_text(mark_tip(stage, speaker, catalog, several));
@@ -776,9 +881,9 @@ fn output_editor(ui: &mut Ui, fields: &mut Fields, socket: Socket, several: bool
     if let Some(mix) = entry(socket.mix_path()).filter(|_| present(fields, &socket.mix_path())) {
         for input in 0..INPUTS {
             ui.horizontal(|ui| {
-                ui.label(input_name(input));
-                if input_switch(ui, fields, socket, input) {
-                    fields.list_element(ui, mix, input, "");
+                let label = ui.label(input_name(input));
+                if input_switch(ui, fields, socket, input, socket_name(socket, several)) {
+                    fields.list_element(ui, mix, input, label.id);
                 }
             });
         }
@@ -811,17 +916,27 @@ fn input_editor(ui: &mut Ui, fields: &mut Fields, input: usize, sockets: &[Socke
             continue;
         };
         ui.horizontal(|ui| {
-            ui.label(socket_name(socket, several));
-            if input_switch(ui, fields, socket, input) {
-                fields.list_element(ui, mix, input, "");
+            let name = socket_name(socket, several);
+            let label = ui.label(name);
+            if input_switch(ui, fields, socket, input, name) {
+                fields.list_element(ui, mix, input, label.id);
             }
         });
     }
 }
 
-/// "an" and "aus" for one input into one output; writes the whole mix, and only while it is
-/// known. True while the input is on, so its share can be set beside it.
-fn input_switch(ui: &mut Ui, fields: &mut Fields, socket: Socket, input: usize) -> bool {
+/// "an" and "aus" for one input into `output`; writes the whole mix, and only while it is
+/// known. True while the input is on, also right after switching it on, so its share can be
+/// set beside it. Right after switching it off the share is gone in the same frame: a share
+/// still held by an unfinished edit would otherwise be written when it loses focus to the
+/// click, and switch the input on again.
+fn input_switch(
+    ui: &mut Ui,
+    fields: &mut Fields,
+    socket: Socket,
+    input: usize,
+    output: &str,
+) -> bool {
     let on = signal_path::mix(fields.speaker, socket).map(|mix| passes(mix[input]));
     // Greyed like the fields beside it: unknown, not connected, or not writable on this model.
     let known =
@@ -836,13 +951,14 @@ fn input_switch(ui: &mut Ui, fields: &mut Fields, socket: Socket, input: usize) 
     let on_word = texts::SIGNAL_INPUT_ON.get();
     let off_word = texts::SIGNAL_INPUT_OFF.get();
     // Both buttons are drawn every frame; the second must not depend on the first's click.
-    let switched_on = choose(ui, true, on_word, texts::signal_input_on(input));
-    let switched_off = choose(ui, false, off_word, texts::signal_input_off(input));
+    let switched_on = choose(ui, true, on_word, texts::signal_input_on(input, output));
+    let switched_off = choose(ui, false, off_word, texts::signal_input_off(input, output));
     let chosen = switched_on.or(switched_off);
     if let Some(wanted) = chosen.filter(|wanted| Some(*wanted) != on) {
         if let Some(value) = switched_mix(fields.speaker, socket, input, wanted) {
             fields.write(ui, socket.mix_path(), value);
         }
+        return wanted;
     }
     on == Some(true)
 }
@@ -952,7 +1068,6 @@ mod tests {
             shown_value(entry.unwrap(), &serde_json::json!(-6.5))
         );
         assert_ne!(shown(-0.4), shown(0.0));
-        assert_eq!(shown(-100.0), texts::SIGNAL_INPUT_OFF.get());
     }
 
     /// A monitor's single output sits level with the middle of the two inputs.
@@ -965,5 +1080,40 @@ mod tests {
         assert!((parts.sums[0].y - middle).abs() < 0.5);
         let points = route_points(&parts, 1, Socket::Own);
         assert!((points[3].x - (parts.sums[0].x - SUM_RADIUS)).abs() < 0.01);
+    }
+
+    /// The woofer's seven marks needed more than the narrowest picture's lane in German, and the
+    /// limiter lay over the woofer's box: the picture now takes the width its marks need.
+    #[test]
+    fn the_widest_lane_fits_its_marks_in_both_languages() {
+        let context = egui::Context::default();
+        crate::ui_kit::fonts::install(&context);
+        let stages = stages(Socket::Own, Catalog::embedded(), "KH 750");
+        for language in neumann_control_core::settings::Language::ALL {
+            texts::set_language(language);
+            let mut lane = 0.0;
+            context
+                .run_ui(egui::RawInput::default(), |ui| {
+                    lane = lane_width(ui, &stages);
+                })
+                .textures_delta
+                .clear();
+            let width = required_width(lane).max(SIGNAL_PATH_MIN_WIDTH);
+            let parts = layout(area(width), &Socket::ALL);
+            let room = parts.outputs[2].left() - (parts.sums[2].x + SUM_RADIUS);
+            assert!(room >= lane - 0.01, "{language:?}: {room} < {lane}");
+        }
+        texts::set_language(neumann_control_core::settings::Language::German);
+        let mut lane = 0.0;
+        context
+            .run_ui(egui::RawInput::default(), |ui| {
+                lane = lane_width(ui, &stages);
+            })
+            .textures_delta
+            .clear();
+        assert!(
+            required_width(lane) > SIGNAL_PATH_MIN_WIDTH,
+            "the case this guards"
+        );
     }
 }

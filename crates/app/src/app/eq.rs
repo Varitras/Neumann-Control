@@ -81,12 +81,39 @@ pub(super) struct EqWindow {
 }
 
 impl EqWindow {
+    fn new(key: SpeakerKey) -> EqWindow {
+        EqWindow {
+            key,
+            output: 0,
+            container: 0,
+            band: 0,
+            refusal: None,
+            asking_reset: None,
+            compared: Vec::new(),
+            candidates: Vec::new(),
+            preset: None,
+            import: None,
+            file_report: Vec::new(),
+            focus: false,
+        }
+    }
+
     /// Shows `container` of `output`; what belonged to the one shown before (the chosen band,
     /// a reset being asked about, a refusal) goes.
     fn select(&mut self, output: usize, container: usize) {
         (self.output, self.container, self.band) = (output, container, 0);
         self.asking_reset = None;
         self.refusal = None;
+    }
+
+    /// `select` from outside the window, unless a preset or import waits for confirmation: it
+    /// is planned for the container it was opened on. True when the window now shows it.
+    fn steer(&mut self, output: usize, container: usize) -> bool {
+        if self.preset.is_some() || self.import.is_some() {
+            return false;
+        }
+        self.select(output, container);
+        true
     }
 }
 
@@ -126,20 +153,7 @@ impl NeumannApp {
         if self.eq_windows.iter().any(|window| window.key == key) {
             return;
         }
-        self.eq_windows.push(EqWindow {
-            key,
-            output: 0,
-            container: 0,
-            band: 0,
-            refusal: None,
-            asking_reset: None,
-            compared: Vec::new(),
-            candidates: Vec::new(),
-            preset: None,
-            import: None,
-            file_report: Vec::new(),
-            focus: false,
-        });
+        self.eq_windows.push(EqWindow::new(key));
     }
 
     /// The speaker's EQ window, opened or brought to the front, on the container at
@@ -163,7 +177,7 @@ impl NeumannApp {
         };
         window.focus = true;
         if let Some((output, place)) = found {
-            window.select(output, place);
+            window.steer(output, place);
         }
     }
 
@@ -1086,5 +1100,22 @@ mod tests {
             (&right, "audio/out/eq2/gain"),
         ]);
         assert!(!is_eq_entry_of(&both, &left, catalog));
+    }
+
+    /// A preset or import waiting for confirmation is planned for the container it was opened
+    /// on; a click in the signal path switched the container under it, and the confirmation
+    /// wrote another EQ.
+    #[test]
+    fn a_waiting_dialog_keeps_its_container() {
+        let mut window = EqWindow::new(key("SIM1"));
+        window.preset = Some(EqPresetDialog::Load {
+            selected: None,
+            deleting: false,
+        });
+        assert!(!window.steer(2, 1));
+        assert_eq!((window.output, window.container), (0, 0));
+        window.preset = None;
+        assert!(window.steer(2, 1));
+        assert_eq!((window.output, window.container), (2, 1));
     }
 }

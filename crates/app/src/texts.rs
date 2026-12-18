@@ -1506,7 +1506,7 @@ fn export_note(note: &ExportNote) -> String {
     }
 }
 
-// The KH 750's outputs as a picture (`views/signal_path`).
+// A speaker's outputs as a picture (`views/signal_path`).
 
 pub const OUTPUTS_VIEW: Text = Text::new("Ansicht", "View");
 pub const OUTPUTS_COLUMNS: Text = Text::new("Spalten", "Columns");
@@ -1528,10 +1528,10 @@ pub fn signal_stage_name(kind: StageKind) -> &'static str {
         StageKind::Eq => ("EQ", "EQ"),
         StageKind::Phase => ("Phase", "Phase"),
         StageKind::Fir => ("FIR", "FIR"),
-        StageKind::Delay => ("Laufzeit", "Delay"),
+        StageKind::Delay => ("Verzögerung", "Delay"),
         StageKind::Level => ("Pegel", "Level"),
-        StageKind::LowCut => ("Low Cut", "Low cut"),
-        StageKind::Polarity => ("Polarität", "Polarity"),
+        StageKind::LowCut => ("Low-Cut", "Low cut"),
+        StageKind::Polarity => ("Phasenumkehr", "Phase inversion"),
         StageKind::Limiter => ("Begrenzer", "Limiter"),
     };
     pick(german, english)
@@ -1549,8 +1549,8 @@ pub fn signal_stage_tip(kind: StageKind, several: bool) -> &'static str {
     }
     let (german, english) = match kind {
         StageKind::Eq => (
-            "Acoustical Controls: EQ 2 und EQ 3 dieses Ausgangs. Klick öffnet das EQ-Fenster.",
-            "Acoustical controls: EQ 2 and EQ 3 of this output. Click opens the EQ window.",
+            "Acoustical Controls des Blockschaltbilds: EQ 2 dieses Ausgangs; EQ 3 steht im selben Fenster, seine Lage ist nicht belegt. Klick öffnet das EQ-Fenster auf EQ 2.",
+            "The block diagram's acoustical controls: EQ 2 of this output; EQ 3 is in the same window, its position is not documented. Click opens the EQ window on EQ 2.",
         ),
         StageKind::Phase => (
             "Schalter SUBWOOFER PHASE hinten; über das Netzwerk nicht einstellbar.",
@@ -1561,24 +1561,24 @@ pub fn signal_stage_tip(kind: StageKind, several: bool) -> &'static str {
             "FIR phase correction of outputs A and B; no network setting known.",
         ),
         StageKind::Delay => (
-            "Laufzeitverzögerung; vermutlich die „ToF Delay“ des Blockschaltbilds (nicht gemessen). Klick öffnet die Einstellungen des Ausgangs.",
-            "Time of flight delay; probably the block diagram's “ToF Delay” (not measured). Click opens the output's settings.",
+            "Verzögerung dieses Ausgangs; vermutlich die „ToF Delay“ des Blockschaltbilds (nicht gemessen). Klick öffnet die Einstellungen des Ausgangs.",
+            "Delay of this output; probably the block diagram's “ToF Delay” (not measured). Click opens the output's settings.",
         ),
         StageKind::Level => (
             "Pegel über das Netzwerk. Klick öffnet die Einstellungen des Ausgangs.",
             "Level over the network. Click opens the output's settings.",
         ),
         StageKind::LowCut => (
-            "Schalter LOW CUT hinten; über das Netzwerk nicht einstellbar.",
-            "LOW CUT switch on the back; not settable over the network.",
+            "Low-Cut-Regler hinten; über das Netzwerk nicht einstellbar.",
+            "Low cut control on the back; not settable over the network.",
         ),
         StageKind::Polarity => (
-            "Schalter POLARITY hinten; über das Netzwerk nicht einstellbar.",
-            "POLARITY switch on the back; not settable over the network.",
+            "Polaritätsschalter hinten (0° oder 180°); über das Netzwerk nicht einstellbar.",
+            "Polarity switch on the back (0° or 180°); not settable over the network.",
         ),
         StageKind::Limiter => (
-            "Schutzbegrenzer mit Temperaturfühler, nur vor dem eigenen Woofer. Klick zeigt die Temperatur im Reiter Gerät.",
-            "Protection limiters with a temperature sensor, only before the own woofer. Click shows the temperature on the Device tab.",
+            "Schutzbegrenzer mit Temperaturfühler, nur im Weg zum eingebauten Woofer. Klick zeigt die Temperatur im Reiter Gerät.",
+            "Protection limiters with a temperature sensor, only on the way to the built-in woofer. Click shows the temperature on the Device tab.",
         ),
     };
     pick(german, english)
@@ -1588,21 +1588,25 @@ pub fn signal_stage_tip(kind: StageKind, several: bool) -> &'static str {
 fn signal_stage_tip_without_diagram(kind: StageKind) -> &'static str {
     let (german, english) = match kind {
         StageKind::Eq => (
-            "EQ 2 und EQ 3 dieses Ausgangs. Klick öffnet das EQ-Fenster.",
-            "EQ 2 and EQ 3 of this output. Click opens the EQ window.",
+            "EQ 2 und EQ 3 dieses Ausgangs. Klick öffnet das EQ-Fenster auf EQ 2.",
+            "EQ 2 and EQ 3 of this output. Click opens the EQ window on EQ 2.",
         ),
         StageKind::Delay => (
             "Verzögerung dieses Ausgangs. Klick öffnet seine Einstellungen.",
             "Delay of this output. Click opens its settings.",
         ),
         StageKind::Polarity => (
-            "Phasenumkehr dieses Ausgangs. Klick öffnet seine Einstellungen.",
-            "Phase inversion of this output. Click opens its settings.",
+            "Phasenumkehr dieses Ausgangs (in den Einstellungen „Phase invertiert“). Klick öffnet sie.",
+            "Phase inversion of this output (“Phase inverted” in its settings). Click opens them.",
         ),
-        _ => (
+        StageKind::Level => (
             "Pegel dieses Ausgangs, wie am Zug. Klick öffnet seine Einstellungen.",
             "Level of this output, as on the strip. Click opens its settings.",
         ),
+        // A model without a block diagram has none of these stages.
+        StageKind::Phase | StageKind::Fir | StageKind::LowCut | StageKind::Limiter => {
+            return signal_stage_tip(kind, true);
+        }
     };
     pick(german, english)
 }
@@ -1658,26 +1662,38 @@ pub fn signal_route_into_tip(input: usize, output: &str, share: &str) -> String 
     )
 }
 
-/// The switches that let an input into an output or keep it out.
-pub fn signal_input_on(input: usize) -> String {
-    let letter = input_letter(input);
-    pick(format!("Eingang {letter} an"), format!("Input {letter} on"))
-}
-
-pub fn signal_input_off(input: usize) -> String {
+/// The switches that let an input into an output or keep it out, named with both for screen
+/// readers: "Eingang B an · Subwoofer".
+pub fn signal_input_on(input: usize, output: &str) -> String {
     let letter = input_letter(input);
     pick(
-        format!("Eingang {letter} aus"),
-        format!("Input {letter} off"),
+        format!("Eingang {letter} an · {output}"),
+        format!("Input {letter} on · {output}"),
     )
 }
 
-/// The editor of an input: "Eingang B geht an".
+pub fn signal_input_off(input: usize, output: &str) -> String {
+    let letter = input_letter(input);
+    pick(
+        format!("Eingang {letter} aus · {output}"),
+        format!("Input {letter} off · {output}"),
+    )
+}
+
+/// The editor of an input: where it goes.
 pub fn signal_input_reaches(input: usize) -> String {
     let letter = input_letter(input);
     pick(
-        format!("Eingang {letter} geht an"),
-        format!("Input {letter} goes to"),
+        format!("Wohin Eingang {letter} geht"),
+        format!("Where input {letter} goes"),
+    )
+}
+
+/// The sum of an output whose mix the speaker has not reported as two numbers.
+pub fn signal_mix_unknown(output: &str) -> String {
+    pick(
+        format!("Mischung unbekannt · {output}"),
+        format!("Mix unknown · {output}"),
     )
 }
 

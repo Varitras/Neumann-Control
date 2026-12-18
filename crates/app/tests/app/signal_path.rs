@@ -1,5 +1,5 @@
-//! The KH 750's outputs as a picture: the switch beside the columns, the marks that open the EQ
-//! window or the editor, and the editor's writes.
+//! The outputs as a picture, for the KH 750 and the monitors: the switch beside the columns, the
+//! marks that open the EQ window or the editor, and the editor's writes.
 
 use crate::support::*;
 use eframe::egui::accesskit::{Role, Toggled};
@@ -239,7 +239,10 @@ fn the_editor_mutes_an_output_through_the_write_policy() {
 fn switching_an_input_on_writes_the_whole_mix() {
     let (simulator, _directory, mut harness) = picture();
     open_editor(&mut harness, Socket::A);
-    click_button(&mut harness, &texts::signal_input_on(1));
+    click_button(
+        &mut harness,
+        &texts::signal_input_on(1, socket_name(Socket::A)),
+    );
     barrier(&simulator);
     assert_eq!(
         sets(&simulator, &pointer("audio/out1/mixer/levels")),
@@ -251,9 +254,12 @@ fn switching_an_input_on_writes_the_whole_mix() {
 fn a_mark_with_a_rear_switch_opens_nothing() {
     let (_simulator, _directory, harness) = picture();
     let phase = texts::signal_stage(StageKind::Phase, socket_name(Socket::Own));
-    assert!(harness
+    let marks: Vec<Role> = harness
         .query_all_by_label(&phase)
-        .all(|node| node.accesskit_node().role() != Role::Button));
+        .map(|node| node.accesskit_node().role())
+        .collect();
+    assert!(!marks.is_empty(), "the phase mark");
+    assert!(marks.iter().all(|role| *role != Role::Button), "{marks:?}");
 }
 
 #[test]
@@ -285,7 +291,10 @@ fn the_picture_speaks_english() {
 fn ctrl_z_takes_back_a_change_made_in_the_picture() {
     let (simulator, _directory, mut harness) = picture();
     open_editor(&mut harness, Socket::A);
-    click_button(&mut harness, &texts::signal_input_on(1));
+    click_button(
+        &mut harness,
+        &texts::signal_input_on(1, socket_name(Socket::A)),
+    );
     barrier(&simulator);
     harness.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::Z);
     let mix = pointer("audio/out1/mixer/levels");
@@ -319,9 +328,161 @@ fn the_input_switches_are_greyed_without_a_connection() {
     let (simulator, _directory, mut harness) = picture();
     open_editor(&mut harness, Socket::A);
     simulator.stop();
+    let switch = texts::signal_input_on(1, socket_name(Socket::A));
+    assert!(harness.query_by_label(&switch).is_some(), "the switch");
     wait_until(&mut harness, "the switches greyed", |harness| {
         harness
-            .query_all_by_label(&texts::signal_input_on(1))
+            .query_all_by_label(&switch)
             .all(|node| node.accesskit_node().is_disabled())
+    });
+}
+
+/// Every part of the picture and its editors a screen reader or the Tab key reaches has a name;
+/// the share fields had none.
+#[test]
+fn every_part_of_the_picture_has_a_name() {
+    let (_simulator, _directory, mut harness) = picture();
+    open_editor(&mut harness, Socket::A);
+    click_button(&mut harness, &texts::clip_channel(true, "B"));
+    let roles = [Role::Button, Role::CheckBox, Role::SpinButton];
+    let unnamed: Vec<Role> = harness
+        .root()
+        .query_all(egui_kittest::kittest::By::default())
+        .map(|node| node.accesskit_node())
+        .filter(|node| roles.contains(&node.role()))
+        .filter(|node| node.label().is_none_or(|label| label.trim().is_empty()))
+        .map(|node| node.role())
+        .collect();
+    assert!(unnamed.is_empty(), "{unnamed:?}");
+}
+
+/// An arrow key held a changed share until the field lost focus; the click on "aus" took the
+/// focus and the held share switched the input on again.
+#[test]
+fn a_share_being_edited_does_not_undo_switching_its_input_off() {
+    let (simulator, _directory, mut harness) = picture();
+    open_editor(&mut harness, Socket::A);
+    let share = texts::clip_channel(true, "A");
+    harness
+        .get_by_role_and_label(Role::SpinButton, &share)
+        .focus();
+    harness.run_steps(2);
+    harness.key_press(eframe::egui::Key::ArrowDown);
+    harness.run_steps(2);
+    click_button(
+        &mut harness,
+        &texts::signal_input_off(0, socket_name(Socket::A)),
+    );
+    harness.run_steps(6);
+    barrier(&simulator);
+    assert_eq!(
+        sets(&simulator, &pointer("audio/out1/mixer/levels")),
+        vec![json!([-100.0, -100.0])]
+    );
+}
+
+/// The editor belongs to the picture as it is shown. With the keyboard alone (no click
+/// elsewhere) the limiter switched to the device tab and back, and the editor of before
+/// came back with the picture.
+#[test]
+fn the_editor_does_not_come_back_with_the_picture() {
+    let (_simulator, _directory, mut harness) = picture();
+    open_editor(&mut harness, Socket::A);
+    assert!(harness
+        .query_by_label(texts::SIGNAL_EDITOR_CLOSE.get())
+        .is_some());
+    let press = |harness: &mut Harness<'static, NeumannApp>, label: &str| {
+        harness
+            .query_all_by_role_and_label(Role::Button, label)
+            .last()
+            .unwrap_or_else(|| panic!("no button {label}"))
+            .focus();
+        harness.run_steps(1);
+        harness.key_press(eframe::egui::Key::Enter);
+        harness.run_steps(4);
+    };
+    press(
+        &mut harness,
+        &texts::signal_stage(StageKind::Limiter, socket_name(Socket::Own)),
+    );
+    assert!(
+        selected(&harness, PanelTab::Device.title().get()),
+        "device tab"
+    );
+    let outputs = PanelTab::Outputs.title().get();
+    harness
+        .query_all_by_label(outputs)
+        .last()
+        .expect("the outputs tab")
+        .focus();
+    harness.run_steps(1);
+    harness.key_press(eframe::egui::Key::Enter);
+    harness.run_steps(4);
+    assert!(selected(&harness, outputs), "outputs tab");
+    assert!(harness
+        .query_by_label(texts::SIGNAL_EDITOR_CLOSE.get())
+        .is_none());
+}
+
+/// A path the speaker answers 404 for has no mark, as its field is left out of the editor.
+#[test]
+fn a_path_the_speaker_lacks_has_no_mark() {
+    let (simulator, directory, harness) = {
+        let (simulator, directory, mut harness) =
+            connected_speaker_with(SimulatedModel::Kh120Ii, |simulator| {
+                simulator.remove_value("audio/out/phaseinversion");
+            });
+        wait_for_initial_read(&mut harness, &simulator);
+        open_panel_on(
+            &mut harness,
+            device_name(SimulatedModel::Kh120Ii),
+            PanelTab::Outputs,
+        );
+        harness
+            .get_by_label(texts::OUTPUTS_SIGNAL_PATH.get())
+            .click();
+        harness.run_steps(4);
+        (simulator, directory, harness)
+    };
+    let mark = |kind| texts::signal_stage(kind, monitor_output());
+    assert!(harness.query_by_label(&mark(StageKind::Level)).is_some());
+    assert!(harness.query_by_label(&mark(StageKind::Polarity)).is_none());
+    drop((simulator, directory));
+}
+
+/// A mix that is not two numbers is unknown, not "every input off".
+#[test]
+fn an_unknown_mix_is_shown_as_unknown() {
+    let (simulator, _directory, mut harness) = picture();
+    simulator.set_value("audio/out/mixer/levels", json!("broken"));
+    let unknown = texts::signal_mix_unknown(socket_name(Socket::Own));
+    wait_until(&mut harness, "the unknown mix", |harness| {
+        harness.query_by_label(&unknown).is_some()
+    });
+}
+
+/// The woofer's level is the strip's: written as a level, so a group linking the level follows.
+#[test]
+fn the_woofer_s_level_follows_a_linked_group() {
+    let (kh120, kh750, _directory, mut harness) =
+        grouped(vec![neumann_control_core::settings::Linkable::Level]);
+    open_panel_on(&mut harness, KH750_DEVICE_NAME, PanelTab::Outputs);
+    harness
+        .get_by_label(texts::OUTPUTS_SIGNAL_PATH.get())
+        .click();
+    harness.run_steps(4);
+    open_editor(&mut harness, Socket::Own);
+    let level = paths::setting_label(Catalog::embedded(), &paths::path(paths::OUTPUT_LEVEL));
+    let field = harness.get_by_role_and_label(Role::SpinButton, &level);
+    field.click();
+    harness.run_steps(1);
+    harness
+        .get_by_role_and_label(Role::SpinButton, &level)
+        .type_text("90");
+    harness.key_press(eframe::egui::Key::Enter);
+    harness.run_steps(4);
+    barrier(&kh750);
+    wait_until(&mut harness, "the partner's level", |_| {
+        level_sets(&kh120).contains(&90.0)
     });
 }

@@ -81,7 +81,7 @@ pub struct PanelView<'a> {
     pub wall_now: time::OffsetDateTime,
     /// "2 Clips seit 13:05"; `None` while clips are not counted.
     pub clip_line: Option<&'a str>,
-    /// How the outputs tab of a speaker with output sockets is shown.
+    /// How the outputs tab is shown, for every speaker whose product is known.
     pub outputs_view: OutputsView,
     /// The lowest level the meters show, in dB.
     pub meter_floor: f64,
@@ -187,7 +187,8 @@ fn contents(
     response
 }
 
-/// The outputs of a speaker with output sockets: the columns, or the picture of its signal path.
+/// The outputs of a speaker whose product is known: the columns, or the picture of its signal
+/// path.
 fn outputs_tab(
     ui: &mut Ui,
     speaker: &mut SpeakerState,

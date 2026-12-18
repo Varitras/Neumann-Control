@@ -295,7 +295,7 @@ pub struct DeskSettings {
     pub crossovers: CrossoverGuard,
     #[serde(deserialize_with = "or_default")]
     pub delay_unit: DelayUnit,
-    /// What the outputs tab of a speaker with output sockets (the KH 750) shows.
+    /// What the outputs tab of every speaker shows: the columns or the signal path.
     #[serde(deserialize_with = "or_default")]
     pub outputs_view: OutputsView,
     /// Words, symbols or both on the buttons of the strips and the toolbar.

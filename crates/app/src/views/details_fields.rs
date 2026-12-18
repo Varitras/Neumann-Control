@@ -3,7 +3,7 @@
 
 use std::ops::RangeInclusive;
 
-use eframe::egui::{Button, Checkbox, ComboBox, Key, Ui};
+use eframe::egui::{Button, Checkbox, ComboBox, Id, Key, Ui};
 use neumann_control_core::catalog::{Catalog, Entry};
 use neumann_control_core::speaker::Command;
 use neumann_control_core::ssc::wire::SscPath;
@@ -51,34 +51,50 @@ impl Fields<'_> {
     pub fn number(&mut self, ui: &mut Ui, entry: &Entry) {
         let latest = self.speaker.latest(&entry.path).cloned();
         let device = latest.as_ref().and_then(Value::as_f64);
-        let product = self.speaker.product();
-        let min = entry.min.unwrap_or(f64::NEG_INFINITY);
-        let max = entry
-            .max_for(product, &self.catalog.classes)
-            .unwrap_or(f64::INFINITY);
+        let range = self.range(entry);
         let written = ui
             .horizontal_wrapped(|ui| {
                 let label = ui.label(entry.label(texts::language()));
-                let field = NumberField {
-                    id: ui.scope_id().with(entry.path.to_string()),
-                    device,
-                    range: min..=max,
-                    step: entry.step,
-                    drag_speed: entry.step.unwrap_or(UNSTEPPED_DRAG_SPEED),
-                    unit: entry.unit.as_deref(),
-                    conversion: conversion_of(entry),
-                    enabled: self.enabled(entry, device.is_some()),
-                    labelled_by: Some(label.id),
-                };
-                number_field::show(ui, &field)
+                let id = ui.scope_id().with(entry.path.to_string());
+                number_field::show(ui, &self.field(entry, id, device, label.id))
             })
             .inner;
         let Some(number) = written else {
             return;
         };
-        let value = field_value(entry, latest.as_ref(), number, min..=max);
+        let value = field_value(entry, latest.as_ref(), number, range);
         let path = entry.path.clone();
         self.send(ui, Intent::Write { path, value });
+    }
+
+    /// The catalog's range of `entry` for this speaker's model.
+    fn range(&self, entry: &Entry) -> RangeInclusive<f64> {
+        let min = entry.min.unwrap_or(f64::NEG_INFINITY);
+        let max = entry
+            .max_for(self.speaker.product(), &self.catalog.classes)
+            .unwrap_or(f64::INFINITY);
+        min..=max
+    }
+
+    /// The number field of `entry` as every control here draws it, named by `labelled_by`.
+    fn field<'entry>(
+        &self,
+        entry: &'entry Entry,
+        id: Id,
+        device: Option<f64>,
+        labelled_by: Id,
+    ) -> NumberField<'entry> {
+        NumberField {
+            id,
+            device,
+            range: self.range(entry),
+            step: entry.step,
+            drag_speed: entry.step.unwrap_or(UNSTEPPED_DRAG_SPEED),
+            unit: entry.unit.as_deref(),
+            conversion: conversion_of(entry),
+            enabled: self.enabled(entry, device.is_some()),
+            labelled_by: Some(labelled_by),
+        }
     }
 
     /// A list value (`elements` in the catalog): one field per entry. A change writes the whole
@@ -88,13 +104,17 @@ impl Fields<'_> {
         let names = entry.element_labels(texts::language());
         ui.label(entry.label(texts::language()));
         for (index, name) in names.iter().enumerate() {
-            ui.horizontal(|ui| self.list_element(ui, entry, index, name));
+            ui.horizontal(|ui| {
+                let label = ui.label(name);
+                self.list_element(ui, entry, index, label.id);
+            });
         }
     }
 
-    /// Entry `index` of a list value under its own `name`; writes the whole list, and only while
-    /// the speaker's list has the catalog's length, so no entry is written with a made-up value.
-    pub fn list_element(&mut self, ui: &mut Ui, entry: &Entry, index: usize, name: &str) {
+    /// Entry `index` of a list value, named by the label `labelled_by`; writes the whole list,
+    /// and only while the speaker's list has the catalog's length, so no entry is written with a
+    /// made-up value.
+    pub fn list_element(&mut self, ui: &mut Ui, entry: &Entry, index: usize, labelled_by: Id) {
         let length = entry.element_labels(texts::language()).len();
         let current: Option<Vec<Value>> = self
             .speaker
@@ -102,31 +122,16 @@ impl Fields<'_> {
             .and_then(Value::as_array)
             .filter(|entries| entries.len() == length)
             .cloned();
-        let product = self.speaker.product();
-        let min = entry.min.unwrap_or(f64::NEG_INFINITY);
-        let max = entry
-            .max_for(product, &self.catalog.classes)
-            .unwrap_or(f64::INFINITY);
         let device = current
             .as_ref()
             .and_then(|entries| entries.get(index))
             .and_then(Value::as_f64);
-        let label = ui.label(name);
-        let field = NumberField {
-            id: ui.scope_id().with(entry.path.to_string()).with(index),
-            device,
-            range: min..=max,
-            step: entry.step,
-            drag_speed: entry.step.unwrap_or(UNSTEPPED_DRAG_SPEED),
-            unit: entry.unit.as_deref(),
-            conversion: conversion_of(entry),
-            enabled: self.enabled(entry, device.is_some()),
-            labelled_by: Some(label.id),
-        };
+        let id = ui.scope_id().with(entry.path.to_string()).with(index);
+        let field = self.field(entry, id, device, labelled_by);
         let (Some(number), Some(mut entries)) = (number_field::show(ui, &field), current) else {
             return;
         };
-        entries[index] = field_value(entry, entries.get(index), number, min..=max);
+        entries[index] = field_value(entry, entries.get(index), number, self.range(entry));
         let path = entry.path.clone();
         let value = Value::Array(entries);
         self.send(ui, Intent::Write { path, value });
@@ -137,26 +142,11 @@ impl Fields<'_> {
     pub fn level(&mut self, ui: &mut Ui, entry: &Entry) {
         debug_assert_eq!(entry.path, crate::paths::path(crate::paths::OUTPUT_LEVEL));
         let device = self.speaker.latest(&entry.path).and_then(Value::as_f64);
-        let product = self.speaker.product();
-        let min = entry.min.unwrap_or(f64::NEG_INFINITY);
-        let max = entry
-            .max_for(product, &self.catalog.classes)
-            .unwrap_or(f64::INFINITY);
         let written = ui
             .horizontal_wrapped(|ui| {
                 let label = ui.label(entry.label(texts::language()));
-                let field = NumberField {
-                    id: ui.scope_id().with(entry.path.to_string()),
-                    device,
-                    range: min..=max,
-                    step: entry.step,
-                    drag_speed: entry.step.unwrap_or(UNSTEPPED_DRAG_SPEED),
-                    unit: entry.unit.as_deref(),
-                    conversion: conversion_of(entry),
-                    enabled: self.enabled(entry, device.is_some()),
-                    labelled_by: Some(label.id),
-                };
-                number_field::show(ui, &field)
+                let id = ui.scope_id().with(entry.path.to_string());
+                number_field::show(ui, &self.field(entry, id, device, label.id))
             })
             .inner;
         if let Some(level) = written {
