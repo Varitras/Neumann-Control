@@ -16,7 +16,7 @@ use crate::meter;
 use crate::panel_tabs::PanelTab;
 use crate::paths;
 use crate::signal_path::{
-    self, passes, stages, switched_mix, Route, Socket, Stage, Target, INPUTS,
+    self, passes, route_target, stages, switched_mix, Route, Socket, Stage, Target, INPUTS,
 };
 use crate::state::SpeakerState;
 use crate::texts;
@@ -67,29 +67,51 @@ const PICKED_ID: &str = "signal_path_picked";
 const METER_UNIT: &str = "dB";
 
 /// Where the picture's parts lie in `area`; also what the clicks are tested against.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
     pub inputs: [Rect; INPUTS],
-    pub outputs: [Rect; 3],
-    pub sums: [Pos2; 3],
+    /// The outputs in the order of `sockets`, with the Σ in front of each.
+    pub sockets: Vec<Socket>,
+    pub outputs: Vec<Rect>,
+    pub sums: Vec<Pos2>,
 }
 
-pub fn layout(area: Rect) -> Layout {
+impl Layout {
+    /// The output's place among the drawn ones.
+    pub fn place(&self, socket: Socket) -> usize {
+        self.sockets
+            .iter()
+            .position(|drawn| *drawn == socket)
+            .unwrap_or_default()
+    }
+}
+
+/// The parts for `sockets`; a single output sits level with the middle of the inputs.
+pub fn layout(area: Rect, sockets: &[Socket]) -> Layout {
     let input = |index: usize| {
         let top = area.top() + INPUT_TOP + index as f32 * INPUT_STEP;
         Rect::from_min_size(Pos2::new(area.left(), top), INPUT_BOX)
     };
+    let inputs = [input(0), input(1)];
+    let single_top = inputs[0].center().lerp(inputs[1].center(), 0.5).y - OUTPUT_BOX.y / 2.0;
     let output = |index: usize| {
         let left = area.right() - OUTPUT_BOX.x;
-        let top = area.top() + index as f32 * OUTPUT_STEP;
+        let top = match sockets.len() {
+            1 => single_top,
+            _ => area.top() + index as f32 * OUTPUT_STEP,
+        };
         Rect::from_min_size(Pos2::new(left, top), OUTPUT_BOX)
     };
-    let outputs = [output(0), output(1), output(2)];
+    let outputs: Vec<Rect> = (0..sockets.len()).map(output).collect();
     let sum_x = area.left() + INPUT_BOX.x + SUM_OFFSET;
     Layout {
-        inputs: [input(0), input(1)],
+        inputs,
+        sockets: sockets.to_vec(),
+        sums: outputs
+            .iter()
+            .map(|rect| Pos2::new(sum_x, rect.center().y))
+            .collect(),
         outputs,
-        sums: outputs.map(|rect| Pos2::new(sum_x, rect.center().y)),
     }
 }
 
@@ -97,7 +119,7 @@ pub fn layout(area: Rect) -> Layout {
 pub fn route_points(layout: &Layout, input: usize, socket: Socket) -> [Pos2; 4] {
     let from = layout.inputs[input].right_center();
     let spread = (input as f32 - 0.5) * 2.0 * ROUTE_SPREAD;
-    let to = layout.sums[socket.meter_index()] + Vec2::new(-SUM_RADIUS, spread);
+    let to = layout.sums[layout.place(socket)] + Vec2::new(-SUM_RADIUS, spread);
     let bend = (to.x - from.x) * 0.5;
     [
         from,
@@ -147,13 +169,18 @@ pub struct SignalPathResponse {
     pub tab: Option<PanelTab>,
 }
 
-/// The output's name as the EQ window gives it.
-pub fn socket_name(socket: Socket) -> &'static str {
-    texts::eq_output(match socket {
+/// The output's name: as the EQ window gives it where there are several, else the speaker's
+/// output as the columns head it.
+pub fn socket_name(socket: Socket, several: bool) -> &'static str {
+    let group = match socket {
         Socket::A => Group::Output1,
         Socket::B => Group::Output2,
-        Socket::Subwoofer => Group::Output,
-    })
+        Socket::Own => Group::Output,
+    };
+    match several {
+        true => texts::eq_output(group),
+        false => group.title(texts::language()),
+    }
 }
 
 fn input_name(input: usize) -> String {
@@ -161,8 +188,17 @@ fn input_name(input: usize) -> String {
 }
 
 /// One frame of the picture; `place` keeps the panels of several speakers apart.
-pub fn show(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalPathResponse {
-    ui.weak(texts::SIGNAL_PATH_HINT);
+pub(super) fn show(
+    ui: &mut Ui,
+    fields: &mut Fields,
+    place: &str,
+    floor: f64,
+) -> SignalPathResponse {
+    let hint = match signal_path::with_sockets(fields.catalog, fields.speaker.product()) {
+        true => texts::SIGNAL_PATH_HINT,
+        false => texts::SIGNAL_PATH_HINT_WITHOUT_DIAGRAM,
+    };
+    ui.weak(hint);
     ui.add_space(8.0);
     ScrollArea::horizontal()
         .id_salt((place, "signal_path"))
@@ -175,9 +211,14 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
     let mut response = SignalPathResponse::default();
     let width = ui.available_width().max(SIGNAL_PATH_MIN_WIDTH);
     let (area, _) = ui.allocate_exact_size(Vec2::new(width, PICTURE_HEIGHT), Sense::hover());
-    let parts = layout(area);
     let speaker: &SpeakerState = fields.speaker;
-    let routes = signal_path::routes(speaker);
+    let catalog = fields.catalog;
+    let product = speaker.product();
+    let sockets = signal_path::outputs(catalog, product);
+    let several = sockets.len() > 1;
+    let name_of = |socket: Socket| socket_name(socket, several);
+    let parts = layout(area, &sockets);
+    let routes = signal_path::routes(speaker, &sockets);
     let picked_id = Id::unique((PICKED_ID, place));
     let mut picked: Option<Picked> = ui.data(|data| data.get_temp(picked_id)).flatten();
 
@@ -187,9 +228,9 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
     let mut hovered_box = None;
     let boxes = (0..INPUTS)
         .map(|input| (Picked::Input(input), parts.inputs[input], input_name(input)))
-        .chain(Socket::ALL.into_iter().map(|socket| {
-            let rect = parts.outputs[socket.meter_index()];
-            (Picked::Output(socket), rect, socket_name(socket).to_owned())
+        .chain(sockets.iter().map(|socket| {
+            let rect = parts.outputs[parts.place(*socket)];
+            (Picked::Output(*socket), rect, name_of(*socket).to_owned())
         }));
     for (which, rect, name) in boxes {
         let clicked = clickable(ui, rect, Id::unique((place, "signal_box", which)), &name)
@@ -202,25 +243,31 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             picked = (picked != Some(which)).then_some(which);
         }
     }
-    let share_entry = paths::catalog_entry(fields.catalog, &Socket::A.mix_path());
+    let share_entry = paths::catalog_entry(catalog, &Socket::Own.mix_path());
     let mut pointed = None;
+    let mut wishes = Vec::new();
+    let tip_of = |route: &Route| route_tip(route, share_entry, catalog, product, several);
     for route in &routes {
         let points = route_points(&parts, route.input, route.socket);
-        let name = texts::signal_route(route.input, socket_name(route.socket));
-        let target = Rect::from_center_size(curve(points).sample(ROUTE_MARK_AT), ROUTE_TARGET);
+        let target = route_target(route, catalog, product);
+        let name = match target {
+            Target::Eq(_) => texts::signal_route(route.input, name_of(route.socket)),
+            _ => texts::signal_route_into(route.input, name_of(route.socket)),
+        };
+        let hit = Rect::from_center_size(curve(points).sample(ROUTE_MARK_AT), ROUTE_TARGET);
         let own = clickable(
             ui,
-            target,
+            hit,
             Id::unique((place, "signal_route", route.input, route.socket)),
             &name,
         )
         .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(route_tip(route, share_entry));
+        .on_hover_text(tip_of(route));
         if own.hovered() {
             pointed = Some(*route);
         }
         if own.clicked() {
-            response.open_eq_on = Some(route.socket.crossover_path(route.input));
+            wishes.push(target);
         }
     }
     let on_curve = background
@@ -230,11 +277,11 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
     if let Some(route) = on_curve {
         pointed = Some(route);
         if background.clicked() {
-            response.open_eq_on = Some(route.socket.crossover_path(route.input));
+            wishes.push(route_target(&route, catalog, product));
         }
         background
             .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(route_tip(&route, share_entry));
+            .on_hover_text(tip_of(&route));
     }
 
     let focus = hovered_box.or(picked);
@@ -269,13 +316,13 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             share_entry,
         );
     }
-    let catalog = fields.catalog;
     let about = About {
         speaker,
         catalog,
         place,
+        several,
     };
-    for socket in Socket::ALL {
+    for &socket in &sockets {
         let lit = match focus {
             None => true,
             Some(Picked::Input(input)) => routes
@@ -284,8 +331,8 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             Some(Picked::Output(chosen)) => chosen == socket,
         };
         let color = paint.line(lit);
-        let center = parts.sums[socket.meter_index()];
-        let target = parts.outputs[socket.meter_index()].left_center();
+        let center = parts.sums[parts.place(socket)];
+        let target = parts.outputs[parts.place(socket)].left_center();
         painter.line_segment(
             [center + Vec2::new(SUM_RADIUS, 0.0), target],
             Stroke::new(2.0, color),
@@ -304,15 +351,16 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             y: center.y,
             color,
         };
-        let wish = marks(ui, &painter, &paint, &lane, &about, socket);
+        wishes.extend(marks(ui, &painter, &paint, &lane, &about, socket));
+    }
+    for wish in wishes {
         match wish {
-            Some(Target::Editor(socket)) => {
+            Target::Editor(socket) => {
                 picked = Some(Picked::Output(socket));
                 clicked_box = true;
             }
-            Some(Target::Eq(container)) => response.open_eq_on = Some(container),
-            Some(Target::Tab(tab)) => response.tab = Some(tab),
-            None => {}
+            Target::Eq(container) => response.open_eq_on = Some(container),
+            Target::Tab(tab) => response.tab = Some(tab),
         }
     }
     let source = speaker
@@ -332,20 +380,20 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
         let state = box_state(Picked::Input(input), hovered_box, picked);
         draw_box(&painter, &paint, *rect, &shown, state, meter);
     }
-    for socket in Socket::ALL {
+    for &socket in &sockets {
         let muted = signal_path::muted(speaker, socket) == Some(true);
         let detail = match muted {
             true => texts::SIGNAL_MUTED.get().to_owned(),
             false => labelled_value(speaker, catalog, &socket.delay_path()),
         };
         let shown = BoxText {
-            title: socket_name(socket).to_owned(),
+            title: name_of(socket).to_owned(),
             detail,
             danger: muted,
         };
         let meter = speaker.output_meters.get(socket.meter_index());
         let state = box_state(Picked::Output(socket), hovered_box, picked);
-        let rect = parts.outputs[socket.meter_index()];
+        let rect = parts.outputs[parts.place(socket)];
         draw_box(&painter, &paint, rect, &shown, state, meter);
     }
 
@@ -353,7 +401,7 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
         let anchor = match which {
             Picked::Input(input) => (parts.inputs[input].left_bottom(), Align2::LEFT_TOP),
             Picked::Output(socket) => (
-                parts.outputs[socket.meter_index()].right_bottom(),
+                parts.outputs[parts.place(socket)].right_bottom(),
                 Align2::RIGHT_TOP,
             ),
         };
@@ -366,8 +414,8 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.set_width(EDITOR_WIDTH);
                     match which {
-                        Picked::Output(socket) => output_editor(ui, fields, socket),
-                        Picked::Input(input) => input_editor(ui, fields, input),
+                        Picked::Output(socket) => output_editor(ui, fields, socket, several),
+                        Picked::Input(input) => input_editor(ui, fields, input, &sockets),
                     }
                     message_line(ui, fields.speaker);
                     ui.button(texts::SIGNAL_EDITOR_CLOSE).clicked()
@@ -411,9 +459,19 @@ impl Paint {
     }
 }
 
-fn route_tip(route: &Route, entry: Option<&Entry>) -> String {
+fn route_tip(
+    route: &Route,
+    entry: Option<&Entry>,
+    catalog: &Catalog,
+    product: &str,
+    several: bool,
+) -> String {
     let share = share_text(entry, route.share_db);
-    texts::signal_route_tip(route.input, socket_name(route.socket), &share)
+    let name = socket_name(route.socket, several);
+    match route_target(route, catalog, product) {
+        Target::Eq(_) => texts::signal_route_tip(route.input, name, &share),
+        _ => texts::signal_route_into_tip(route.input, name, &share),
+    }
 }
 
 /// A route's share as the editor's field shows it, or "aus" for a route that is off.
@@ -481,6 +539,8 @@ struct About<'a> {
     speaker: &'a SpeakerState,
     catalog: &'a Catalog,
     place: &'a str,
+    /// The speaker has several outputs (the KH 750), which names them and their stages.
+    several: bool,
 }
 
 /// The output's stages as marks on its lane; the one clicked says where to go.
@@ -496,9 +556,10 @@ fn marks(
         speaker,
         catalog,
         place,
+        several,
     } = *about;
     let font = FontId::proportional(CHIP_SIZE);
-    let stages = stages(socket);
+    let stages = stages(socket, catalog, speaker.product());
     let galleys: Vec<_> = stages
         .iter()
         .map(|stage| {
@@ -521,7 +582,7 @@ fn marks(
         let size = galley.size() + CHIP_PADDING;
         let rect = Rect::from_min_size(Pos2::new(x, lane.y - size.y / 2.0), size);
         x += size.x + gap;
-        let name = texts::signal_stage(stage.kind, socket_name(socket));
+        let name = texts::signal_stage(stage.kind, socket_name(socket, several));
         let id = Id::unique((place, "signal_mark", socket, stage.kind));
         let response = match &stage.target {
             Some(_) => clickable(ui, rect, id, &name).on_hover_cursor(CursorIcon::PointingHand),
@@ -533,7 +594,7 @@ fn marks(
         };
         let hovered = response.hovered() && stage.target.is_some();
         let clicked = response.clicked();
-        response.on_hover_text(mark_tip(stage, speaker, catalog));
+        response.on_hover_text(mark_tip(stage, speaker, catalog, several));
         draw_mark(painter, paint, rect, galley, stage, lane.color, hovered);
         if clicked {
             wish = stage.target.clone();
@@ -570,14 +631,12 @@ fn draw_mark(
 }
 
 /// The stage's value, if it has one, above what it is.
-fn mark_tip(stage: &Stage, speaker: &SpeakerState, catalog: &Catalog) -> String {
-    let what = match stage.documented {
-        true => texts::signal_stage_tip(stage.kind).to_owned(),
-        false => format!(
-            "{}\n{}",
-            texts::signal_stage_tip(stage.kind),
-            texts::SIGNAL_LEVEL_UNDOCUMENTED.get()
-        ),
+/// Without a block diagram the hint above the picture says that no position is documented.
+fn mark_tip(stage: &Stage, speaker: &SpeakerState, catalog: &Catalog, several: bool) -> String {
+    let tip = texts::signal_stage_tip(stage.kind, several);
+    let what = match stage.documented || !several {
+        true => tip.to_owned(),
+        false => format!("{tip}\n{}", texts::SIGNAL_LEVEL_UNDOCUMENTED.get()),
     };
     match &stage.value {
         Some(path) => format!("{}\n{what}", value_text(speaker, catalog, path)),
@@ -665,14 +724,15 @@ fn draw_box(
         FontId::proportional(DETAIL_SIZE),
         detail_color,
     );
+    // Monitors report no output meters: no bar rather than an empty one.
+    let Some(meter) = meter else {
+        return;
+    };
     let bar = Rect::from_min_size(
         Pos2::new(inner.left(), inner.bottom() - METER_HEIGHT),
         Vec2::new(inner.width() - READOUT_ROOM, METER_HEIGHT),
     );
     painter.rect_filled(bar, CornerRadius::same(2), paint.panel);
-    let Some(meter) = meter else {
-        return;
-    };
     let lit = meter::position(meter.shown(now), floor);
     let filled = Rect::from_min_size(bar.min, Vec2::new(bar.width() * lit, bar.height()));
     painter.rect_filled(filled, CornerRadius::same(2), paint.tokens.meter_safe);
@@ -695,17 +755,21 @@ fn meter_text(readout: Option<i32>) -> String {
 }
 
 /// Level, each input's share with its switch, delay and mute of one output.
-fn output_editor(ui: &mut Ui, fields: &mut Fields, socket: Socket) {
-    ui.strong(socket_name(socket));
+fn output_editor(ui: &mut Ui, fields: &mut Fields, socket: Socket, several: bool) {
+    ui.strong(socket_name(socket, several));
     let catalog = fields.catalog;
     let entry = |path: SscPath| paths::catalog_entry(catalog, &path);
-    let present = |fields: &Fields, path: &SscPath| !fields.speaker.absent.contains(path);
+    // The model's own entries only (the polarity is a monitor's), and none it said it lacks.
+    let present = |fields: &Fields, path: &SscPath| {
+        signal_path::has(catalog, fields.speaker.product(), path)
+            && !fields.speaker.absent.contains(path)
+    };
     if let Some(level) =
         entry(socket.level_path()).filter(|_| present(fields, &socket.level_path()))
     {
         match socket {
             // The strip's fader shows this level and holds what was sent.
-            Socket::Subwoofer => fields.level(ui, level),
+            Socket::Own => fields.level(ui, level),
             Socket::A | Socket::B => fields.number(ui, level),
         }
     }
@@ -727,13 +791,18 @@ fn output_editor(ui: &mut Ui, fields: &mut Fields, socket: Socket) {
     if let Some(mute) = entry(socket.mute_path()).filter(|_| present(fields, &socket.mute_path())) {
         fields.switch(ui, mute);
     }
+    let polarity = socket.polarity_path();
+    if let Some(switch) = entry(polarity.clone()).filter(|_| present(fields, &polarity)) {
+        fields.switch(ui, switch);
+    }
 }
 
 /// Where one input goes: its share in each output, with the switch.
-fn input_editor(ui: &mut Ui, fields: &mut Fields, input: usize) {
+fn input_editor(ui: &mut Ui, fields: &mut Fields, input: usize, sockets: &[Socket]) {
     ui.strong(texts::signal_input_reaches(input));
     let catalog = fields.catalog;
-    for socket in Socket::ALL {
+    let several = sockets.len() > 1;
+    for &socket in sockets {
         let path = socket.mix_path();
         if fields.speaker.absent.contains(&path) {
             continue;
@@ -742,7 +811,7 @@ fn input_editor(ui: &mut Ui, fields: &mut Fields, input: usize) {
             continue;
         };
         ui.horizontal(|ui| {
-            ui.label(socket_name(socket));
+            ui.label(socket_name(socket, several));
             if input_switch(ui, fields, socket, input) {
                 fields.list_element(ui, mix, input, "");
             }
@@ -797,7 +866,7 @@ mod tests {
     /// At the narrowest width the picture draws at, no two boxes and no box and Σ overlap.
     #[test]
     fn the_parts_do_not_overlap_at_the_minimum_width() {
-        let parts = layout(area(SIGNAL_PATH_MIN_WIDTH));
+        let parts = layout(area(SIGNAL_PATH_MIN_WIDTH), &Socket::ALL);
         let boxes: Vec<Rect> = parts.inputs.iter().chain(&parts.outputs).copied().collect();
         for (index, first) in boxes.iter().enumerate() {
             for second in &boxes[index + 1..] {
@@ -812,8 +881,8 @@ mod tests {
 
     #[test]
     fn a_route_runs_from_its_input_to_its_sum() {
-        let parts = layout(area(800.0));
-        let points = route_points(&parts, 1, Socket::Subwoofer);
+        let parts = layout(area(800.0), &Socket::ALL);
+        let points = route_points(&parts, 1, Socket::Own);
         assert_eq!(points[0], parts.inputs[1].right_center());
         assert!((points[3].x - (parts.sums[2].x - SUM_RADIUS)).abs() < 0.01);
         assert!(route_distance(points, curve(points).sample(0.5)) < ROUTE_TOLERANCE);
@@ -823,9 +892,9 @@ mod tests {
     /// The two routes into one Σ arrive apart.
     #[test]
     fn two_routes_into_one_sum_arrive_apart() {
-        let parts = layout(area(800.0));
-        let a = route_points(&parts, 0, Socket::Subwoofer)[3];
-        let b = route_points(&parts, 1, Socket::Subwoofer)[3];
+        let parts = layout(area(800.0), &Socket::ALL);
+        let a = route_points(&parts, 0, Socket::Own)[3];
+        let b = route_points(&parts, 1, Socket::Own)[3];
         assert!(b.y - a.y >= ROUTE_SPREAD);
     }
 
@@ -839,8 +908,8 @@ mod tests {
         vec![
             route(0, Socket::A, 0.0),
             route(1, Socket::B, -6.0),
-            route(0, Socket::Subwoofer, 0.0),
-            route(1, Socket::Subwoofer, 0.0),
+            route(0, Socket::Own, 0.0),
+            route(1, Socket::Own, 0.0),
         ]
     }
 
@@ -848,10 +917,10 @@ mod tests {
     /// click opened the last one: both must be the nearest.
     #[test]
     fn at_a_crossing_the_nearest_route_is_pointed_at() {
-        let parts = layout(area(800.0));
+        let parts = layout(area(800.0), &Socket::ALL);
         let routes = factory_routes();
         let own = route_points(&parts, 1, Socket::B);
-        let other = route_points(&parts, 0, Socket::Subwoofer);
+        let other = route_points(&parts, 0, Socket::Own);
         let near_both = (1..ROUTE_SAMPLES)
             .map(|step| curve(own).sample(step as f32 / ROUTE_SAMPLES as f32))
             .find(|point| {
@@ -884,5 +953,17 @@ mod tests {
         );
         assert_ne!(shown(-0.4), shown(0.0));
         assert_eq!(shown(-100.0), texts::SIGNAL_INPUT_OFF.get());
+    }
+
+    /// A monitor's single output sits level with the middle of the two inputs.
+    #[test]
+    fn a_single_output_sits_between_the_inputs() {
+        let parts = layout(area(SIGNAL_PATH_MIN_WIDTH), &[Socket::Own]);
+        assert_eq!(parts.outputs.len(), 1);
+        let middle = (parts.inputs[0].center().y + parts.inputs[1].center().y) / 2.0;
+        assert!((parts.outputs[0].center().y - middle).abs() < 0.5);
+        assert!((parts.sums[0].y - middle).abs() < 0.5);
+        let points = route_points(&parts, 1, Socket::Own);
+        assert!((points[3].x - (parts.sums[0].x - SUM_RADIUS)).abs() < 0.01);
     }
 }

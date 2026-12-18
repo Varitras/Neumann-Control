@@ -1,6 +1,8 @@
-//! What the picture of a KH 750's signal path shows: which input reaches which output socket at
-//! what share, and the stages between the sum and the socket in the order of Neumann's technical
-//! block diagram. Only what a speaker reported counts; a value not yet read stays unknown.
+//! What the picture of a speaker's signal path shows: which input reaches which output at what
+//! share, and the stages between the sum and the output. The KH 750's stages follow Neumann's
+//! technical block diagram; other models have none, so their stages are the catalog's, in an
+//! order that is not documented. Only what a speaker reported counts; a value not yet read stays
+//! unknown.
 
 use neumann_control_core::catalog::{Catalog, Group};
 use neumann_control_core::ssc::wire::SscPath;
@@ -15,23 +17,24 @@ pub const INPUTS: usize = 2;
 /// The level a mix entry reads when that input is off; the catalog's lowest value.
 pub const MIX_OFF_DB: f64 = -100.0;
 
-/// The KH 750's three outputs, in the order the output meters report them (A, B, own woofer).
+/// A speaker's outputs: the KH 750's sockets A and B, and the speaker's own driver (the KH 750's
+/// woofer, a monitor itself). Their order is the KH 750's output meters'.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Socket {
     A,
     B,
-    Subwoofer,
+    Own,
 }
 
 impl Socket {
-    pub const ALL: [Socket; 3] = [Socket::A, Socket::B, Socket::Subwoofer];
+    pub const ALL: [Socket; 3] = [Socket::A, Socket::B, Socket::Own];
 
     /// The SSC node of the output (measured: `out` is the woofer, `out1`/`out2` the sockets).
     pub fn node(self) -> &'static str {
         match self {
             Socket::A => "audio/out1",
             Socket::B => "audio/out2",
-            Socket::Subwoofer => "audio/out",
+            Socket::Own => "audio/out",
         }
     }
 
@@ -39,7 +42,7 @@ impl Socket {
         match self {
             Socket::A => 0,
             Socket::B => 1,
-            Socket::Subwoofer => 2,
+            Socket::Own => 2,
         }
     }
 
@@ -71,6 +74,39 @@ impl Socket {
     /// The crossover the input passes on its way into this output.
     pub fn crossover_path(self, input: usize) -> SscPath {
         self.leaf(&format!("eq1/in{}", input + 1))
+    }
+
+    /// A monitor's polarity switch.
+    pub fn polarity_path(self) -> SscPath {
+        self.leaf("phaseinversion")
+    }
+}
+
+/// Whether the catalog has `path` for `product`, as a setting or as an EQ container.
+pub fn has(catalog: &Catalog, product: &str, path: &SscPath) -> bool {
+    let entry = catalog
+        .entries_for(product)
+        .iter()
+        .any(|entry| entry.path == *path);
+    let container = catalog
+        .eq_containers(product)
+        .iter()
+        .any(|container| container.path == *path);
+    entry || container
+}
+
+/// Whether the speaker has the KH 750's output sockets.
+pub fn with_sockets(catalog: &Catalog, product: &str) -> bool {
+    let entries = catalog.entries_for(product);
+    let has_group = |group: Group| entries.iter().any(|entry| entry.group == group);
+    has_group(Group::Output1) && has_group(Group::Output2)
+}
+
+/// The speaker's outputs, in the order the picture draws them.
+pub fn outputs(catalog: &Catalog, product: &str) -> Vec<Socket> {
+    match with_sockets(catalog, product) {
+        true => Socket::ALL.to_vec(),
+        false => vec![Socket::Own],
     }
 }
 
@@ -122,11 +158,11 @@ fn stage(kind: StageKind, value: Option<SscPath>, target: Option<Target>) -> Sta
     }
 }
 
-/// The stages after the sum, in the block diagram's order. The level of sockets A and B is not
-/// in the diagram; it is put last and marked as a guess.
-pub fn stages(socket: Socket) -> Vec<Stage> {
+/// The stages after the sum. With the KH 750's sockets in the block diagram's order, where the
+/// level of sockets A and B is not drawn: it is put last and marked as a guess. Without them the
+/// catalog's stages of the output, all marked as a guess, since no block diagram is known.
+pub fn stages(socket: Socket, catalog: &Catalog, product: &str) -> Vec<Stage> {
     let eq = stage(StageKind::Eq, None, Some(Target::Eq(socket.eq_path())));
-    let phase = stage(StageKind::Phase, Some(path(PHASE_SWITCH)), None);
     let delay = stage(
         StageKind::Delay,
         Some(socket.delay_path()),
@@ -137,8 +173,32 @@ pub fn stages(socket: Socket) -> Vec<Stage> {
         Some(socket.level_path()),
         Some(Target::Editor(socket)),
     );
+    if !with_sockets(catalog, product) {
+        let polarity = stage(
+            StageKind::Polarity,
+            Some(socket.polarity_path()),
+            Some(Target::Editor(socket)),
+        );
+        // A stage is shown where the catalog has what it reads or opens for this model.
+        let kept = |stage: &Stage| {
+            let needed = match stage.kind {
+                StageKind::Eq => Some(socket.eq_path()),
+                _ => stage.value.clone(),
+            };
+            needed.is_some_and(|path| has(catalog, product, &path))
+        };
+        return [eq, delay, level, polarity]
+            .into_iter()
+            .filter(kept)
+            .map(|stage| Stage {
+                documented: false,
+                ..stage
+            })
+            .collect();
+    }
+    let phase = stage(StageKind::Phase, Some(path(PHASE_SWITCH)), None);
     match socket {
-        Socket::Subwoofer => vec![
+        Socket::Own => vec![
             eq,
             phase,
             stage(StageKind::LowCut, Some(path(LOW_CUT_SWITCH)), None),
@@ -164,11 +224,19 @@ pub fn stages(socket: Socket) -> Vec<Stage> {
     }
 }
 
-/// Whether the picture is offered: the speaker's catalog has the two output sockets.
+/// Where a click on a route leads: the crossover the input passes into that output, where the
+/// model has one, else the output's settings.
+pub fn route_target(route: &Route, catalog: &Catalog, product: &str) -> Target {
+    let crossover = route.socket.crossover_path(route.input);
+    match has(catalog, product, &crossover) {
+        true => Target::Eq(crossover),
+        false => Target::Editor(route.socket),
+    }
+}
+
+/// Whether the picture is offered: once the speaker said what it is, and its catalog has a mix.
 pub fn offered(catalog: &Catalog, product: &str) -> bool {
-    let entries = catalog.entries_for(product);
-    let has = |group: Group| entries.iter().any(|entry| entry.group == group);
-    has(Group::Output1) && has(Group::Output2)
+    !product.is_empty() && has(catalog, product, &Socket::Own.mix_path())
 }
 
 /// The output's mix as the speaker will hold it, when both entries are known numbers.
@@ -193,10 +261,11 @@ pub struct Route {
     pub share_db: f64,
 }
 
-/// Every route the speaker's mixes open; an output whose mix is unknown has none.
-pub fn routes(speaker: &SpeakerState) -> Vec<Route> {
-    Socket::ALL
-        .into_iter()
+/// Every route the mixes of `outputs` open; an output whose mix is unknown has none.
+pub fn routes(speaker: &SpeakerState, outputs: &[Socket]) -> Vec<Route> {
+    outputs
+        .iter()
+        .copied()
         .filter_map(|socket| mix(speaker, socket).map(|mix| (socket, mix)))
         .flat_map(|(socket, mix)| {
             mix.into_iter()
@@ -267,7 +336,7 @@ mod tests {
 
     #[test]
     fn the_factory_mix_opens_four_routes() {
-        let routes = routes(&factory());
+        let routes = routes(&factory(), &Socket::ALL);
         let pairs: Vec<(usize, Socket)> = routes
             .iter()
             .map(|route| (route.input, route.socket))
@@ -277,8 +346,8 @@ mod tests {
             vec![
                 (0, Socket::A),
                 (1, Socket::B),
-                (0, Socket::Subwoofer),
-                (1, Socket::Subwoofer)
+                (0, Socket::Own),
+                (1, Socket::Own)
             ]
         );
         assert_eq!(routes[1].share_db, -6.0);
@@ -291,7 +360,7 @@ mod tests {
             ("audio/out/mixer/levels", json!([-100.0, -120.0])),
             ("audio/out1/mixer/levels", json!([-99.5, -100.0])),
         ]);
-        let routes = routes(&speaker);
+        let routes = routes(&speaker, &Socket::ALL);
         assert_eq!(routes.len(), 1);
         assert_eq!((routes[0].input, routes[0].socket), (0, Socket::A));
     }
@@ -300,7 +369,7 @@ mod tests {
     #[test]
     fn an_unknown_mix_draws_no_route_and_is_never_written() {
         let speaker = speaker_with(&[("audio/out1/mixer/levels", json!([0.0]))]);
-        assert!(routes(&speaker).is_empty());
+        assert!(routes(&speaker, &Socket::ALL).is_empty());
         assert_eq!(switched_mix(&speaker, Socket::A, 1, true), None);
         assert_eq!(switched_mix(&speaker, Socket::B, 0, true), None);
     }
@@ -313,7 +382,7 @@ mod tests {
             Some(json!([0.0, -6.0]))
         );
         assert_eq!(
-            switched_mix(&speaker, Socket::Subwoofer, 1, false),
+            switched_mix(&speaker, Socket::Own, 1, false),
             Some(json!([0.0, -100.0]))
         );
     }
@@ -321,7 +390,7 @@ mod tests {
     #[test]
     fn the_stages_follow_the_block_diagram() {
         let kinds = |socket| {
-            stages(socket)
+            stages(socket, Catalog::embedded(), "KH 750")
                 .into_iter()
                 .map(|stage| stage.kind)
                 .collect::<Vec<_>>()
@@ -330,7 +399,7 @@ mod tests {
         assert_eq!(kinds(Socket::A), vec![Eq, Phase, Fir, Delay, Level]);
         assert_eq!(kinds(Socket::B), vec![Eq, Phase, Fir, Delay, Level]);
         assert_eq!(
-            kinds(Socket::Subwoofer),
+            kinds(Socket::Own),
             vec![Eq, Phase, LowCut, Delay, Level, Polarity, Limiter]
         );
     }
@@ -340,7 +409,11 @@ mod tests {
     fn only_the_level_of_the_sockets_is_undocumented() {
         let guesses: Vec<(Socket, StageKind)> = Socket::ALL
             .into_iter()
-            .flat_map(|socket| stages(socket).into_iter().map(move |stage| (socket, stage)))
+            .flat_map(|socket| {
+                stages(socket, Catalog::embedded(), "KH 750")
+                    .into_iter()
+                    .map(move |stage| (socket, stage))
+            })
             .filter(|(_, stage)| !stage.documented)
             .map(|(socket, stage)| (socket, stage.kind))
             .collect();
@@ -353,13 +426,13 @@ mod tests {
     #[test]
     fn clicks_lead_to_the_eq_the_editor_or_the_device_tab() {
         let target = |socket, kind| {
-            stages(socket)
+            stages(socket, Catalog::embedded(), "KH 750")
                 .into_iter()
                 .find(|stage| stage.kind == kind)
                 .and_then(|stage| stage.target)
         };
         assert_eq!(
-            target(Socket::Subwoofer, StageKind::Eq),
+            target(Socket::Own, StageKind::Eq),
             Some(Target::Eq(path("audio/out/eq2")))
         );
         assert_eq!(
@@ -371,7 +444,7 @@ mod tests {
             Some(Target::Editor(Socket::A))
         );
         assert_eq!(
-            target(Socket::Subwoofer, StageKind::Limiter),
+            target(Socket::Own, StageKind::Limiter),
             Some(Target::Tab(PanelTab::Device))
         );
         for kind in [
@@ -380,29 +453,23 @@ mod tests {
             StageKind::Polarity,
             StageKind::Fir,
         ] {
-            assert_eq!(
-                target(Socket::Subwoofer, kind).or(target(Socket::A, kind)),
-                None
-            );
+            assert_eq!(target(Socket::Own, kind).or(target(Socket::A, kind)), None);
         }
     }
 
     #[test]
     fn a_route_s_crossover_is_its_input_s_in_that_output() {
-        assert_eq!(
-            Socket::Subwoofer.crossover_path(0),
-            path("audio/out/eq1/in1")
-        );
+        assert_eq!(Socket::Own.crossover_path(0), path("audio/out/eq1/in1"));
         assert_eq!(Socket::B.crossover_path(1), path("audio/out2/eq1/in2"));
     }
 
     #[test]
-    fn the_picture_is_offered_where_the_catalog_has_the_sockets() {
+    fn the_sockets_are_where_the_catalog_has_them() {
         let catalog = Catalog::embedded();
-        assert!(offered(catalog, "KH 750"));
-        assert!(offered(catalog, "KH 750 DSP"));
-        assert!(!offered(catalog, "KH 120 II"));
-        assert!(!offered(catalog, ""));
+        assert!(with_sockets(catalog, "KH 750"));
+        assert!(with_sockets(catalog, "KH 750 DSP"));
+        assert!(!with_sockets(catalog, "KH 120 II"));
+        assert!(!with_sockets(catalog, ""));
     }
 
     /// The catalog's floor of a mix entry is the value the model treats as off.
@@ -411,5 +478,71 @@ mod tests {
         let catalog = Catalog::embedded();
         let entry = paths::catalog_entry(catalog, &Socket::A.mix_path()).unwrap();
         assert_eq!(entry.min, Some(MIX_OFF_DB));
+    }
+
+    /// A monitor has one output, the speaker itself; the KH 750 its two sockets and its woofer.
+    #[test]
+    fn the_outputs_come_from_the_catalog() {
+        let catalog = Catalog::embedded();
+        assert_eq!(
+            outputs(catalog, "KH 750"),
+            vec![Socket::A, Socket::B, Socket::Own]
+        );
+        assert_eq!(outputs(catalog, "KH 120 II"), vec![Socket::Own]);
+        assert_eq!(outputs(catalog, "KH 80"), vec![Socket::Own]);
+    }
+
+    /// Every model with a mix is offered, once its product is known.
+    #[test]
+    fn every_known_model_is_offered() {
+        let catalog = Catalog::embedded();
+        assert!(offered(catalog, "KH 120 II"));
+        assert!(offered(catalog, "KH 80"));
+        assert!(!offered(catalog, ""));
+    }
+
+    /// The polarity switch is the monitors'; looking it up without the product gave the KH 750
+    /// one too.
+    #[test]
+    fn a_path_counts_only_for_the_models_that_have_it() {
+        let catalog = Catalog::embedded();
+        let polarity = Socket::Own.polarity_path();
+        assert!(has(catalog, "KH 120 II", &polarity));
+        assert!(!has(catalog, "KH 750", &polarity));
+        assert!(has(catalog, "KH 750", &Socket::Own.crossover_path(0)));
+        assert!(!has(catalog, "KH 120 II", &Socket::Own.crossover_path(0)));
+    }
+
+    /// Without a block diagram: what the catalog has, all marked as a guess, each with a click.
+    #[test]
+    fn a_monitor_s_stages_are_its_catalog_s_and_undocumented() {
+        let catalog = Catalog::embedded();
+        let monitor = stages(Socket::Own, catalog, "KH 120 II");
+        let kinds: Vec<StageKind> = monitor.iter().map(|stage| stage.kind).collect();
+        use StageKind::*;
+        assert_eq!(kinds, vec![Eq, Delay, Level, Polarity]);
+        assert!(monitor
+            .iter()
+            .all(|stage| !stage.documented && stage.target.is_some()));
+        assert_eq!(monitor[3].value, Some(Socket::Own.polarity_path()));
+    }
+
+    /// A monitor has no crossover: a route leads to the output's settings.
+    #[test]
+    fn a_route_leads_to_the_crossover_or_the_editor() {
+        let catalog = Catalog::embedded();
+        let route = Route {
+            input: 1,
+            socket: Socket::Own,
+            share_db: 0.0,
+        };
+        assert_eq!(
+            route_target(&route, catalog, "KH 750"),
+            Target::Eq(path("audio/out/eq1/in2"))
+        );
+        assert_eq!(
+            route_target(&route, catalog, "KH 120 II"),
+            Target::Editor(Socket::Own)
+        );
     }
 }

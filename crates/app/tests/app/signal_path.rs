@@ -10,7 +10,8 @@ use neumann_control_app::panel_tabs::PanelTab;
 use neumann_control_app::paths;
 use neumann_control_app::signal_path::{Socket, StageKind};
 use neumann_control_app::texts;
-use neumann_control_core::catalog::Group;
+use neumann_control_app::views::signal_path as signal_path_view;
+use neumann_control_core::catalog::Catalog;
 use neumann_control_core::settings::{self, OutputsView, SETTINGS_FILE};
 use neumann_control_core::simulator::{SimulatedModel, Simulator};
 use neumann_control_core::ssc::wire::DeviceError;
@@ -34,7 +35,13 @@ fn outputs_tab(
 }
 
 fn picture() -> (Simulator, tempfile::TempDir, Harness<'static, NeumannApp>) {
-    let (simulator, directory, mut harness) = outputs_tab(SimulatedModel::Kh750);
+    picture_of(SimulatedModel::Kh750)
+}
+
+fn picture_of(
+    model: SimulatedModel,
+) -> (Simulator, tempfile::TempDir, Harness<'static, NeumannApp>) {
+    let (simulator, directory, mut harness) = outputs_tab(model);
     harness
         .get_by_label(texts::OUTPUTS_SIGNAL_PATH.get())
         .click();
@@ -42,12 +49,25 @@ fn picture() -> (Simulator, tempfile::TempDir, Harness<'static, NeumannApp>) {
     (simulator, directory, harness)
 }
 
+/// A KH 750 output's name.
 fn socket_name(socket: Socket) -> &'static str {
-    texts::eq_output(match socket {
-        Socket::A => Group::Output1,
-        Socket::B => Group::Output2,
-        Socket::Subwoofer => Group::Output,
-    })
+    signal_path_view::socket_name(socket, true)
+}
+
+/// A monitor's single output.
+fn monitor_output() -> &'static str {
+    signal_path_view::socket_name(Socket::Own, false)
+}
+
+/// The editor's switch named like the catalog's setting at `text`.
+fn click_switch(harness: &mut Harness<'static, NeumannApp>, text: &str) {
+    let label = paths::setting_label(Catalog::embedded(), &paths::path(text));
+    harness
+        .query_all_by_role_and_label(Role::CheckBox, &label)
+        .last()
+        .unwrap_or_else(|| panic!("no switch {label}"))
+        .click();
+    harness.run_steps(4);
 }
 
 fn click_button(harness: &mut Harness<'static, NeumannApp>, label: &str) {
@@ -77,34 +97,54 @@ fn the_kh750_s_outputs_can_be_shown_as_a_picture() {
         .is_some());
 }
 
+/// A monitor has no block diagram: its own output with the stages its catalog has, in an order
+/// the picture does not claim.
 #[test]
-fn a_kh120_keeps_its_columns_even_with_the_picture_chosen() {
-    let simulator = Simulator::start(SimulatedModel::Kh120Ii);
-    let directory = tempfile::tempdir().unwrap();
-    let path = settings_file(directory.path(), vec![manual_for(&simulator)]);
-    let mut stored = settings::load(&path);
-    stored.desk.outputs_view = OutputsView::SignalPath;
-    settings::save(&stored, &path).unwrap();
-    let mut harness = harness(path, Vec::new());
-    wait_for_initial_read(&mut harness, &simulator);
-    open_panel_on(
-        &mut harness,
-        device_name(SimulatedModel::Kh120Ii),
-        PanelTab::Outputs,
+fn a_kh120_shows_its_own_picture() {
+    let (_simulator, _directory, harness) = picture_of(SimulatedModel::Kh120Ii);
+    let mark = |kind| texts::signal_stage(kind, monitor_output());
+    for kind in [
+        StageKind::Eq,
+        StageKind::Delay,
+        StageKind::Level,
+        StageKind::Polarity,
+    ] {
+        assert!(harness.query_by_label(&mark(kind)).is_some(), "{kind:?}");
+    }
+    for kind in [StageKind::Phase, StageKind::Limiter, StageKind::Fir] {
+        assert!(harness.query_by_label(&mark(kind)).is_none(), "{kind:?}");
+    }
+    assert!(harness
+        .query_by_label(texts::SIGNAL_PATH_HINT_WITHOUT_DIAGRAM.get())
+        .is_some());
+}
+
+/// Without crossovers a route opens the output's settings; its polarity switch writes.
+#[test]
+fn a_monitor_s_route_opens_its_settings() {
+    let (simulator, _directory, mut harness) = picture_of(SimulatedModel::Kh120Ii);
+    click_button(&mut harness, &texts::signal_route_into(0, monitor_output()));
+    click_switch(&mut harness, "audio/out/phaseinversion");
+    barrier(&simulator);
+    assert_eq!(
+        sets(&simulator, &pointer("audio/out/phaseinversion")),
+        vec![json!(true)]
+    );
+}
+
+/// The polarity switch is the monitors'; the KH 750's woofer has none in its settings.
+#[test]
+fn the_kh750_s_settings_have_no_polarity_switch() {
+    let (_simulator, _directory, mut harness) = picture();
+    open_editor(&mut harness, Socket::Own);
+    let label = paths::setting_label(
+        Catalog::embedded(),
+        &paths::path("audio/out/phaseinversion"),
     );
     assert!(harness
-        .query_by_label(texts::OUTPUTS_SIGNAL_PATH.get())
+        .query_all_by_role_and_label(Role::CheckBox, &label)
+        .next()
         .is_none());
-    let mark = texts::signal_stage(StageKind::Eq, socket_name(Socket::A));
-    assert!(harness.query_by_label(&mark).is_none());
-    let delay = paths::setting_label(
-        neumann_control_core::catalog::Catalog::embedded(),
-        &paths::path(paths::DELAY),
-    );
-    assert!(
-        harness.query_all_by_label(&delay).count() > 0,
-        "the columns"
-    );
 }
 
 #[test]
@@ -126,8 +166,8 @@ fn the_picture_draws_the_routes_the_mixes_open() {
     };
     assert!(route(0, Socket::A));
     assert!(route(1, Socket::B));
-    assert!(route(0, Socket::Subwoofer));
-    assert!(route(1, Socket::Subwoofer));
+    assert!(route(0, Socket::Own));
+    assert!(route(1, Socket::Own));
     assert!(!route(1, Socket::A));
     assert!(!route(0, Socket::B));
 }
@@ -135,10 +175,10 @@ fn the_picture_draws_the_routes_the_mixes_open() {
 #[test]
 fn the_eq_mark_opens_the_eq_window_on_that_output() {
     let (_simulator, _directory, mut harness) = picture();
-    let mark = texts::signal_stage(StageKind::Eq, socket_name(Socket::Subwoofer));
+    let mark = texts::signal_stage(StageKind::Eq, socket_name(Socket::Own));
     click_button(&mut harness, &mark);
     wait_until(&mut harness, "the EQ window", |harness| {
-        selected(harness, socket_name(Socket::Subwoofer)) && selected(harness, "EQ 2")
+        selected(harness, socket_name(Socket::Own)) && selected(harness, "EQ 2")
     });
 }
 
@@ -161,10 +201,10 @@ fn a_route_opens_its_crossover_also_in_an_open_eq_window() {
     );
     click_button(
         &mut harness,
-        &texts::signal_route(0, socket_name(Socket::Subwoofer)),
+        &texts::signal_route(0, socket_name(Socket::Own)),
     );
     wait_until(&mut harness, "the crossover", |harness| {
-        selected(harness, socket_name(Socket::Subwoofer)) && selected(harness, "Weiche A")
+        selected(harness, socket_name(Socket::Own)) && selected(harness, "Weiche A")
     });
     assert!(harness.query_by_label(texts::CANCEL.get()).is_none());
 }
@@ -172,7 +212,7 @@ fn a_route_opens_its_crossover_also_in_an_open_eq_window() {
 #[test]
 fn the_limiter_mark_shows_the_device_tab() {
     let (_simulator, _directory, mut harness) = picture();
-    let mark = texts::signal_stage(StageKind::Limiter, socket_name(Socket::Subwoofer));
+    let mark = texts::signal_stage(StageKind::Limiter, socket_name(Socket::Own));
     click_button(&mut harness, &mark);
     harness.run_steps(4);
     assert!(selected(&harness, PanelTab::Device.title().get()));
@@ -186,12 +226,7 @@ fn open_editor(harness: &mut Harness<'static, NeumannApp>, socket: Socket) {
 fn the_editor_mutes_an_output_through_the_write_policy() {
     let (simulator, _directory, mut harness) = picture();
     open_editor(&mut harness, Socket::B);
-    harness
-        .query_all_by_role(Role::CheckBox)
-        .last()
-        .expect("the mute switch")
-        .click();
-    harness.run_steps(4);
+    click_switch(&mut harness, "audio/out2/mute");
     barrier(&simulator);
     assert_eq!(
         sets(&simulator, &pointer("audio/out2/mute")),
@@ -215,7 +250,7 @@ fn switching_an_input_on_writes_the_whole_mix() {
 #[test]
 fn a_mark_with_a_rear_switch_opens_nothing() {
     let (_simulator, _directory, harness) = picture();
-    let phase = texts::signal_stage(StageKind::Phase, socket_name(Socket::Subwoofer));
+    let phase = texts::signal_stage(StageKind::Phase, socket_name(Socket::Own));
     assert!(harness
         .query_all_by_label(&phase)
         .all(|node| node.accesskit_node().role() != Role::Button));
@@ -226,11 +261,7 @@ fn a_speaker_on_local_answers_in_the_editor() {
     let (simulator, _directory, mut harness) = picture();
     simulator.set_value(paths::CONTROL_MODE, json!("LOCAL"));
     open_editor(&mut harness, Socket::A);
-    harness
-        .query_all_by_role(Role::CheckBox)
-        .last()
-        .expect("the mute switch")
-        .click();
+    click_switch(&mut harness, "audio/out1/mute");
     // The strip shows the message too; the second one is the editor's.
     let message = texts::describe_rejection(DeviceError::LOCAL_MODE);
     wait_until(&mut harness, "the refusal in the editor", |harness| {
@@ -243,7 +274,7 @@ fn the_picture_speaks_english() {
     let (_simulator, _directory, mut harness) = picture();
     texts::set_language(neumann_control_core::settings::Language::English);
     harness.run_steps(4);
-    let name = texts::signal_stage(StageKind::Eq, socket_name(Socket::Subwoofer));
+    let name = texts::signal_stage(StageKind::Eq, socket_name(Socket::Own));
     assert_eq!(name, "EQ · Subwoofer");
     assert!(harness.query_by_label(&name).is_some());
     texts::set_language(neumann_control_core::settings::Language::German);
@@ -274,13 +305,8 @@ fn the_woofer_s_mute_follows_a_linked_group() {
         .get_by_label(texts::OUTPUTS_SIGNAL_PATH.get())
         .click();
     harness.run_steps(4);
-    open_editor(&mut harness, Socket::Subwoofer);
-    harness
-        .query_all_by_role(Role::CheckBox)
-        .last()
-        .expect("the mute switch")
-        .click();
-    harness.run_steps(4);
+    open_editor(&mut harness, Socket::Own);
+    click_switch(&mut harness, paths::MUTE);
     barrier(&kh750);
     wait_until(&mut harness, "the partner muted", |_| {
         sets(&kh120, &pointer(paths::MUTE)) == vec![json!(true)]

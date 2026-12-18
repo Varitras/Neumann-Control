@@ -1515,6 +1515,10 @@ pub const SIGNAL_PATH_HINT: Text = Text::new(
     "Klick auf einen Kasten, eine Marke oder eine Linie zum Einstellen. Die Stufen stehen in der Reihenfolge des Blockschaltbilds von Neumann; Weiche und Bassmanagement wirken je Eingang vor Σ. Grau: Lage nicht belegt.",
     "Click a box, a mark or a line to set it. The stages are in the order of Neumann's block diagram; crossover and bass management act per input before Σ. Grey: position not documented.",
 );
+pub const SIGNAL_PATH_HINT_WITHOUT_DIAGRAM: Text = Text::new(
+    "Klick auf einen Kasten, eine Marke oder eine Linie zum Einstellen. Für dieses Modell ist kein Blockschaltbild bekannt: Die Stufen zeigen, was es hat, ihre Reihenfolge ist nicht belegt.",
+    "Click a box, a mark or a line to set it. No block diagram is known for this model: the stages show what it has, their order is not documented.",
+);
 pub const SIGNAL_SUM: &str = "Σ";
 pub const SIGNAL_EDITOR_CLOSE: Text = Text::new("Schließen", "Close");
 
@@ -1538,8 +1542,11 @@ pub fn signal_stage(kind: StageKind, output: &str) -> String {
     format!("{} · {output}", signal_stage_name(kind))
 }
 
-/// What a stage is, for its tooltip.
-pub fn signal_stage_tip(kind: StageKind) -> &'static str {
+/// What a stage is, for its tooltip; `several` for the KH 750, whose block diagram is known.
+pub fn signal_stage_tip(kind: StageKind, several: bool) -> &'static str {
+    if !several {
+        return signal_stage_tip_without_diagram(kind);
+    }
     let (german, english) = match kind {
         StageKind::Eq => (
             "Acoustical Controls: EQ 2 und EQ 3 dieses Ausgangs. Klick öffnet das EQ-Fenster.",
@@ -1577,6 +1584,29 @@ pub fn signal_stage_tip(kind: StageKind) -> &'static str {
     pick(german, english)
 }
 
+/// A stage of a model without a block diagram; each opens the output's settings or the EQ.
+fn signal_stage_tip_without_diagram(kind: StageKind) -> &'static str {
+    let (german, english) = match kind {
+        StageKind::Eq => (
+            "EQ 2 und EQ 3 dieses Ausgangs. Klick öffnet das EQ-Fenster.",
+            "EQ 2 and EQ 3 of this output. Click opens the EQ window.",
+        ),
+        StageKind::Delay => (
+            "Verzögerung dieses Ausgangs. Klick öffnet seine Einstellungen.",
+            "Delay of this output. Click opens its settings.",
+        ),
+        StageKind::Polarity => (
+            "Phasenumkehr dieses Ausgangs. Klick öffnet seine Einstellungen.",
+            "Phase inversion of this output. Click opens its settings.",
+        ),
+        _ => (
+            "Pegel dieses Ausgangs, wie am Zug. Klick öffnet seine Einstellungen.",
+            "Level of this output, as on the strip. Click opens its settings.",
+        ),
+    };
+    pick(german, english)
+}
+
 /// The level of sockets A and B: the block diagram does not draw it.
 pub const SIGNAL_LEVEL_UNDOCUMENTED: Text = Text::new(
     "Im Blockschaltbild nicht eingezeichnet; die Lage ist nicht belegt.",
@@ -1606,6 +1636,25 @@ pub fn signal_route_tip(input: usize, output: &str, share: &str) -> String {
         format!(
             "Input {letter} → {output}: {share}\nClick opens crossover {letter} of this output in the EQ window."
         ),
+    )
+}
+
+/// A route of a model without crossovers: "Eingang A · Ausgang".
+pub fn signal_route_into(input: usize, output: &str) -> String {
+    let letter = input_letter(input);
+    pick(
+        format!("Eingang {letter} · {output}"),
+        format!("Input {letter} · {output}"),
+    )
+}
+
+pub fn signal_route_into_tip(input: usize, output: &str, share: &str) -> String {
+    let letter = input_letter(input);
+    pick(
+        format!(
+            "Eingang {letter} → {output}: {share}\nKlick öffnet die Einstellungen des Ausgangs."
+        ),
+        format!("Input {letter} → {output}: {share}\nClick opens the output's settings."),
     )
 }
 
