@@ -232,7 +232,7 @@ fn gestures_start_from_the_latest_values() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut found = Vec::new();
     // Folders whole, and the planning modules beside them (`writes.rs` has none).
-    let planners = ["presets.rs", "writes.rs"];
+    let planners = ["presets.rs", "signal_path.rs", "writes.rs"];
     for folder in ["views", "app", ""] {
         let mut files = Vec::new();
         if folder.is_empty() {
