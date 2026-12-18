@@ -116,7 +116,7 @@ jobs:
             '--title', "Neumann Control $env:VERSION",
             '--notes-file', "$env:RUNNER_TEMP/release-notes.md"
           )
-          # Below 1.0 the app is an alpha: marked as a prerelease on GitHub. VERSION holds numbers
+          # Below 1.0 the app is a beta: marked as a prerelease on GitHub. VERSION holds numbers
           # only (crates/app/src/product_version.rs).
           if ($env:VERSION -match '^0\.') { $arguments += '--prerelease' }
           $arguments += $archives + 'archives/SHA256SUMS'
