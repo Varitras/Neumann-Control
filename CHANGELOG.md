@@ -16,6 +16,8 @@
 
 ### Changed
 
+- A speaker's device panel stays open while the speaker cannot be reached, so its history shows
+  the gap as it goes on. Before, the panel closed.
 - On Windows without a graphics card, for example on a server used over Remote Desktop, the app
   draws on the processor itself. Windows' software driver managed about two pictures a second
   with moving meters there and kept most of the processor busy; now the app is about as fast as

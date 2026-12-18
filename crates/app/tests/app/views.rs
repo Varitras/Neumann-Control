@@ -329,13 +329,22 @@ fn a_click_on_the_desk_keeps_the_panel_open() {
     harness.get_by_label(texts::TAB_OVERVIEW.get());
 }
 
+/// The panel stays open while its speaker cannot be reached, so its state history shows the
+/// gap as it goes on.
 #[test]
-fn panel_closes_when_its_speaker_goes_away() {
+fn the_panel_stays_open_while_its_speaker_is_unreachable() {
     let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
-    open_panel(&mut harness, KH120_DEVICE_NAME);
+    open_panel_on(&mut harness, KH120_DEVICE_NAME, PanelTab::Device);
     simulator.stop();
-    wait_until(&mut harness, "the panel to close", |harness| {
-        harness.query_by_label(texts::TAB_OVERVIEW.get()).is_none()
+    wait_for_label(&mut harness, texts::UNREACHABLE.get());
+    harness.run_steps(4);
+    harness.get_by_label(texts::TAB_OVERVIEW.get());
+    // The legend names "unreachable" once, the event list a second time.
+    wait_until(&mut harness, "the gap in the event list", |harness| {
+        harness
+            .query_all_by_label(texts::STATE_UNREACHABLE.get())
+            .count()
+            == 2
     });
 }
 

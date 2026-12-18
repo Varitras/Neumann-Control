@@ -254,7 +254,8 @@ serial number; below it, tabs sort every setting the catalog knows for that mode
 A tab without anything for that model is left out. The panel opens on **Overview**; another tab
 stays while it is open. In each topic what can be set comes before what is only shown.
 Settings the model may write get a control; the rest are shown greyed. Escape or the window's
-close button closes it.
+close button closes it. It stays open while the speaker cannot be reached, with the values it
+last read; nothing can be written then.
 
 ![The device panel of a KH 750 on the Outputs tab: the woofer's output and outputs A and B side by side](docs/images/panel-outputs.png)
 

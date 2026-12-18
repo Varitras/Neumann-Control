@@ -38,7 +38,7 @@ use crate::rediscovery::Rediscovery;
 use crate::scan_choice::ScanChoice;
 use crate::shortcuts::{self, DeskShortcut};
 use crate::spawner::{ScanResult, SpeakerSpawner};
-use crate::state::{AllValuesState, SpeakerKey, SpeakerState, Status};
+use crate::state::{AllValuesState, SpeakerKey, SpeakerState};
 use crate::status_leds::average_response_time;
 use crate::strip_layout;
 use crate::system_audio::{AudioDevice, SystemAudio};
@@ -783,13 +783,14 @@ impl NeumannApp {
         });
     }
 
-    /// Every open device panel; one closes when its speaker is gone or unreachable.
+    /// Every open device panel; one closes when its speaker is gone. It stays open while the
+    /// speaker cannot be reached: its state history shows the gap, and writes are refused.
     fn show_panels(&mut self, context: &Context) {
         let speakers = &self.speakers;
         self.panels.retain(|panel| {
-            speakers.iter().any(|speaker| {
-                speaker.state.key == panel.key && speaker.state.status != Status::Unreachable
-            })
+            speakers
+                .iter()
+                .any(|speaker| speaker.state.key == panel.key)
         });
         let mut closed = Vec::new();
         for panel in 0..self.panels.len() {
