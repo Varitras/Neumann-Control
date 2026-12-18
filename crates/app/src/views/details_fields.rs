@@ -6,6 +6,7 @@ use std::ops::RangeInclusive;
 use eframe::egui::{Button, Checkbox, ComboBox, Key, Ui};
 use neumann_control_core::catalog::{Catalog, Entry};
 use neumann_control_core::speaker::Command;
+use neumann_control_core::ssc::wire::SscPath;
 use serde_json::Value;
 
 use super::number_field::{self, NumberField};
@@ -85,25 +86,66 @@ impl Fields<'_> {
     /// change before the answer keeps the first.
     pub fn number_list(&mut self, ui: &mut Ui, entry: &Entry) {
         let names = entry.element_labels(texts::language());
+        ui.label(entry.label(texts::language()));
+        for (index, name) in names.iter().enumerate() {
+            ui.horizontal(|ui| self.list_element(ui, entry, index, name));
+        }
+    }
+
+    /// Entry `index` of a list value under its own `name`; writes the whole list, and only while
+    /// the speaker's list has the catalog's length, so no entry is written with a made-up value.
+    pub fn list_element(&mut self, ui: &mut Ui, entry: &Entry, index: usize, name: &str) {
+        let length = entry.element_labels(texts::language()).len();
         let current: Option<Vec<Value>> = self
             .speaker
             .latest(&entry.path)
             .and_then(Value::as_array)
-            .filter(|entries| entries.len() == names.len())
+            .filter(|entries| entries.len() == length)
             .cloned();
         let product = self.speaker.product();
         let min = entry.min.unwrap_or(f64::NEG_INFINITY);
         let max = entry
             .max_for(product, &self.catalog.classes)
             .unwrap_or(f64::INFINITY);
-        let mut written = None;
-        ui.label(entry.label(texts::language()));
-        for (index, name) in names.iter().enumerate() {
-            ui.horizontal(|ui| {
-                let device = current.as_ref().and_then(|entries| entries[index].as_f64());
-                let label = ui.label(name);
+        let device = current
+            .as_ref()
+            .and_then(|entries| entries.get(index))
+            .and_then(Value::as_f64);
+        let label = ui.label(name);
+        let field = NumberField {
+            id: ui.scope_id().with(entry.path.to_string()).with(index),
+            device,
+            range: min..=max,
+            step: entry.step,
+            drag_speed: entry.step.unwrap_or(UNSTEPPED_DRAG_SPEED),
+            unit: entry.unit.as_deref(),
+            conversion: conversion_of(entry),
+            enabled: self.enabled(entry, device.is_some()),
+            labelled_by: Some(label.id),
+        };
+        let (Some(number), Some(mut entries)) = (number_field::show(ui, &field), current) else {
+            return;
+        };
+        entries[index] = field_value(entry, entries.get(index), number, min..=max);
+        let path = entry.path.clone();
+        let value = Value::Array(entries);
+        self.send(ui, Intent::Write { path, value });
+    }
+
+    /// The level the strip's fader shows: written as a level, so the fader holds the sent value
+    /// until the speaker reports it.
+    pub fn level(&mut self, ui: &mut Ui, entry: &Entry) {
+        let device = self.speaker.latest(&entry.path).and_then(Value::as_f64);
+        let product = self.speaker.product();
+        let min = entry.min.unwrap_or(f64::NEG_INFINITY);
+        let max = entry
+            .max_for(product, &self.catalog.classes)
+            .unwrap_or(f64::INFINITY);
+        let written = ui
+            .horizontal_wrapped(|ui| {
+                let label = ui.label(entry.label(texts::language()));
                 let field = NumberField {
-                    id: ui.scope_id().with(entry.path.to_string()).with(index),
+                    id: ui.scope_id().with(entry.path.to_string()),
                     device,
                     range: min..=max,
                     step: entry.step,
@@ -113,17 +155,16 @@ impl Fields<'_> {
                     enabled: self.enabled(entry, device.is_some()),
                     labelled_by: Some(label.id),
                 };
-                if let Some(number) = number_field::show(ui, &field) {
-                    written = Some((index, number));
-                }
-            });
+                number_field::show(ui, &field)
+            })
+            .inner;
+        if let Some(level) = written {
+            self.send(ui, Intent::Level(level));
         }
-        let (Some((index, number)), Some(mut entries)) = (written, current) else {
-            return;
-        };
-        entries[index] = field_value(entry, entries.get(index), number, min..=max);
-        let path = entry.path.clone();
-        let value = Value::Array(entries);
+    }
+
+    /// A whole value for `path`, through the same policy as every field.
+    pub fn write(&mut self, ui: &Ui, path: SscPath, value: Value) {
         self.send(ui, Intent::Write { path, value });
     }
 

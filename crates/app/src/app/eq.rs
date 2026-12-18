@@ -1,7 +1,7 @@
 //! The EQ windows on the app side: which are open, what they show, and the band writes they
 //! ask for, which go through the write policy like every other write.
 
-use eframe::egui::{Color32, Context, Id, Vec2, ViewportId};
+use eframe::egui::{Color32, Context, Id, Vec2, ViewportCommand, ViewportId};
 use neumann_control_core::catalog::{Catalog, EqContainer, EQ_TYPES};
 use neumann_control_core::settings::{CrossoverGuard, EqPreset};
 use neumann_control_core::ssc::wire::SscPath;
@@ -76,6 +76,18 @@ pub(super) struct EqWindow {
     pub(super) import: Option<PendingImport>,
     /// What the last export did, line by line.
     pub(super) file_report: Vec<String>,
+    /// To be brought to the front in the next frame.
+    focus: bool,
+}
+
+impl EqWindow {
+    /// Shows `container` of `output`; what belonged to the one shown before (the chosen band,
+    /// a reset being asked about, a refusal) goes.
+    fn select(&mut self, output: usize, container: usize) {
+        (self.output, self.container, self.band) = (output, container, 0);
+        self.asking_reset = None;
+        self.refusal = None;
+    }
 }
 
 /// A filter file read for import, shown before it is written.
@@ -126,7 +138,33 @@ impl NeumannApp {
             preset: None,
             import: None,
             file_report: Vec::new(),
+            focus: false,
         });
+    }
+
+    /// The speaker's EQ window, opened or brought to the front, on the container at
+    /// `container`; a container the model does not have leaves the choice as it is.
+    pub(super) fn open_eq_on(&mut self, key: SpeakerKey, container: &SscPath) {
+        self.open_eq(key.clone());
+        let catalog = Catalog::embedded();
+        let found = self.speaker_of(&key).and_then(|speaker| {
+            outputs_of(catalog, speaker.product())
+                .iter()
+                .enumerate()
+                .find_map(|(output, (_, containers))| {
+                    containers
+                        .iter()
+                        .position(|shown| shown.path == *container)
+                        .map(|place| (output, place))
+                })
+        });
+        let Some(window) = self.eq_windows.iter_mut().find(|window| window.key == key) else {
+            return;
+        };
+        window.focus = true;
+        if let Some((output, place)) = found {
+            window.select(output, place);
+        }
     }
 
     /// Every open window, each drawn in its own viewport; a window whose speaker is gone closes.
@@ -166,6 +204,9 @@ impl NeumannApp {
             return Vec::new();
         };
         let viewport = ViewportId::from_hash_of(id);
+        if std::mem::take(&mut self.eq_windows[index].focus) {
+            context.send_viewport_cmd_to(viewport, ViewportCommand::Focus);
+        }
         let size = Vec2::from(eq_window::EQ_WINDOW_SIZE);
         let opening = self.opening(context, viewport, WindowKind::Eq, index, size);
         let window = &self.eq_windows[index];
@@ -529,16 +570,8 @@ impl NeumannApp {
         let window = &mut self.eq_windows[index];
         match action {
             EqAction::Close => {}
-            EqAction::Output(output) => {
-                (window.output, window.container, window.band) = (output, 0, 0);
-                window.asking_reset = None;
-                window.refusal = None;
-            }
-            EqAction::Container(container) => {
-                (window.container, window.band) = (container, 0);
-                window.asking_reset = None;
-                window.refusal = None;
-            }
+            EqAction::Output(output) => window.select(output, 0),
+            EqAction::Container(container) => window.select(window.output, container),
             EqAction::ResetAsk(kind) => window.asking_reset = Some(kind),
             EqAction::ResetCancel => window.asking_reset = None,
             EqAction::ResetConfirm => {

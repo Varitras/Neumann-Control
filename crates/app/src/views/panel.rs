@@ -7,14 +7,17 @@ use eframe::egui::{
 };
 use neumann_control_core::catalog::Catalog;
 use neumann_control_core::mask::mask_serial;
-use neumann_control_core::settings::{ColorChoice, Linkable};
+use neumann_control_core::settings::{ColorChoice, Linkable, OutputsView};
 use neumann_control_core::speaker::Command;
+use neumann_control_core::ssc::wire::SscPath;
 use time::OffsetDateTime;
 
 use super::color_choice;
 use super::details;
+use super::details_fields::Fields;
 use super::escape_closes;
 use super::group_settings::{self, GroupEdit};
+use super::signal_path as signal_path_view;
 use super::trends::{self, TemperatureTrend, Trends};
 use super::wheel;
 use super::{placed, Opening};
@@ -23,6 +26,7 @@ use crate::eq::has_eq;
 use crate::groups::linkable_label;
 use crate::panel_tabs::{shown_tab, PanelTab};
 use crate::paths;
+use crate::signal_path;
 use crate::state::SpeakerState;
 use crate::strip_layout::{LayoutChange, StripLayout};
 use crate::texts;
@@ -32,6 +36,8 @@ const PANEL_ID: &str = "device_panel";
 const GROUP_CHOICE_ID: &str = "group_choice";
 /// Space between the speaker's actions and the removal below them.
 const REMOVE_GAP: f32 = 24.0;
+/// Below the switch between the columns and the picture.
+const SWITCH_GAP: f32 = 4.0;
 pub(crate) const PANEL_WINDOW_SIZE: [f32; 2] = [780.0, 760.0];
 pub(crate) const PANEL_WINDOW_MIN_SIZE: [f32; 2] = [420.0, 300.0];
 #[derive(Default)]
@@ -59,6 +65,10 @@ pub struct PanelResponse {
     pub manage_groups: bool,
     /// This speaker's clips are to be counted from now.
     pub reset_clips: bool,
+    /// The outputs tab is to be shown so from now on (a setting of the whole app).
+    pub outputs_view: Option<OutputsView>,
+    /// The speaker's EQ window, on this container.
+    pub open_eq_on: Option<SscPath>,
 }
 
 /// What the panel offers besides the speaker's own state: its group, the model's strip layout
@@ -71,6 +81,10 @@ pub struct PanelView<'a> {
     pub wall_now: time::OffsetDateTime,
     /// "2 Clips seit 13:05"; `None` while clips are not counted.
     pub clip_line: Option<&'a str>,
+    /// How the outputs tab of a speaker with output sockets is shown.
+    pub outputs_view: OutputsView,
+    /// The lowest level the meters show, in dB.
+    pub meter_floor: f64,
 }
 
 /// The groups the speaker could be in, which one it is in, and what that group links; the
@@ -147,6 +161,9 @@ fn contents(
         .show(ui, |ui| match tab {
             PanelTab::Overview => overview(ui, speaker, catalog, view),
             PanelTab::Group => group_tab(ui, view.groups, group, &panel_place(speaker)),
+            PanelTab::Outputs if signal_path::offered(catalog, speaker.product()) => {
+                outputs_tab(ui, speaker, catalog, view)
+            }
             other => {
                 let details = details::show(ui, speaker, catalog, view.layout, other);
                 let mut reset_clips = false;
@@ -165,7 +182,56 @@ fn contents(
             }
         })
         .inner;
-    response.tab = (tab != before).then_some(tab);
+    // A tab the tab's own contents asked for (the signal path's limiter) wins.
+    response.tab = response.tab.or((tab != before).then_some(tab));
+    response
+}
+
+/// The outputs of a speaker with output sockets: the columns, or the picture of its signal path.
+fn outputs_tab(
+    ui: &mut Ui,
+    speaker: &mut SpeakerState,
+    catalog: &Catalog,
+    view: &PanelView,
+) -> PanelResponse {
+    let mut chosen = view.outputs_view;
+    ui.horizontal(|ui| {
+        ui.weak(texts::OUTPUTS_VIEW);
+        ui.selectable_value(&mut chosen, OutputsView::Columns, texts::OUTPUTS_COLUMNS);
+        ui.selectable_value(
+            &mut chosen,
+            OutputsView::SignalPath,
+            texts::OUTPUTS_SIGNAL_PATH,
+        );
+    });
+    ui.add_space(SWITCH_GAP);
+    let mut response = match chosen {
+        OutputsView::Columns => {
+            let details = details::show(ui, speaker, catalog, view.layout, PanelTab::Outputs);
+            PanelResponse {
+                commands: details.commands,
+                layout: details.layout,
+                ..PanelResponse::default()
+            }
+        }
+        OutputsView::SignalPath => {
+            let place = panel_place(speaker);
+            let mut commands = Vec::new();
+            let mut fields = Fields {
+                speaker,
+                catalog,
+                commands: &mut commands,
+            };
+            let shown = signal_path_view::show(ui, &mut fields, &place, view.meter_floor);
+            PanelResponse {
+                commands,
+                open_eq_on: shown.open_eq_on,
+                tab: shown.tab,
+                ..PanelResponse::default()
+            }
+        }
+    };
+    response.outputs_view = (chosen != view.outputs_view).then_some(chosen);
     response
 }
 

@@ -14,6 +14,7 @@ mod history;
 mod labels;
 mod menu_entry;
 mod shortcuts;
+mod signal_path;
 #[cfg(windows)]
 mod software_render_picture;
 mod source_guards;

@@ -15,6 +15,7 @@ use neumann_control_core::ssc::wire::DeviceError;
 use serde_json::Value;
 
 use crate::eq_file::{ExportNote, ImportError, LineProblem, Parameter};
+use crate::signal_path::StageKind;
 use crate::state::{Message, ScanFailure};
 use crate::trend::whole_minutes;
 use crate::writes::Refusal;
@@ -1504,6 +1505,138 @@ fn export_note(note: &ExportNote) -> String {
         ),
     }
 }
+
+// The KH 750's outputs as a picture (`views/signal_path`).
+
+pub const OUTPUTS_VIEW: Text = Text::new("Ansicht", "View");
+pub const OUTPUTS_COLUMNS: Text = Text::new("Spalten", "Columns");
+pub const OUTPUTS_SIGNAL_PATH: Text = Text::new("Signalweg", "Signal path");
+pub const SIGNAL_PATH_HINT: Text = Text::new(
+    "Klick auf einen Kasten oder eine Marke zum Einstellen. Die Stufen stehen in der Reihenfolge des Blockschaltbilds von Neumann; Weiche und Bassmanagement wirken je Eingang vor Σ. Grau: Lage nicht belegt.",
+    "Click a box or a mark to set it. The stages are in the order of Neumann's block diagram; crossover and bass management act per input before Σ. Grey: position not documented.",
+);
+pub const SIGNAL_SUM: &str = "Σ";
+pub const SIGNAL_EDITOR_CLOSE: Text = Text::new("Schließen", "Close");
+
+/// A stage's short name on its mark.
+pub fn signal_stage_name(kind: StageKind) -> &'static str {
+    let (german, english) = match kind {
+        StageKind::Eq => ("EQ", "EQ"),
+        StageKind::Phase => ("Phase", "Phase"),
+        StageKind::Fir => ("FIR", "FIR"),
+        StageKind::Delay => ("Laufzeit", "Delay"),
+        StageKind::Level => ("Pegel", "Level"),
+        StageKind::LowCut => ("Low Cut", "Low cut"),
+        StageKind::Polarity => ("Polarität", "Polarity"),
+        StageKind::Limiter => ("Begrenzer", "Limiter"),
+    };
+    pick(german, english)
+}
+
+/// A mark's name for screen readers and tests: "EQ · Subwoofer".
+pub fn signal_stage(kind: StageKind, output: &str) -> String {
+    format!("{} · {output}", signal_stage_name(kind))
+}
+
+/// What a stage is, for its tooltip.
+pub fn signal_stage_tip(kind: StageKind) -> &'static str {
+    let (german, english) = match kind {
+        StageKind::Eq => (
+            "Acoustical Controls: EQ 2 und EQ 3 dieses Ausgangs. Klick öffnet das EQ-Fenster.",
+            "Acoustical controls: EQ 2 and EQ 3 of this output. Click opens the EQ window.",
+        ),
+        StageKind::Phase => (
+            "Schalter SUBWOOFER PHASE hinten; über das Netzwerk nicht einstellbar.",
+            "SUBWOOFER PHASE switch on the back; not settable over the network.",
+        ),
+        StageKind::Fir => (
+            "FIR-Phasenkorrektur der Ausgänge A und B; keine Einstellung über das Netzwerk bekannt.",
+            "FIR phase correction of outputs A and B; no network setting known.",
+        ),
+        StageKind::Delay => (
+            "Laufzeitverzögerung; vermutlich die „ToF Delay“ des Blockschaltbilds (nicht gemessen). Klick öffnet die Einstellungen des Ausgangs.",
+            "Time of flight delay; probably the block diagram's “ToF Delay” (not measured). Click opens the output's settings.",
+        ),
+        StageKind::Level => (
+            "Pegel über das Netzwerk. Klick öffnet die Einstellungen des Ausgangs.",
+            "Level over the network. Click opens the output's settings.",
+        ),
+        StageKind::LowCut => (
+            "Schalter LOW CUT hinten; über das Netzwerk nicht einstellbar.",
+            "LOW CUT switch on the back; not settable over the network.",
+        ),
+        StageKind::Polarity => (
+            "Schalter POLARITY hinten; über das Netzwerk nicht einstellbar.",
+            "POLARITY switch on the back; not settable over the network.",
+        ),
+        StageKind::Limiter => (
+            "Schutzbegrenzer mit Temperaturfühler, nur vor dem eigenen Woofer. Klick zeigt die Temperatur im Reiter Gerät.",
+            "Protection limiters with a temperature sensor, only before the own woofer. Click shows the temperature on the Device tab.",
+        ),
+    };
+    pick(german, english)
+}
+
+/// The level of sockets A and B: the block diagram does not draw it.
+pub const SIGNAL_LEVEL_UNDOCUMENTED: Text = Text::new(
+    "Im Blockschaltbild nicht eingezeichnet; die Lage ist nicht belegt.",
+    "Not drawn in the block diagram; its position is not documented.",
+);
+
+fn input_letter(input: usize) -> &'static str {
+    INPUT_CHANNELS.get(input).copied().unwrap_or("?")
+}
+
+/// A route's name, which is also the crossover a click opens: "Weiche A · Subwoofer".
+pub fn signal_route(input: usize, output: &str) -> String {
+    let letter = input_letter(input);
+    pick(
+        format!("Weiche {letter} · {output}"),
+        format!("Crossover {letter} · {output}"),
+    )
+}
+
+/// A route's tooltip: where it goes, at what share, and what a click does.
+pub fn signal_route_tip(input: usize, output: &str, share: &str) -> String {
+    let letter = input_letter(input);
+    pick(
+        format!(
+            "Eingang {letter} → {output}: {share}\nKlick öffnet die Weiche {letter} dieses Ausgangs im EQ-Fenster."
+        ),
+        format!(
+            "Input {letter} → {output}: {share}\nClick opens crossover {letter} of this output in the EQ window."
+        ),
+    )
+}
+
+/// The switches that let an input into an output or keep it out.
+pub fn signal_input_on(input: usize) -> String {
+    let letter = input_letter(input);
+    pick(format!("Eingang {letter} an"), format!("Input {letter} on"))
+}
+
+pub fn signal_input_off(input: usize) -> String {
+    let letter = input_letter(input);
+    pick(
+        format!("Eingang {letter} aus"),
+        format!("Input {letter} off"),
+    )
+}
+
+/// The editor of an input: "Eingang B geht an".
+pub fn signal_input_reaches(input: usize) -> String {
+    let letter = input_letter(input);
+    pick(
+        format!("Eingang {letter} geht an"),
+        format!("Input {letter} goes to"),
+    )
+}
+
+/// A box's mute line.
+pub const SIGNAL_MUTED: Text = Text::new("stumm", "muted");
+/// A route's share at the catalog's floor.
+pub const SIGNAL_INPUT_OFF: Text = Text::new("aus", "off");
+pub const SIGNAL_INPUT_ON: Text = Text::new("an", "on");
 
 #[cfg(test)]
 mod tests {
