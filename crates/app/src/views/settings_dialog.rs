@@ -419,9 +419,13 @@ fn menu_entry_section(ui: &mut Ui, view: &MenuEntryView<'_>) -> Option<MenuEntry
             ui.label(texts::menu_entry_unreadable(error));
             &[]
         }
-        EntryState::Refused(refusal) => {
+        EntryState::Refused { refusal, removable } => {
             ui.label(texts::menu_entry_refusal(*refusal));
-            &[]
+            if *removable {
+                &[(texts::MENU_ENTRY_REMOVE, MenuEntryRequest::Remove)]
+            } else {
+                &[]
+            }
         }
     };
     let mut request = None;

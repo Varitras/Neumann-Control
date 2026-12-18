@@ -42,6 +42,22 @@ pub enum Refusal {
     ForbiddenCharacter,
 }
 
+/// A failed file access, kept comparable so the state can hold it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    pub kind: io::ErrorKind,
+    pub message: String,
+}
+
+impl From<&io::Error> for Problem {
+    fn from(error: &io::Error) -> Problem {
+        Problem {
+            kind: error.kind(),
+            message: error.to_string(),
+        }
+    }
+}
+
 /// The entry as found, compared with what the app would write now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EntryState {
@@ -51,8 +67,12 @@ pub enum EntryState {
     OutOfDate,
     /// An entry of the same name the app did not write.
     Foreign,
-    Unreadable(String),
-    Refused(Refusal),
+    Unreadable(Problem),
+    /// No entry can point at the executable; `removable` when one of ours is there.
+    Refused {
+        refusal: Refusal,
+        removable: bool,
+    },
 }
 
 /// The places below the XDG data home: `xdg_data_home` when it is an absolute path, else
@@ -87,18 +107,20 @@ pub fn checked_executable(executable: &Path) -> Result<&str, Refusal> {
 }
 
 /// The entry's text for `executable` and the icon at `icon`. The icon is named by its path: a
-/// running KWin found one added by its theme name only after its own restart.
+/// running KWin found one added by its theme name only after its own restart. Only `Exec` reads
+/// `%` as a placeholder.
 pub fn entry_text(executable: &str, icon: &str) -> Result<String, Refusal> {
-    let forbidden = |character: char| character.is_control() || character == '%';
-    if executable.chars().chain(icon.chars()).any(forbidden) {
+    let placeholder = executable.contains('%');
+    let control = executable.chars().chain(icon.chars()).any(char::is_control);
+    if placeholder || control {
         return Err(Refusal::ForbiddenCharacter);
     }
     Ok(format!(
         "[Desktop Entry]\n\
          Type=Application\n\
          Name={name}\n\
-         Comment=Control Neumann KH DSP speakers\n\
-         Comment[de]=Neumann-KH-DSP-Lautsprecher steuern\n\
+         Comment={comment}\n\
+         Comment[de]={comment_german}\n\
          Exec={exec}\n\
          Icon={icon}\n\
          Terminal=false\n\
@@ -106,6 +128,8 @@ pub fn entry_text(executable: &str, icon: &str) -> Result<String, Refusal> {
          StartupWMClass={APP_ID}\n\
          {MARKER_LINE}\n",
         name = crate::texts::WINDOW_TITLE,
+        comment = crate::texts::MENU_ENTRY_COMMENT.english(),
+        comment_german = crate::texts::MENU_ENTRY_COMMENT.german(),
         exec = quoted_argument(executable),
         icon = escaped_string(icon),
     ))
@@ -136,7 +160,7 @@ pub fn state_of(entry: io::Result<Vec<u8>>, icon: io::Result<Vec<u8>>, wanted: &
     let entry = match entry {
         Ok(entry) => entry,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return EntryState::Absent,
-        Err(error) => return EntryState::Unreadable(error.to_string()),
+        Err(error) => return EntryState::Unreadable(Problem::from(&error)),
     };
     if !is_ours(&entry) {
         return EntryState::Foreign;
@@ -144,7 +168,7 @@ pub fn state_of(entry: io::Result<Vec<u8>>, icon: io::Result<Vec<u8>>, wanted: &
     let icon = match icon {
         Ok(icon) => icon,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return EntryState::OutOfDate,
-        Err(error) => return EntryState::Unreadable(error.to_string()),
+        Err(error) => return EntryState::Unreadable(Problem::from(&error)),
     };
     if entry == wanted.as_bytes() && icon == ICON_PNG {
         EntryState::Current
@@ -157,7 +181,7 @@ pub fn state_of(entry: io::Result<Vec<u8>>, icon: io::Result<Vec<u8>>, wanted: &
 #[derive(Debug)]
 pub enum WriteError {
     Foreign,
-    Unreadable(String),
+    Unreadable(Problem),
     Refused(Refusal),
     Io(io::Error),
 }
@@ -166,7 +190,10 @@ pub enum WriteError {
 pub fn read_state(places: &Places, executable: &Path) -> EntryState {
     match wanted_text(places, executable) {
         Ok(wanted) => state_of(fs::read(&places.entry), fs::read(&places.icon), &wanted),
-        Err(refusal) => EntryState::Refused(refusal),
+        Err(refusal) => EntryState::Refused {
+            refusal,
+            removable: is_removable(places),
+        },
     }
 }
 
@@ -176,39 +203,53 @@ pub fn write(places: &Places, executable: &Path) -> Result<(), WriteError> {
     match state_of(fs::read(&places.entry), fs::read(&places.icon), &wanted) {
         EntryState::Foreign => return Err(WriteError::Foreign),
         EntryState::Unreadable(error) => return Err(WriteError::Unreadable(error)),
-        EntryState::Refused(refusal) => return Err(WriteError::Refused(refusal)),
+        EntryState::Refused { refusal, .. } => return Err(WriteError::Refused(refusal)),
         EntryState::Current => return Ok(()),
         EntryState::Absent | EntryState::OutOfDate => {}
     }
     // The icon first: an entry is only ever there with its icon.
     let icon_was_there = places.icon.exists();
-    replace(&places.icon, ICON_PNG).map_err(WriteError::Io)?;
+    let new_folders = missing_folders(&places.icon);
+    if let Err(error) = replace(&places.icon, ICON_PNG) {
+        remove_empty_folders(&new_folders);
+        return Err(WriteError::Io(error));
+    }
     if let Err(error) = replace(&places.entry, wanted.as_bytes()) {
         if !icon_was_there {
             // The entry's error is the one to report; an icon left behind only waits for the
             // next attempt, which overwrites it.
             let _ = fs::remove_file(&places.icon);
+            remove_empty_folders(&new_folders);
         }
         return Err(WriteError::Io(error));
     }
     Ok(())
 }
 
-/// Removes the entry and its icon, if the entry is ours.
+/// Removes the entry and its icon, if the entry is ours. An icon that cannot go is only logged:
+/// without the entry the menu no longer shows it, and the next write overwrites it.
 pub fn remove(places: &Places) -> Result<(), WriteError> {
     let entry = match fs::read(&places.entry) {
         Ok(entry) => entry,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(WriteError::Unreadable(error.to_string())),
+        Err(error) => return Err(WriteError::Unreadable(Problem::from(&error))),
     };
     if !is_ours(&entry) {
         return Err(WriteError::Foreign);
     }
     fs::remove_file(&places.entry).map_err(WriteError::Io)?;
     match fs::remove_file(&places.icon) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(WriteError::Io(error)),
-        _ => Ok(()),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            log::warn!("menu entry removed, its icon not: {error}");
+        }
+        _ => {}
     }
+    Ok(())
+}
+
+/// Whether one of our entries is there to remove, whatever the executable.
+pub fn is_removable(places: &Places) -> bool {
+    fs::read(&places.entry).is_ok_and(|entry| is_ours(&entry))
 }
 
 fn wanted_text(places: &Places, executable: &Path) -> Result<String, Refusal> {
@@ -228,6 +269,24 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&temporary);
     }
     written
+}
+
+/// The folders above `path` that do not exist yet, innermost first.
+fn missing_folders(path: &Path) -> Vec<PathBuf> {
+    path.ancestors()
+        .skip(1)
+        .take_while(|folder| !folder.as_os_str().is_empty() && !folder.exists())
+        .map(Path::to_path_buf)
+        .collect()
+}
+
+/// Removes `folders`, innermost first, as long as they are empty; one that holds anything stays.
+fn remove_empty_folders(folders: &[PathBuf]) {
+    for folder in folders {
+        if fs::remove_dir(folder).is_err() {
+            return;
+        }
+    }
 }
 
 fn is_ours(entry: &[u8]) -> bool {
@@ -488,10 +547,13 @@ mod tests {
     fn a_refused_executable_writes_nothing() {
         let setup = setup();
         let replaced = setup.executable.with_file_name("neumann-control (deleted)");
-        assert_eq!(
+        assert!(matches!(
             read_state(&setup.places, &replaced),
-            EntryState::Refused(Refusal::NotAFile)
-        );
+            EntryState::Refused {
+                refusal: Refusal::NotAFile,
+                ..
+            }
+        ));
         assert!(matches!(
             write(&setup.places, &replaced),
             Err(WriteError::Refused(Refusal::NotAFile))
@@ -509,6 +571,72 @@ mod tests {
         );
         assert!(write(&setup.places, &setup.executable).is_err());
         assert!(!setup.places.icon.exists());
+        let data_home = setup.places.entry.parent().unwrap().parent().unwrap();
+        assert!(
+            !data_home.join("icons").exists(),
+            "the folders made for the icon stay"
+        );
+    }
+
+    /// The entry is what the menu shows; an icon that cannot go is overwritten by the next
+    /// write, so the removal counts as done.
+    #[test]
+    fn removing_the_entry_succeeds_when_its_icon_cannot_go() {
+        let setup = setup();
+        write(&setup.places, &setup.executable).unwrap();
+        std::fs::remove_file(&setup.places.icon).unwrap();
+        put(&setup.places.icon.join("inside"), b"keeps the folder");
+        remove(&setup.places).unwrap();
+        assert!(!setup.places.entry.exists());
+    }
+
+    #[test]
+    fn a_deleted_icon_is_written_again_by_the_update() {
+        let setup = setup();
+        write(&setup.places, &setup.executable).unwrap();
+        std::fs::remove_file(&setup.places.icon).unwrap();
+        assert_eq!(
+            read_state(&setup.places, &setup.executable),
+            EntryState::OutOfDate
+        );
+        write(&setup.places, &setup.executable).unwrap();
+        assert_eq!(std::fs::read(&setup.places.icon).unwrap(), ICON_PNG);
+        assert_eq!(
+            read_state(&setup.places, &setup.executable),
+            EntryState::Current
+        );
+    }
+
+    /// Removing needs no executable, so a refused one still lets the user take our entry away.
+    #[test]
+    fn a_refused_executable_still_offers_removing_our_entry() {
+        let setup = setup();
+        let replaced = setup.executable.with_file_name("neumann-control (deleted)");
+        assert_eq!(
+            read_state(&setup.places, &replaced),
+            EntryState::Refused {
+                refusal: Refusal::NotAFile,
+                removable: false
+            }
+        );
+        write(&setup.places, &setup.executable).unwrap();
+        assert_eq!(
+            read_state(&setup.places, &replaced),
+            EntryState::Refused {
+                refusal: Refusal::NotAFile,
+                removable: true
+            }
+        );
+    }
+
+    /// Only `Exec` reads `%` as a placeholder.
+    #[test]
+    fn a_percent_in_the_icon_path_is_taken() {
+        let text = entry_text("/t/app", "/data/50%/icon.png").unwrap();
+        assert!(
+            text.lines().any(|line| line == "Icon=/data/50%/icon.png"),
+            "{text}"
+        );
     }
 
     #[cfg(unix)]

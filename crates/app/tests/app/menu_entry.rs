@@ -125,9 +125,10 @@ fn an_unreadable_menu_entry_shows_why_and_offers_no_button() {
     let data = tempfile::tempdir().unwrap();
     let (_simulator, _directory, mut harness, places) = with_menu_entry(data.path());
     fs::create_dir_all(&places.entry).unwrap();
-    let error = fs::read(&places.entry).unwrap_err().to_string();
+    let error = fs::read(&places.entry).unwrap_err();
     open_system(&mut harness);
-    assert!(shows(&harness, &texts::menu_entry_unreadable(&error)));
+    let problem = desktop_entry::Problem::from(&error);
+    assert!(shows(&harness, &texts::menu_entry_unreadable(&problem)));
     assert!(!shows(&harness, texts::MENU_ENTRY_ADD.get()));
 }
 
@@ -143,4 +144,24 @@ fn the_menu_entry_state_is_read_when_the_settings_open() {
     desktop_entry::write(&places, &std::env::current_exe().unwrap()).unwrap();
     open_system(&mut harness);
     assert!(shows(&harness, texts::MENU_ENTRY_CURRENT.get()));
+}
+
+/// The executable cannot be named (here: a data folder whose name holds a line break), but our
+/// entry from before can still be removed.
+#[cfg(unix)]
+#[test]
+fn a_refused_executable_still_offers_removing_our_entry() {
+    let folder = tempfile::tempdir().unwrap();
+    let data = folder.path().join("data\nhome");
+    let (_simulator, _directory, mut harness, places) = with_menu_entry(&data);
+    put(
+        &places.entry,
+        b"[Desktop Entry]\nX-Neumann-Control-Entry=true\n",
+    );
+    open_system(&mut harness);
+    assert!(shows(&harness, texts::MENU_ENTRY_PATH.get()));
+    assert!(!shows(&harness, texts::MENU_ENTRY_ADD.get()));
+    scroll_to_and_click(&mut harness, texts::MENU_ENTRY_REMOVE.get());
+    harness.run_steps(2);
+    assert!(!places.entry.exists());
 }
