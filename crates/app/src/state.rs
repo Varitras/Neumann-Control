@@ -19,6 +19,7 @@ use serde_json::Value;
 use crate::display::capped;
 use crate::gesture::GestureState;
 use crate::history::{is_given, matching, merged};
+use crate::link::LinkTracker;
 use crate::meter::{MeterState, METER_FLOOR_DB};
 use crate::paths;
 use crate::status_leds::active_warnings;
@@ -166,6 +167,8 @@ pub struct SpeakerState {
     pub temperature: Trend<f64>,
     /// The active warnings, empty while there are none.
     pub warnings: Trend<Vec<String>>,
+    /// Reachable, standby or unreachable, for the device panel's state history.
+    pub link: LinkTracker,
     pub full_scan: FullScanState,
 }
 
@@ -236,6 +239,7 @@ impl SpeakerState {
             predecessors: Vec::new(),
             temperature: Trend::default(),
             warnings: Trend::default(),
+            link: LinkTracker::default(),
             full_scan: FullScanState::Idle,
         }
     }
@@ -551,6 +555,7 @@ impl SpeakerState {
                 self.status = Status::Connected;
                 self.unreachable_since = None;
                 self.set_message(None, MessageSource::Connection);
+                self.link.connected(now);
             }
             Event::Reached(address) => self.address = address,
             // The masked reason is for the log; the strip only shows the generic text.
@@ -563,6 +568,7 @@ impl SpeakerState {
                 self.forget_outstanding();
                 self.temperature.record(now, None);
                 self.warnings.record(now, None);
+                self.link.lost(now, false);
             }
             // The worker answers one request at a time, so a read answered before a write was
             // sent can arrive after it; the write's own answer follows and wins.
@@ -634,6 +640,7 @@ impl SpeakerState {
                 self.set_message(Some(message), MessageSource::Connection);
                 self.temperature.record(now, None);
                 self.warnings.record(now, None);
+                self.link.lost(now, true);
             }
             Event::AllValues(reports) => {
                 self.reading_all = false;
@@ -659,6 +666,10 @@ impl SpeakerState {
             self.temperature.record(now, value.as_f64());
         } else if *path == paths::path(paths::WARNINGS) {
             self.warnings.record(now, active_warnings(value));
+        } else if *path == paths::path(paths::STANDBY_COUNTDOWN) {
+            if let Some(minutes) = value.as_f64() {
+                self.link.countdown(minutes, now);
+            }
         }
     }
 
@@ -774,6 +785,7 @@ impl SpeakerState {
 mod tests {
     use super::*;
     use crate::display::VALUE_CHARACTER_LIMIT;
+    use crate::link::Link;
     use neumann_control_core::address::parse_address;
     use neumann_control_core::ssc::wire::DeviceError;
     use serde_json::json;
@@ -837,6 +849,23 @@ mod tests {
             warnings,
             vec![(1.0, Some(Vec::new())), (2.0, Some(over)), (3.0, None)]
         );
+    }
+
+    /// The countdown fell to its last minute just before the speaker went silent: standby.
+    #[test]
+    fn a_speaker_silent_after_its_countdown_ran_out_shows_standby() {
+        let mut speaker = state();
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 0.0);
+        speaker.apply(value_event("device/standby/countdown", json!(2)), 10.0);
+        speaker.apply(value_event("device/standby/countdown", json!(1)), 70.0);
+        speaker.apply(Event::Unreachable("gone".to_owned()), 72.0);
+        let links: Vec<_> = speaker
+            .link
+            .trend()
+            .points()
+            .filter_map(|point| point.value)
+            .collect();
+        assert_eq!(links, [Link::Reachable, Link::Standby]);
     }
 
     #[test]
