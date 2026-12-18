@@ -30,13 +30,13 @@ pub const SIGNAL_PATH_MIN_WIDTH: f32 = 700.0;
 /// Between a focused part and its focus frame.
 const FOCUS_GAP: f32 = 2.0;
 const PICTURE_HEIGHT: f32 = 206.0;
-const INPUT_BOX: Vec2 = Vec2::new(150.0, 56.0);
-const OUTPUT_BOX: Vec2 = Vec2::new(150.0, 56.0);
+const INPUT_BOX: Vec2 = Vec2::new(136.0, 56.0);
+const OUTPUT_BOX: Vec2 = Vec2::new(140.0, 56.0);
 const INPUT_TOP: f32 = 26.0;
 const INPUT_STEP: f32 = 98.0;
 const OUTPUT_STEP: f32 = 72.0;
 /// From an input box's right edge to the Σ of the outputs.
-const SUM_OFFSET: f32 = 84.0;
+const SUM_OFFSET: f32 = 64.0;
 const SUM_RADIUS: f32 = 10.0;
 /// Two routes into one Σ enter this far apart, so they do not read as one.
 const ROUTE_SPREAD: f32 = 5.6;
@@ -55,8 +55,8 @@ const BOX_RADIUS: u8 = 6;
 const TITLE_SIZE: f32 = 13.0;
 const DETAIL_SIZE: f32 = 11.0;
 const DETAIL_OFFSET: f32 = 18.0;
-const CHIP_SIZE: f32 = 10.5;
-const CHIP_PADDING: Vec2 = Vec2::new(12.0, 6.0);
+const CHIP_SIZE: f32 = 10.0;
+const CHIP_PADDING: Vec2 = Vec2::new(8.0, 6.0);
 const CHIP_RADIUS: u8 = 4;
 const CHIP_MIN_GAP: f32 = 3.0;
 const MARK_SIZE: f32 = 11.0;
@@ -1115,5 +1115,30 @@ mod tests {
             required_width(lane) > SIGNAL_PATH_MIN_WIDTH,
             "the case this guards"
         );
+    }
+
+    /// The panel's content at its default width: the window less its frame and the scroll bar.
+    const DEFAULT_CONTENT_WIDTH: f32 = super::super::panel::PANEL_WINDOW_SIZE[0] - 24.0;
+
+    /// With the stages named like their settings the woofer's lane outgrew the default panel,
+    /// which then scrolled sideways and cut the outputs off.
+    #[test]
+    fn the_kh750_picture_fits_the_default_panel_in_both_languages() {
+        let context = egui::Context::default();
+        crate::ui_kit::fonts::install(&context);
+        let stages = stages(Socket::Own, Catalog::embedded(), "KH 750");
+        for language in neumann_control_core::settings::Language::ALL {
+            texts::set_language(language);
+            let mut lane = 0.0;
+            context
+                .run_ui(egui::RawInput::default(), |ui| {
+                    lane = lane_width(ui, &stages);
+                })
+                .textures_delta
+                .clear();
+            let needed = required_width(lane);
+            assert!(needed <= DEFAULT_CONTENT_WIDTH, "{language:?}: {needed}");
+        }
+        texts::set_language(neumann_control_core::settings::Language::German);
     }
 }
