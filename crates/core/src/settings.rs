@@ -281,6 +281,9 @@ pub struct DeskSettings {
     pub meter_floor: MeterFloor,
     #[serde(deserialize_with = "or_shown")]
     pub show_response_times: bool,
+    /// Counting the speakers' clips: the count on the meters, the clip list, the panel line.
+    #[serde(deserialize_with = "or_counted")]
+    pub clip_history: bool,
     /// The master strip at the end of the desk and the master row in the compact mode.
     #[serde(deserialize_with = "or_default")]
     pub show_master: bool,
@@ -415,6 +418,8 @@ impl DeskSettings {
 
 /// The response times show unless switched off, also where the switch cannot be read.
 const SHOW_RESPONSE_TIMES: bool = true;
+/// Clips are counted unless switched off, also where the switch cannot be read.
+const CLIP_HISTORY: bool = true;
 
 impl Default for DeskSettings {
     fn default() -> DeskSettings {
@@ -424,6 +429,7 @@ impl Default for DeskSettings {
             colors: ColorSettings::default(),
             meter_floor: MeterFloor::Minus120,
             show_response_times: SHOW_RESPONSE_TIMES,
+            clip_history: CLIP_HISTORY,
             show_master: false,
             language: LanguageChoice::System,
             compact: false,
@@ -635,6 +641,13 @@ where
     D: Deserializer<'de>,
 {
     understood_or(deserializer, || SHOW_RESPONSE_TIMES)
+}
+
+fn or_counted<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    understood_or(deserializer, || CLIP_HISTORY)
 }
 
 fn understood_or<'de, D, T>(deserializer: D, fallback: impl FnOnce() -> T) -> Result<T, D::Error>
