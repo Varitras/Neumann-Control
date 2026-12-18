@@ -1,10 +1,11 @@
 //! Level meters drawn side by side, one per channel: segments in the colour of their zone
 //! (lit up to the level, dimmed above it, so the eye always sees where red begins), the held
-//! peak as a thin line, the held peak as a number below, and a clip lamp on top. The scale is the spread one from `meter`.
+//! peak as a thin line, the held peak as a number below, and a clip lamp on top, or the count of
+//! clips while they are counted. The scale is the spread one from `meter`.
 
 use eframe::egui::{
-    pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Label, Rect, Response, RichText, Role,
-    Sense, Stroke, Ui, Vec2, WidgetInfo,
+    pos2, vec2, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Label, Pos2, Rect, Response,
+    RichText, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
 };
 use std::time::Duration;
 
@@ -19,6 +20,11 @@ use crate::ui_kit::theme::Tokens;
 const METER_WIDTH: f32 = 14.0;
 const CLIP_LAMP_RADIUS: f32 = 3.5;
 const CLIP_LAMP_SPACE: f32 = 10.0;
+const CLIP_BADGE_HEIGHT: f32 = 11.0;
+const CLIP_BADGE_FONT_SIZE: f32 = 9.0;
+const CLIP_BADGE_ID: &str = "clip_badge";
+/// Two digits fit the meter's width; more show as "99+".
+const MAX_SHOWN_COUNT: usize = 99;
 /// One segment and the gap below it.
 const SEGMENT_PITCH: f32 = 5.0;
 const SEGMENT_GAP: f32 = 1.0;
@@ -54,11 +60,27 @@ pub struct Meters<'a> {
     pub clips: Option<&'a Value>,
     /// Which channels the speaker plays; empty when it does not say.
     pub played: &'a [bool],
+    /// The clips counted per channel; empty when clips are not counted.
+    pub counted: &'a [CountedClips],
 }
 
-/// Returns the area the meters and their channel names cover.
-pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Tokens) -> Rect {
+/// How often a channel clipped since the count was reset, and when last (clock time).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CountedClips {
+    pub count: u32,
+    pub latest: String,
+}
+
+/// What the meters covered, and whether a clip count was clicked.
+pub struct MetersShown {
+    pub covered: Rect,
+    pub clip_clicked: bool,
+}
+
+/// Draws the meters with their channel names below.
+pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Tokens) -> MetersShown {
     let mut covered = Rect::NOTHING;
+    let mut clip_clicked = false;
     let (name_of_group, channels, meters) = (group.name, group.channels, group.levels);
     let now = ui.input(|input| input.time);
     let clips = group.clips.and_then(Value::as_array);
@@ -121,6 +143,10 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
             ui.put(mark, |ui: &mut Ui| played_mark(ui, tokens));
         }
         let label = texts::meter_label(name_of_group, &name);
+        let counted = group
+            .counted
+            .get(channel)
+            .filter(|counted| counted.count > 0 && !clipped);
         response.widget_info(|| WidgetInfo {
             value: readout.map(f64::from),
             ..WidgetInfo::labeled(Role::ProgressIndicator, true, &label)
@@ -132,7 +158,14 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
         };
         let painter = ui.painter();
         let lamp_center = pos2(rect.center().x, rect.top() + CLIP_LAMP_RADIUS);
-        painter.circle_filled(lamp_center, CLIP_LAMP_RADIUS, lamp_color);
+        match counted {
+            Some(counted) => {
+                clip_clicked |= clip_badge(ui, lamp_center, counted, &label, tokens);
+            }
+            None => {
+                painter.circle_filled(lamp_center, CLIP_LAMP_RADIUS, lamp_color);
+            }
+        }
         let track = Rect::from_min_max(pos2(rect.left(), rect.top() + CLIP_LAMP_SPACE), rect.max);
         let level = position(meter.shown(now), floor);
         let peak = position(meter.peak(now), floor);
@@ -146,9 +179,48 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
     }
     // Before the first reading there are no meters; an empty area would be infinitely negative.
     if meters.is_empty() {
-        return Rect::from_min_size(ui.cursor().min, Vec2::ZERO);
+        covered = Rect::from_min_size(ui.cursor().min, Vec2::ZERO);
     }
-    covered
+    MetersShown {
+        covered,
+        clip_clicked,
+    }
+}
+
+/// The count of clips in place of the lamp, in the fill of a mute that is on (white text stays
+/// readable on it in both themes); a click on it opens the clip list. True when clicked.
+fn clip_badge(
+    ui: &mut Ui,
+    center: Pos2,
+    counted: &CountedClips,
+    meter: &str,
+    tokens: &Tokens,
+) -> bool {
+    let badge = Rect::from_center_size(center, vec2(METER_WIDTH, CLIP_BADGE_HEIGHT));
+    let id = ui.scope_id().with((CLIP_BADGE_ID, meter));
+    let response = ui
+        .interact(badge, id, Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    let count = counted.count as usize;
+    response
+        .widget_info(|| WidgetInfo::labeled(Role::Button, true, texts::meter_clips(meter, count)));
+    let painter = ui.painter();
+    painter.rect_filled(badge, CLIP_BADGE_HEIGHT / 2.0, tokens.muted);
+    let shown = if count > MAX_SHOWN_COUNT {
+        texts::MORE_THAN_SHOWN.to_owned()
+    } else {
+        count.to_string()
+    };
+    painter.text(
+        badge.center(),
+        Align2::CENTER_CENTER,
+        shown,
+        FontId::proportional(CLIP_BADGE_FONT_SIZE),
+        Color32::WHITE,
+    );
+    let clicked = response.clicked();
+    response.on_hover_text(texts::clip_hover(count, &counted.latest));
+    clicked
 }
 
 /// The readouts' width from `measure`, kept from frame to frame. Only the floor and the scale

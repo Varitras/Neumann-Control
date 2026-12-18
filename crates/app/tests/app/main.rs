@@ -3,6 +3,7 @@
 
 mod support;
 
+mod clips;
 mod compact;
 mod details;
 mod eq;

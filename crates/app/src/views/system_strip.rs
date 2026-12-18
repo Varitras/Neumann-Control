@@ -68,6 +68,7 @@ pub fn show(ui: &mut Ui, strip: &SystemStrip) -> SystemStripResponse {
                 levels: strip.meters,
                 clips: None,
                 played: &[],
+                counted: &[],
             };
             meters::show(ui, &group, FADER_HEIGHT, strip.floor, &tokens);
         });

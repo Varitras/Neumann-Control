@@ -350,6 +350,7 @@ fn desk_behaviour(ui: &mut Ui, desk: &mut DeskSettings) {
         ui.radio_value(unit, DelayUnit::Meters, texts::DELAY_IN_METERS);
     });
     ui.checkbox(&mut desk.show_response_times, texts::SHOW_RESPONSE_TIMES);
+    ui.checkbox(&mut desk.clip_history, texts::CLIP_COUNTING);
     ui.checkbox(&mut desk.show_master, texts::SHOW_MASTER);
     let mut per_model = !desk.layouts_per_speaker;
     if ui

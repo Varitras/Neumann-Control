@@ -61,6 +61,8 @@ pub(super) enum DeskAction {
     CompactLayout(LayoutOwner, CompactChange),
     /// A member strip asked for its group in the groups window.
     EditGroup(usize),
+    /// A clip count on a meter was clicked.
+    OpenClips,
 }
 
 /// The groups window while it is open: the chosen group and whether its delete is being
@@ -118,6 +120,7 @@ impl NeumannApp {
         }
         let catalog = Catalog::embedded();
         let desk = self.settings.desk.clone();
+        let wall_now = super::local_now();
         let editing = self.editing;
         let ids = self.member_ids();
         let mut items = layout(&self.settings.order, &self.settings.groups, &ids);
@@ -184,6 +187,7 @@ impl NeumannApp {
                                                 editing,
                                                 layout_key: owner.key(desk.layouts_per_speaker),
                                                 group: group_name,
+                                                wall_now,
                                             },
                                             color,
                                             member,
@@ -192,6 +196,9 @@ impl NeumannApp {
                                     .inner;
                                 centers.insert(ids[index].clone(), response.rect.center().x);
                                 actions.push(DeskAction::Commands(index, response.commands));
+                                if response.open_clips {
+                                    actions.push(DeskAction::OpenClips);
+                                }
                                 if response.open_eq {
                                     actions.push(DeskAction::OpenEq(key.clone()));
                                 }
@@ -294,6 +301,7 @@ impl NeumannApp {
             }
             DeskAction::OpenPanel(key) => self.open_panel(key),
             DeskAction::EditGroup(group) => self.open_groups(Some(group), false),
+            DeskAction::OpenClips => self.clip_list_open = true,
             DeskAction::OpenEq(key) => self.open_eq(key),
             DeskAction::System(response) => self.apply_system_volume(response),
             DeskAction::Layout(owner, change) => self.change_layout(&owner, &change, catalog),

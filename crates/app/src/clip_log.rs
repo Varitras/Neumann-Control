@@ -38,6 +38,8 @@ pub struct ClipLog {
     clipping: BTreeMap<MeterSide, Vec<bool>>,
     /// Events dropped beyond `CLIP_EVENT_LIMIT` since the last clear.
     dropped: usize,
+    /// When (UI seconds) the log was last cleared; `None` before that.
+    since: Option<f64>,
 }
 
 impl ClipLog {
@@ -88,10 +90,15 @@ impl ClipLog {
     }
 
     /// Forgets counts and events; a clip still going on is not counted again.
-    pub fn clear(&mut self) {
+    pub fn clear(&mut self, now: f64) {
         self.channels.clear();
         self.events.clear();
         self.dropped = 0;
+        self.since = Some(now);
+    }
+
+    pub fn since(&self) -> Option<f64> {
+        self.since
     }
 
     pub fn channel(&self, side: MeterSide, channel: usize) -> Option<ChannelClips> {
@@ -180,8 +187,9 @@ mod tests {
     fn clear_forgets_counts_and_events() {
         let mut log = ClipLog::default();
         log.observe(MeterSide::Input, &json!([true]), 0.0);
-        log.clear();
+        log.clear(0.05);
         assert_eq!(log.total(), 0);
+        assert_eq!(log.since(), Some(0.05));
         assert_eq!(log.events().count(), 0);
         // Still clipping after the clear: a clip that goes on is not counted again.
         log.observe(MeterSide::Input, &json!([true]), 0.1);

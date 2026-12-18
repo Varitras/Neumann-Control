@@ -217,7 +217,8 @@ fn the_toolbar_does_not_overlap_itself_in_the_narrowest_window() {
 }
 
 /// The widest toolbar in `language`: with the average response time, which comes after a
-/// measurement, and "Dim" while dimmed. At 480 points both ran under the left buttons.
+/// measurement, "Dim" while dimmed and the clip button after a clip. At 480 points the first
+/// two ran under the left buttons.
 fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice, labels: ButtonLabels) {
     let simulator = Simulator::start(SimulatedModel::Kh120Ii);
     simulator.set_reply_delay(REPLY_DELAY);
@@ -236,12 +237,16 @@ fn toolbar_fits_the_narrowest_window(language: settings::LanguageChoice, labels:
     });
     harness.key_press_modifiers(Modifiers::COMMAND, Key::D);
     wait_for_label(&mut harness, texts::DIM.get());
+    simulator.set_value("m/in/clip", serde_json::json!([true, false]));
+    wait_for_label(&mut harness, &texts::clips(1));
     harness.run_steps(2);
     let response_time = harness
         .query_by_label_contains(&format!("{} ", texts::RESPONSE_TIME))
         .and_then(|node| node.value())
         .expect("the average response time");
+    let clips = texts::clips(1);
     let toolbar = [
+        &clips,
         texts::SCAN.get(),
         texts::ADD_ADDRESS.get(),
         texts::GROUPS.get(),

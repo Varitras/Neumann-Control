@@ -441,6 +441,21 @@ pub const LANGUAGE_GERMAN: &str = "Deutsch";
 pub const LANGUAGE_ENGLISH: &str = "English";
 pub const METER_RANGE: Text = Text::new("Pegelanzeige ab", "Meters from");
 pub const SHOW_RESPONSE_TIMES: Text = Text::new("Antwortzeiten anzeigen", "Show response times");
+pub const CLIP_COUNTING: Text = Text::new(
+    "Clips zählen (Zahl am Pegel und Liste)",
+    "Count clips (number on the meter and list)",
+);
+/// A clip count too large for the meter's width.
+pub const MORE_THAN_SHOWN: &str = "99+";
+pub const RESET_CLIPS: Text = Text::new("Zurücksetzen", "Reset");
+pub const RESET_ALL_CLIPS: Text = Text::new("Alle zurücksetzen", "Reset all");
+pub const CLIP_TIME: Text = Text::new("Uhrzeit", "Time");
+pub const CLIP_SPEAKER: Text = Text::new("Lautsprecher", "Speaker");
+pub const CLIP_CHANNEL: Text = Text::new("Kanal", "Channel");
+pub const CLIPS_DROPPED: Text = Text::new(
+    "Ältere Clips stehen nicht mehr in der Liste; die Zahlen zählen sie mit.",
+    "Older clips are no longer listed; the counts include them.",
+);
 pub const LAYOUTS_PER_MODEL: Text = Text::new(
     "Anordnung gleich für alle Lautsprecher eines Modells",
     "Same layout for every speaker of a model",
@@ -782,6 +797,57 @@ pub fn channel_name(names: &[&str], index: usize) -> String {
 /// Names one meter for screen readers.
 pub fn meter_label(group: &str, channel: &str) -> String {
     format!("{group} {channel}")
+}
+
+/// "1 Clip", "6 Clips": the toolbar's button.
+pub fn clips(count: usize) -> String {
+    match count {
+        1 => "1 Clip".to_owned(),
+        _ => format!("{count} Clips"),
+    }
+}
+
+/// The count on a meter, for screen readers: "Eingangspegel A: 3 Clips".
+pub fn meter_clips(meter: &str, count: usize) -> String {
+    format!("{meter}: {}", clips(count))
+}
+
+/// The count on a meter when hovered: "3 Clips, zuletzt 14:32".
+pub fn clip_hover(count: usize, latest: &str) -> String {
+    pick(
+        format!("{}, zuletzt {latest}", clips(count)),
+        format!("{}, last at {latest}", clips(count)),
+    )
+}
+
+/// A channel in the clip list: "Eingang A", "Ausgang Sub".
+pub fn clip_channel(input: bool, channel: &str) -> String {
+    match input {
+        true => pick(format!("Eingang {channel}"), format!("Input {channel}")),
+        false => pick(format!("Ausgang {channel}"), format!("Output {channel}")),
+    }
+}
+
+/// The clip list's title: "Clips seit 13:05".
+pub fn clip_list_title(since: &str) -> String {
+    pick(
+        format!("Clips seit {since}"),
+        format!("Clips since {since}"),
+    )
+}
+
+/// The device panel's clip line: "2 Clips seit 13:05", "Keine Clips seit 13:05".
+pub fn clip_line(count: usize, since: &str) -> String {
+    match count {
+        0 => pick(
+            format!("Keine Clips seit {since}"),
+            format!("No clips since {since}"),
+        ),
+        _ => pick(
+            format!("{} seit {since}", clips(count)),
+            format!("{} since {since}", clips(count)),
+        ),
+    }
 }
 
 /// The number under a meter: whole dB with a real minus sign, a dash when below the floor.

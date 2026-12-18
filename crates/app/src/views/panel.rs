@@ -57,6 +57,8 @@ pub struct PanelResponse {
     pub group_changed: bool,
     /// The groups window is asked for.
     pub manage_groups: bool,
+    /// This speaker's clips are to be counted from now.
+    pub reset_clips: bool,
 }
 
 /// What the panel offers besides the speaker's own state: its group, the model's strip layout
@@ -67,6 +69,8 @@ pub struct PanelView<'a> {
     pub tab: PanelTab,
     /// The wall clock now, for the clock times of the state history.
     pub wall_now: time::OffsetDateTime,
+    /// "2 Clips seit 13:05"; `None` while clips are not counted.
+    pub clip_line: Option<&'a str>,
 }
 
 /// The groups the speaker could be in, which one it is in, and what that group links; the
@@ -145,12 +149,17 @@ fn contents(
             PanelTab::Group => group_tab(ui, view.groups, group, &panel_place(speaker)),
             other => {
                 let details = details::show(ui, speaker, catalog, view.layout, other);
+                let mut reset_clips = false;
                 if other == PanelTab::Device {
                     device_trend(ui, speaker, catalog, view.wall_now);
+                    reset_clips = view
+                        .clip_line
+                        .is_some_and(|line| clip_line(ui, line, speaker));
                 }
                 PanelResponse {
                     commands: details.commands,
                     layout: details.layout,
+                    reset_clips,
                     ..PanelResponse::default()
                 }
             }
@@ -166,6 +175,17 @@ fn device_trend(ui: &mut Ui, speaker: &SpeakerState, catalog: &Catalog, wall_now
     let trends = trends_of(ui, speaker, catalog, wall_now);
     ui.separator();
     trends::show(ui, &trends);
+}
+
+/// "2 Clips seit 13:05" and, when there are any, the reset of this speaker's clips. True when
+/// the reset was clicked.
+fn clip_line(ui: &mut Ui, line: &str, speaker: &SpeakerState) -> bool {
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(line);
+        speaker.clips.total() > 0 && ui.button(texts::RESET_CLIPS).clicked()
+    })
+    .inner
 }
 
 /// The panel's own controls and the device name.
