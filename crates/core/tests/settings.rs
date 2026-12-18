@@ -693,6 +693,20 @@ fn an_unreadable_response_time_switch_keeps_its_default() {
     );
 }
 
+/// Clip counting is on for a settings file of an older version and where the switch cannot be
+/// read.
+#[test]
+fn clip_counting_is_on_unless_switched_off() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    fs::write(&path, r#"{"desk": {}}"#).unwrap();
+    assert!(load(&path).desk.clip_history);
+    fs::write(&path, r#"{"desk": {"clip_history": "yes"}}"#).unwrap();
+    assert!(load(&path).desk.clip_history);
+    fs::write(&path, r#"{"desk": {"clip_history": false}}"#).unwrap();
+    assert!(!load(&path).desk.clip_history);
+}
+
 /// A map field that is no map (a later version's list, a hand edit) is left out alone: the
 /// remembered speakers beside it stay.
 #[test]

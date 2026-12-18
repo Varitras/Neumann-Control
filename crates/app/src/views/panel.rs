@@ -9,6 +9,7 @@ use neumann_control_core::catalog::Catalog;
 use neumann_control_core::mask::mask_serial;
 use neumann_control_core::settings::{ColorChoice, Linkable};
 use neumann_control_core::speaker::Command;
+use time::OffsetDateTime;
 
 use super::color_choice;
 use super::details;
@@ -56,6 +57,8 @@ pub struct PanelResponse {
     pub group_changed: bool,
     /// The groups window is asked for.
     pub manage_groups: bool,
+    /// This speaker's clips are to be counted from now.
+    pub reset_clips: bool,
 }
 
 /// What the panel offers besides the speaker's own state: its group, the model's strip layout
@@ -64,6 +67,10 @@ pub struct PanelView<'a> {
     pub groups: &'a GroupChoice<'a>,
     pub layout: Option<&'a StripLayout>,
     pub tab: PanelTab,
+    /// The wall clock now, for the clock times of the state history.
+    pub wall_now: time::OffsetDateTime,
+    /// "2 Clips seit 13:05"; `None` while clips are not counted.
+    pub clip_line: Option<&'a str>,
 }
 
 /// The groups the speaker could be in, which one it is in, and what that group links; the
@@ -142,12 +149,17 @@ fn contents(
             PanelTab::Group => group_tab(ui, view.groups, group, &panel_place(speaker)),
             other => {
                 let details = details::show(ui, speaker, catalog, view.layout, other);
+                let mut reset_clips = false;
                 if other == PanelTab::Device {
-                    device_trend(ui, speaker, catalog);
+                    device_trend(ui, speaker, catalog, view.wall_now);
+                    reset_clips = view
+                        .clip_line
+                        .is_some_and(|line| clip_line(ui, line, speaker));
                 }
                 PanelResponse {
                     commands: details.commands,
                     layout: details.layout,
+                    reset_clips,
                     ..PanelResponse::default()
                 }
             }
@@ -157,14 +169,23 @@ fn contents(
     response
 }
 
-/// The temperature and warnings of the trend window, under the device's own facts.
-fn device_trend(ui: &mut Ui, speaker: &SpeakerState, catalog: &Catalog) {
-    // Without a temperature only the warnings would be left, which the LEDs show.
-    let trends = trends_of(ui, speaker, catalog);
-    if trends.temperature.is_some() {
-        ui.separator();
-        trends::show(ui, &trends);
-    }
+/// The temperature, if the model reports one, and the state history of the trend window,
+/// under the device's own facts.
+fn device_trend(ui: &mut Ui, speaker: &SpeakerState, catalog: &Catalog, wall_now: OffsetDateTime) {
+    let trends = trends_of(ui, speaker, catalog, wall_now);
+    ui.separator();
+    trends::show(ui, &trends);
+}
+
+/// "2 Clips seit 13:05" and, when there are any, the reset of this speaker's clips. True when
+/// the reset was clicked.
+fn clip_line(ui: &mut Ui, line: &str, speaker: &SpeakerState) -> bool {
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(line);
+        speaker.clips.total() > 0 && ui.button(texts::RESET_CLIPS).clicked()
+    })
+    .inner
 }
 
 /// The panel's own controls and the device name.
@@ -222,7 +243,12 @@ fn overview(
 }
 
 /// The speaker's trends; the temperature only where the catalog lists it for the model.
-fn trends_of<'a>(ui: &Ui, speaker: &'a SpeakerState, catalog: &'a Catalog) -> Trends<'a> {
+fn trends_of<'a>(
+    ui: &Ui,
+    speaker: &'a SpeakerState,
+    catalog: &'a Catalog,
+    wall_now: OffsetDateTime,
+) -> Trends<'a> {
     let path = paths::path(paths::TEMPERATURE);
     let temperature = catalog
         .entries_for(speaker.product())
@@ -239,6 +265,8 @@ fn trends_of<'a>(ui: &Ui, speaker: &'a SpeakerState, catalog: &'a Catalog) -> Tr
         now: ui.input(|input| input.time),
         temperature,
         warnings: &speaker.warnings,
+        link: speaker.link.trend(),
+        wall_now,
     }
 }
 

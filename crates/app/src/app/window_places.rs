@@ -1,6 +1,6 @@
-//! The windows of their own (device panel, EQ, all values, settings, presets, groups) open where
-//! the user last left one of their kind, for every speaker alike. Kept in the settings by kind, in
-//! screen pixels like the main window.
+//! The windows of their own (device panel, EQ, all values, settings, presets, groups, clip list)
+//! open where the user last left one of their kind, for every speaker alike. Kept in the settings
+//! by kind, in screen pixels like the main window.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -9,8 +9,8 @@ use neumann_control_core::settings::{WindowGeometry, WindowPosition};
 
 use super::{is_open, window_geometry, AwaitedWindow, NeumannApp};
 use crate::views::{
-    all_values, eq_window, groups_window, panel, preset_dialog, settings_dialog, Opening,
-    WindowPlace,
+    all_values, clip_list, eq_window, groups_window, panel, preset_dialog, settings_dialog,
+    Opening, WindowPlace,
 };
 use crate::window_fit::SCREEN_MARGIN;
 use crate::window_placement::{fit_into, least_size, MonitorArea};
@@ -23,6 +23,7 @@ pub(super) enum WindowKind {
     Settings,
     Preset,
     Groups,
+    ClipList,
 }
 
 /// How far each further open window of a kind is set off from the one before, so they do not
@@ -31,13 +32,14 @@ const CASCADE_STEP: Vec2 = Vec2::new(30.0, 30.0);
 
 impl WindowKind {
     #[cfg(test)]
-    const ALL: [WindowKind; 6] = [
+    const ALL: [WindowKind; 7] = [
         WindowKind::Panel,
         WindowKind::Eq,
         WindowKind::AllValues,
         WindowKind::Settings,
         WindowKind::Preset,
         WindowKind::Groups,
+        WindowKind::ClipList,
     ];
 
     /// The least size its builder gives the window, in points.
@@ -49,6 +51,7 @@ impl WindowKind {
             WindowKind::Settings => settings_dialog::SETTINGS_WINDOW_MIN_SIZE,
             WindowKind::Preset => preset_dialog::WINDOW_MIN_SIZE,
             WindowKind::Groups => groups_window::GROUPS_WINDOW_MIN_SIZE,
+            WindowKind::ClipList => clip_list::CLIP_LIST_MIN_SIZE,
         }
     }
 
@@ -61,6 +64,7 @@ impl WindowKind {
             WindowKind::Settings => "settings",
             WindowKind::Preset => "preset",
             WindowKind::Groups => "groups",
+            WindowKind::ClipList => "clip_list",
         }
     }
 }

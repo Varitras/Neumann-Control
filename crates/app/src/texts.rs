@@ -358,8 +358,14 @@ pub const PROTECT_CROSSOVERS: Text = Text::new(
 );
 pub const NO_TREND_VALUES: Text = Text::new("Noch keine Werte", "No values yet");
 pub const TREND_NOW: Text = Text::new("jetzt", "now");
-pub const WARNING_TREND: Text = Text::new("Warnungsverlauf", "Warning trend");
-pub const NO_WARNING: Text = Text::new("keine Warnung", "no warning");
+/// Names the state band for screen readers.
+pub const STATE_TREND: Text = Text::new("Zustandsverlauf", "State history");
+pub const STATE_TITLE: Text = Text::new("Zustand", "State");
+pub const STATE_WARNING: Text = Text::new("Warnung", "Warning");
+pub const STATE_REACHABLE: Text = Text::new("Erreichbar", "Reachable");
+pub const STATE_STANDBY: Text = Text::new("Standby (vermutlich)", "Standby (probably)");
+pub const STATE_UNREACHABLE: Text = Text::new("Nicht erreichbar", "Unreachable");
+pub const STATE_EVENTS: Text = Text::new("Ereignisse", "Events");
 pub const NOT_READ: Text = Text::new("nicht erreichbar", "not reachable");
 /// A trend's time before its first reading.
 pub const NOT_RECORDED_YET: Text = Text::new("noch nicht aufgezeichnet", "not recorded yet");
@@ -435,6 +441,19 @@ pub const LANGUAGE_GERMAN: &str = "Deutsch";
 pub const LANGUAGE_ENGLISH: &str = "English";
 pub const METER_RANGE: Text = Text::new("Pegelanzeige ab", "Meters from");
 pub const SHOW_RESPONSE_TIMES: Text = Text::new("Antwortzeiten anzeigen", "Show response times");
+pub const CLIP_COUNTING: Text = Text::new(
+    "Clips zählen (Zahl am Pegel und Liste)",
+    "Count clips (number on the meter and list)",
+);
+pub const RESET_CLIPS: Text = Text::new("Zurücksetzen", "Reset");
+pub const RESET_ALL_CLIPS: Text = Text::new("Alle zurücksetzen", "Reset all");
+pub const CLIP_TIME: Text = Text::new("Uhrzeit", "Time");
+pub const CLIP_SPEAKER: Text = Text::new("Lautsprecher", "Speaker");
+pub const CLIP_CHANNEL: Text = Text::new("Kanal", "Channel");
+pub const CLIPS_DROPPED: Text = Text::new(
+    "Ältere Clips stehen nicht mehr in der Liste; die Zahlen zählen sie mit.",
+    "Older clips are no longer listed; the counts include them.",
+);
 pub const LAYOUTS_PER_MODEL: Text = Text::new(
     "Anordnung gleich für alle Lautsprecher eines Modells",
     "Same layout for every speaker of a model",
@@ -776,6 +795,57 @@ pub fn channel_name(names: &[&str], index: usize) -> String {
 /// Names one meter for screen readers.
 pub fn meter_label(group: &str, channel: &str) -> String {
     format!("{group} {channel}")
+}
+
+/// "1 Clip", "6 Clips": the toolbar's button.
+pub fn clips(count: usize) -> String {
+    match count {
+        1 => "1 Clip".to_owned(),
+        _ => format!("{count} Clips"),
+    }
+}
+
+/// The count on a meter, for screen readers: "Eingangspegel A: 3 Clips".
+pub fn meter_clips(meter: &str, count: usize) -> String {
+    format!("{meter}: {}", clips(count))
+}
+
+/// The count on a meter when hovered: "3 Clips, zuletzt 14:32".
+pub fn clip_hover(count: usize, latest: &str) -> String {
+    pick(
+        format!("{}, zuletzt {latest}", clips(count)),
+        format!("{}, last at {latest}", clips(count)),
+    )
+}
+
+/// A channel in the clip list: "Eingang A", "Ausgang Sub".
+pub fn clip_channel(input: bool, channel: &str) -> String {
+    match input {
+        true => pick(format!("Eingang {channel}"), format!("Input {channel}")),
+        false => pick(format!("Ausgang {channel}"), format!("Output {channel}")),
+    }
+}
+
+/// The clip list's title: "Clips seit 13:05".
+pub fn clip_list_title(since: &str) -> String {
+    pick(
+        format!("Clips seit {since}"),
+        format!("Clips since {since}"),
+    )
+}
+
+/// The device panel's clip line: "2 Clips seit 13:05", "Keine Clips seit 13:05".
+pub fn clip_line(count: usize, since: &str) -> String {
+    match count {
+        0 => pick(
+            format!("Keine Clips seit {since}"),
+            format!("No clips since {since}"),
+        ),
+        _ => pick(
+            format!("{} seit {since}", clips(count)),
+            format!("{} since {since}", clips(count)),
+        ),
+    }
 }
 
 /// The number under a meter: whole dB with a real minus sign, a dash when below the floor.
@@ -1164,11 +1234,48 @@ pub fn trend_range(low: &str, high: &str) -> String {
 }
 
 /// What a trend held at the hovered time.
-pub fn trend_hover(minutes_ago: u64, value: &str) -> String {
-    pick(
-        format!("vor {minutes_ago} min: {value}"),
-        format!("{minutes_ago} min ago: {value}"),
-    )
+pub fn trend_hover(minutes: u64, value: &str) -> String {
+    format!("{}: {value}", minutes_ago(minutes))
+}
+
+pub fn minutes_ago(minutes: u64) -> String {
+    pick(format!("vor {minutes} min"), format!("{minutes} min ago"))
+}
+
+/// A warning of the state history with the speaker's own texts.
+pub fn state_warning(warnings: &[String]) -> String {
+    format!("{}: {}", STATE_WARNING.get(), warnings.join(", "))
+}
+
+/// The state band's hover: "14:31 (vor 9 min) · Warnung: …".
+pub fn state_hover(clock: &str, minutes: u64, state: &str) -> String {
+    format!("{clock} ({}) · {state}", minutes_ago(minutes))
+}
+
+/// When an event of the state history happened: its start, its start and end, or since when
+/// it holds.
+pub fn event_time(from: &str, to: Option<&str>, with_end: bool) -> String {
+    match to {
+        None => pick(format!("seit {from}"), format!("since {from}")),
+        Some(to) if with_end => format!("{from}–{to}"),
+        Some(_) => from.to_owned(),
+    }
+}
+
+/// How long an event lasted: seconds under a minute, else whole minutes.
+pub fn event_duration(seconds: f64) -> String {
+    let whole_seconds = seconds.round() as u64;
+    if whole_seconds < SECONDS_PER_MINUTE {
+        return format!("{whole_seconds} s");
+    }
+    format!("{} min", whole_seconds / SECONDS_PER_MINUTE)
+}
+
+const SECONDS_PER_MINUTE: u64 = 60;
+
+/// "14:31", the hour and minute of a clock time.
+pub fn clock_minutes(hour: u8, minute: u8) -> String {
+    format!("{hour:02}:{minute:02}")
 }
 
 /// How far the Windows volume fader moved: "+10 %".
@@ -1401,6 +1508,30 @@ fn export_note(note: &ExportNote) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_event_shows_its_start_its_range_or_since_when() {
+        set_language(Language::German);
+        assert_eq!(event_time("13:28", Some("13:51"), true), "13:28–13:51");
+        assert_eq!(event_time("14:09", Some("14:11"), false), "14:09");
+        assert_eq!(event_time("14:31", None, false), "seit 14:31");
+    }
+
+    #[test]
+    fn a_duration_is_in_seconds_under_a_minute_else_in_minutes() {
+        assert_eq!(event_duration(30.4), "30 s");
+        assert_eq!(event_duration(59.6), "1 min");
+        assert_eq!(event_duration(150.0), "2 min");
+    }
+
+    #[test]
+    fn one_clip_is_singular() {
+        set_language(Language::German);
+        assert_eq!(clips(1), "1 Clip");
+        assert_eq!(clips(6), "6 Clips");
+        assert_eq!(clip_line(0, "13:05"), "Keine Clips seit 13:05");
+        assert_eq!(clip_line(2, "13:05"), "2 Clips seit 13:05");
+    }
 
     /// A read-only folder is the expected failure; the system's own text for it is English.
     #[test]

@@ -38,7 +38,7 @@ use crate::rediscovery::Rediscovery;
 use crate::scan_choice::ScanChoice;
 use crate::shortcuts::{self, DeskShortcut};
 use crate::spawner::{ScanResult, SpeakerSpawner};
-use crate::state::{AllValuesState, SpeakerKey, SpeakerState, Status};
+use crate::state::{AllValuesState, SpeakerKey, SpeakerState};
 use crate::status_leds::average_response_time;
 use crate::strip_layout;
 use crate::system_audio::{AudioDevice, SystemAudio};
@@ -63,6 +63,7 @@ use crate::views::{all_values, panel, wheel};
 use crate::window_fit::WindowFit;
 use crate::window_placement::{monitor_areas, MonitorArea};
 
+mod clips;
 mod compact;
 mod desk;
 mod desk_shortcuts;
@@ -154,6 +155,10 @@ pub struct NeumannApp {
     /// Without a saved desk window, the window is sized to the desk until the user sizes it.
     window_fit: Option<WindowFit>,
     history: history::HistoryState,
+    /// The clip list window is open.
+    clip_list_open: bool,
+    /// When (UI seconds) all clips were last reset; 0 is the app's start.
+    clips_since: f64,
     eq_windows: Vec<eq::EqWindow>,
     preset_dialog: Option<preset_dialogs::PresetDialog>,
     system_audio: Box<dyn SystemAudio>,
@@ -296,6 +301,8 @@ impl NeumannApp {
             settings_unsaved: false,
             editing: false,
             history: history::HistoryState::default(),
+            clip_list_open: false,
+            clips_since: 0.0,
             eq_windows: Vec::new(),
             preset_dialog: None,
             system_audio,
@@ -674,6 +681,8 @@ impl NeumannApp {
             notice: self.notice,
             average_response_time: self.average_response_time(),
             dimmed: self.is_dimmed(),
+            clips: self.counted_clips(),
+            clip_list_open: self.clip_list_open,
         };
         match toolbar::show(ui, &facts) {
             ToolbarAction::Scan => self.start_scan(),
@@ -688,6 +697,7 @@ impl NeumannApp {
                 }
             }
             ToolbarAction::History => self.open_history(),
+            ToolbarAction::Clips => self.toggle_clip_list(),
             ToolbarAction::ToggleCompact => self.toggle_compact(ui.ctx()),
             ToolbarAction::ToggleEditing => self.editing = !self.editing,
             ToolbarAction::Manual => self.open_manual(),
@@ -726,6 +736,7 @@ impl NeumannApp {
         self.show_preset_dialog(ui);
         self.show_settings(ui);
         self.show_groups_window(ui);
+        self.show_clip_list(ui);
         self.show_all_values(ui.ctx());
         self.show_eq_windows(ui.ctx());
         // After the EQ windows: where one is embedded in this window, its Ctrl+Z comes first.
@@ -772,13 +783,14 @@ impl NeumannApp {
         });
     }
 
-    /// Every open device panel; one closes when its speaker is gone or unreachable.
+    /// Every open device panel; one closes when its speaker is gone. It stays open while the
+    /// speaker cannot be reached: its state history shows the gap, and writes are refused.
     fn show_panels(&mut self, context: &Context) {
         let speakers = &self.speakers;
         self.panels.retain(|panel| {
-            speakers.iter().any(|speaker| {
-                speaker.state.key == panel.key && speaker.state.status != Status::Unreachable
-            })
+            speakers
+                .iter()
+                .any(|speaker| speaker.state.key == panel.key)
         });
         let mut closed = Vec::new();
         for panel in 0..self.panels.len() {
@@ -850,10 +862,15 @@ impl NeumannApp {
             .identity
             .is_some()
             .then(|| strip_layout::resolve(stored, &owner.product, catalog));
+        let wall_now = local_now();
+        let clip_line = self.clip_line(index, context.input(|input| input.time), wall_now);
+        let state = &mut self.speakers[index].state;
         let view = panel::PanelView {
             groups: &choice,
             layout: layout.as_ref(),
             tab: self.panels[panel].tab,
+            wall_now,
+            clip_line: clip_line.as_deref(),
         };
         // A copy: the speaker's state is borrowed meanwhile; it goes back when it changed.
         let mut group = group_copy;
@@ -892,6 +909,9 @@ impl NeumannApp {
         }
         if let Some(linkable) = response.copy_to_group {
             self.copy_to_group(index, linkable, catalog, &ids, now);
+        }
+        if response.reset_clips {
+            self.speakers[index].state.clips.clear(now);
         }
         let speaker = &self.speakers[index].state;
         if response.remove {
@@ -1027,6 +1047,7 @@ impl NeumannApp {
         }
         let labels = curve_labels();
         let context = ui.ctx().clone();
+        let counting_before = self.settings.desk.clip_history;
         let viewport = settings_dialog::viewport();
         let size = Vec2::from(settings_dialog::SETTINGS_WINDOW_SIZE);
         let opening = self.opening(&context, viewport, WindowKind::Settings, 0, size);
@@ -1054,6 +1075,8 @@ impl NeumannApp {
                 ui.ctx()
                     .set_theme(theme::preference(self.settings.desk.theme));
                 log_detail::apply(self.settings.desk.detailed_log);
+                let now = ui.input(|input| input.time);
+                self.clip_counting_changed(counting_before, now);
                 self.settings_unsaved = true;
             }
             SettingsAction::Close => self.settings_open = false,

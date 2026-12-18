@@ -13,16 +13,18 @@ use neumann_control_core::settings::{DeskSettings, StripElement};
 use neumann_control_core::speaker::Command;
 use neumann_control_core::ssc::wire::SscPath;
 use serde_json::Value;
+use time::OffsetDateTime;
 
 use super::fader::{self, Orientation, Scale, FADER_HEIGHT};
 use super::fader_line;
 use super::group_strip;
 use super::knob;
 use super::layout_menu::{self, Offer};
-use super::meters::{self, Meters};
+use super::meters::{self, CountedClips, Meters};
 use super::named_region;
 use super::strip_drop::{self, DragItem, Dragged, Geometry, Slot};
 use super::switches::{self, Look};
+use crate::clip_log::MeterSide;
 use crate::display::{shown_value, shown_word};
 use crate::eq::has_eq;
 use crate::fader::{output_level_range, WHEEL_STEP_DB};
@@ -31,6 +33,7 @@ use crate::input_source::input_source;
 use crate::meter::MeterState;
 use crate::paths;
 use crate::state::{SpeakerState, Status};
+use crate::state_history::clock_at;
 use crate::status_leds::{self, status_leds, ConnectionLed};
 use crate::strip_layout::{self, Area, LayoutChange, StripLayout};
 use crate::texts;
@@ -81,6 +84,8 @@ pub struct StripResponse {
     pub layout: Option<LayoutChange>,
     /// From the name's context menu: the speaker's group in the groups window.
     pub edit_group: bool,
+    /// A clip count on a meter was clicked: the clip list opens.
+    pub open_clips: bool,
 }
 
 /// How one area is drawn: what it holds as stored, whether it is being edited, and what could
@@ -101,6 +106,7 @@ struct Arrange<'a> {
 #[derive(Default)]
 struct Wishes {
     open_eq: bool,
+    open_clips: bool,
     layout: Option<LayoutChange>,
     slots: Vec<Slot>,
 }
@@ -113,6 +119,44 @@ pub struct StripView<'a> {
     pub layout_key: &'a str,
     /// The name of the speaker's group, if it is in one.
     pub group: Option<&'a str>,
+    /// The wall clock now, for the clock time of the last clip.
+    pub wall_now: OffsetDateTime,
+}
+
+/// The clips counted per channel of each meter group; empty when clips are not counted.
+#[derive(Default)]
+struct StripClips {
+    input: Vec<CountedClips>,
+    output: Vec<CountedClips>,
+}
+
+fn strip_clips(
+    speaker: &SpeakerState,
+    desk: &DeskSettings,
+    wall_now: OffsetDateTime,
+    now: f64,
+) -> StripClips {
+    if !desk.clip_history {
+        return StripClips::default();
+    }
+    let counted = |side: MeterSide, channels: usize| -> Vec<CountedClips> {
+        (0..channels)
+            .map(|channel| {
+                let clips = speaker.clips.channel(side, channel);
+                let latest = clips.map(|clips| clock_at(wall_now, now, clips.latest));
+                CountedClips {
+                    count: clips.map_or(0, |clips| clips.count),
+                    latest: latest.map_or_else(String::new, |clock| {
+                        texts::clock_minutes(clock.hour, clock.minute)
+                    }),
+                }
+            })
+            .collect()
+    };
+    StripClips {
+        input: counted(MeterSide::Input, texts::INPUT_CHANNELS.len()),
+        output: counted(MeterSide::Output, texts::OUTPUT_CHANNELS.len()),
+    }
 }
 
 /// The strip, named after its speaker for screen readers.
@@ -145,7 +189,9 @@ fn contents(
         editing,
         layout_key,
         group,
+        wall_now,
     } = view;
+    let clips = strip_clips(speaker, desk, wall_now, ui.input(|input| input.time));
     let tokens = Tokens::current(ui.ctx());
     let mut commands = Vec::new();
     let mut wishes = Wishes::default();
@@ -230,7 +276,8 @@ fn contents(
             // While editing the fader is as still as the other controls.
             fader = ui
                 .add_enabled_ui(!editing, |ui| {
-                    level(ui, speaker, catalog, desk, &mut commands, &tokens);
+                    wishes.open_clips |=
+                        level(ui, speaker, catalog, desk, &mut commands, &tokens, &clips);
                 })
                 .response
                 .rect;
@@ -278,6 +325,7 @@ fn contents(
         open_eq: wishes.open_eq,
         layout: wishes.layout,
         edit_group,
+        open_clips: wishes.open_clips,
     }
 }
 
@@ -789,7 +837,8 @@ fn level(
     desk: &DeskSettings,
     commands: &mut Vec<Command>,
     tokens: &Tokens,
-) {
+    clips: &StripClips,
+) -> bool {
     let path = paths::path(paths::OUTPUT_LEVEL);
     let device = speaker.latest(&path).and_then(Value::as_f64);
     let unit = paths::catalog_entry(catalog, &path)
@@ -797,7 +846,7 @@ fn level(
         .unwrap_or_default();
     // Top-aligned: the meter groups are taller than the fader (names, caption) and a centred
     // row would shift them against it and against each other.
-    let (shown, response) = ui
+    let ((shown, response), clip_clicked) = ui
         .with_layout(Layout::left_to_right(Align::Min), |ui| {
             let range = output_level_range();
             let highest = *range.end();
@@ -812,8 +861,8 @@ fn level(
                 let response = fader::value_under(ui, value, highest, &unit, Sense::click());
                 (shown, response)
             });
-            meters(ui, speaker, desk, tokens);
-            column.inner
+            let clip_clicked = meters(ui, speaker, desk, tokens, clips);
+            (column.inner, clip_clicked)
         })
         .inner;
     let response = response.on_hover_text(texts::CONTROL_HINT);
@@ -831,10 +880,18 @@ fn level(
         let now = ui.input(|input| input.time);
         commands.extend(speaker.request(Intent::Level(level), catalog, now));
     }
+    clip_clicked
 }
 
 /// Input meters, then the output meters of models that report them (KH 750), set apart.
-fn meters(ui: &mut Ui, speaker: &SpeakerState, desk: &DeskSettings, tokens: &Tokens) {
+/// True when a clip count was clicked.
+fn meters(
+    ui: &mut Ui,
+    speaker: &SpeakerState,
+    desk: &DeskSettings,
+    tokens: &Tokens,
+    clips: &StripClips,
+) -> bool {
     let source = input_source(speaker);
     let caption = source.map_or(texts::METER_INPUT_SHORT, |source| source.caption);
     let played = source.map(|source| source.played).unwrap_or_default();
@@ -857,11 +914,12 @@ fn meters(ui: &mut Ui, speaker: &SpeakerState, desk: &DeskSettings, tokens: &Tok
             levels: input_levels,
             clips: status_leds::reported(speaker, paths::INPUT_CLIP),
             played,
+            counted: &clips.input,
         },
     };
-    meter_group(ui, &input, floor, tokens);
+    let input_clicked = meter_group(ui, &input, floor, tokens);
     if speaker.output_meters.is_empty() {
-        return;
+        return input_clicked;
     }
     ui.add_space(METER_GROUP_GAP);
     let output = MeterGroup {
@@ -873,9 +931,11 @@ fn meters(ui: &mut Ui, speaker: &SpeakerState, desk: &DeskSettings, tokens: &Tok
             levels: &speaker.output_meters,
             clips: status_leds::reported(speaker, paths::OUTPUT_CLIP),
             played: &[],
+            counted: &clips.output,
         },
     };
-    meter_group(ui, &output, floor, tokens);
+    let output_clicked = meter_group(ui, &output, floor, tokens);
+    input_clicked || output_clicked
 }
 
 struct MeterGroup<'a> {
@@ -886,7 +946,8 @@ struct MeterGroup<'a> {
     meters: Meters<'a>,
 }
 
-fn meter_group(ui: &mut Ui, group: &MeterGroup, floor: f64, tokens: &Tokens) {
+/// True when a clip count was clicked.
+fn meter_group(ui: &mut Ui, group: &MeterGroup, floor: f64, tokens: &Tokens) -> bool {
     ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.x = METER_SPACING;
         if group.with_scale {
@@ -894,9 +955,10 @@ fn meter_group(ui: &mut Ui, group: &MeterGroup, floor: f64, tokens: &Tokens) {
         }
         // The caption belongs to the meters, not to the scale beside them.
         ui.vertical(|ui| {
-            let meters = ui
+            let shown = ui
                 .horizontal(|ui| meters::show(ui, &group.meters, FADER_HEIGHT, floor, tokens))
                 .inner;
+            let meters = shown.covered;
             // Centred on the meters but never wrapped: "Analog" is wider than two meters.
             let caption = RichText::new(group.caption).small().weak();
             let width = ui
@@ -911,8 +973,11 @@ fn meter_group(ui: &mut Ui, group: &MeterGroup, floor: f64, tokens: &Tokens) {
                 vec2(width.max(meters.width()), CAPTION_HEIGHT),
             );
             ui.put(row, Label::new(caption).extend());
-        });
-    });
+            shown.clip_clicked
+        })
+        .inner
+    })
+    .inner
 }
 
 fn response_time(ui: &mut Ui, speaker: &SpeakerState) {

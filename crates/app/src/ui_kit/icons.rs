@@ -20,9 +20,11 @@ pub const RESPONSE_TIME: char = '\u{ED23}';
 pub const DIM: char = '\u{EB4F}';
 pub const LEVEL: char = '\u{EC37}';
 pub const INPUT: char = '\u{F00A}';
+/// Tabler `alert-triangle`: the toolbar's clip list.
+pub const CLIPS: char = '\u{EA06}';
 
 /// Every symbol above, for the subset font and its test.
-pub const ALL: [char; 17] = [
+pub const ALL: [char; 18] = [
     MUTE,
     IDENTIFY,
     STANDBY,
@@ -40,4 +42,5 @@ pub const ALL: [char; 17] = [
     DIM,
     LEVEL,
     INPUT,
+    CLIPS,
 ];

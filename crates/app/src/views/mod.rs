@@ -2,6 +2,7 @@ pub mod about;
 pub mod add_address;
 pub mod all_values;
 pub(crate) mod busy;
+pub mod clip_list;
 mod color_choice;
 pub mod compact;
 mod compact_menu;

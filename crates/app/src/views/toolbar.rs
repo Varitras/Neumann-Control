@@ -1,5 +1,6 @@
-//! The top bar: "Suchen", "+ Adresse", "Gruppen", a notice when something failed, and at the
-//! right the average response time, customising the strips, "Dim" while dimmed, "Kompakt",
+//! The top bar: "Suchen", "+ Adresse", "Gruppen", the count of clips (in the compact window
+//! too) once a speaker clipped, a notice when something failed, and at the right the average
+//! response time, customising the strips, "Dim" while dimmed, "Kompakt",
 //! "Verlauf", "Einstellungen" and help with the manual, the wiki and "Über Neumann Control".
 //! With words alone, help is a "?" and customising a drawn pen: the narrowest window has no room
 //! for two more words. The compact window is narrow, so there only the notice and the right side
@@ -36,6 +37,8 @@ pub enum ToolbarAction {
     Groups,
     Settings,
     History,
+    /// The clip list, open or closed.
+    Clips,
     ToggleCompact,
     ToggleEditing,
     /// Dim off again (on with Ctrl+D).
@@ -55,6 +58,9 @@ pub struct ToolbarFacts {
     pub average_response_time: Option<Duration>,
     /// Every speaker lowered by dim.
     pub dimmed: bool,
+    /// The clips of all speakers; `None` while there are none or clips are not counted.
+    pub clips: Option<usize>,
+    pub clip_list_open: bool,
 }
 
 pub fn show(ui: &mut Ui, facts: &ToolbarFacts) -> ToolbarAction {
@@ -87,8 +93,16 @@ fn left_side(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> Toolbar
     if !facts.compact {
         action = adding(ui, facts, labels);
     }
-    if let Some(notice) = facts.notice {
+    if let Some(count) = facts.clips {
         if !facts.compact {
+            ui.separator();
+        }
+        if clip_button(ui, labels, count, facts.clip_list_open).clicked() {
+            action = ToolbarAction::Clips;
+        }
+    }
+    if let Some(notice) = facts.notice {
+        if !facts.compact || facts.clips.is_some() {
             ui.separator();
         }
         ui.colored_label(ui.visuals().error_fg_color, notice);
@@ -183,6 +197,23 @@ fn adding(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> ToolbarAct
     action
 }
 
+/// The clips of all speakers in the warning colour; selected while the list is open.
+fn clip_button(ui: &mut Ui, labels: ButtonLabels, count: usize, open: bool) -> egui::Response {
+    let word = texts::clips(count);
+    let danger = crate::ui_kit::theme::Tokens::current(ui.ctx()).danger;
+    let (label, hidden) = clip_label(labels, &word, labels::body_size(ui), danger);
+    let response = ui.add(Button::new(label).selected(open));
+    labels::named(response, &word, hidden, Role::Button, Some(open))
+}
+
+/// The clip button's label in `danger`, as words, symbol or both.
+fn clip_label(labels: ButtonLabels, word: &str, size: f32, danger: Color32) -> (WidgetText, bool) {
+    match labels {
+        ButtonLabels::Text => (RichText::new(word).color(danger).into(), false),
+        _ => labels::shown_in(labels, icons::CLIPS, word, size, Some(danger)),
+    }
+}
+
 /// A toolbar button named `word`, showing it, its symbol or both. "+ Adresse" drops its plus
 /// beside the plus symbol.
 fn tool_button(
@@ -206,12 +237,12 @@ fn shown(ui: &Ui, labels: ButtonLabels, symbol: char, word: &str) -> (WidgetText
     }
 }
 
-/// The labels of the toolbar's two sides. With words and symbols chosen and too little room,
-/// the left side (search, address, groups) drops its words first, then the right side too,
-/// instead of cutting buttons off.
+/// The labels of the toolbar's two sides. With words chosen and too little room, the left side
+/// (clips, search, address, groups) drops its words first, then the right side too, instead of
+/// cutting buttons off; with words alone the clip button made the narrowest window too tight.
 fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> (ButtonLabels, ButtonLabels) {
     let chosen = labels::current();
-    if chosen != ButtonLabels::TextAndSymbols {
+    if chosen == ButtonLabels::Symbols {
         return (chosen, chosen);
     }
     let mut right = vec![
@@ -224,6 +255,10 @@ fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> (ButtonLabels, ButtonLabels)
         right.push((icons::DIM, texts::DIM.get()));
     }
     let mut left = Vec::new();
+    let clip_word = facts.clips.map(texts::clips);
+    if let Some(word) = &clip_word {
+        left.push((icons::CLIPS, word.as_str()));
+    }
     if !facts.compact {
         right.push((icons::EDIT, texts::CUSTOMIZE_WORD.get()));
         left.extend([
@@ -252,7 +287,10 @@ fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> (ButtonLabels, ButtonLabels)
     if width_of(&left, chosen) + right_words + fixed <= room {
         return (chosen, chosen);
     }
-    if width_of(&left, ButtonLabels::Symbols) + right_words + fixed <= room {
+    let words_alone = chosen == ButtonLabels::Text;
+    // With words alone, help and customising are already short ("?" and a pen), which the words
+    // measured here overstate: only the left side gives way.
+    if words_alone || width_of(&left, ButtonLabels::Symbols) + right_words + fixed <= room {
         return (ButtonLabels::Symbols, chosen);
     }
     (ButtonLabels::Symbols, ButtonLabels::Symbols)
@@ -313,4 +351,34 @@ fn paint_pen(painter: &Painter, center: Pos2, color: Color32) {
     painter.add(Shape::convex_polygon(body, color, Stroke::NONE));
     let point = vec![tip, shaft + across, shaft - across];
     painter.add(Shape::convex_polygon(point, color, Stroke::NONE));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// With its symbol the label is a layout job, which a plain colour does not reach.
+    #[test]
+    fn the_clip_label_is_in_the_warning_colour_in_every_style() {
+        let danger = Color32::from_rgb(200, 40, 40);
+        for labels in [
+            ButtonLabels::Text,
+            ButtonLabels::TextAndSymbols,
+            ButtonLabels::Symbols,
+        ] {
+            let (label, _) = clip_label(labels, "1 Clip", 14.0, danger);
+            let style = egui::Style::default();
+            let job =
+                label.into_layout_job(&style, egui::FontSelection::Default, egui::Align::Center);
+            let colors: Vec<Color32> = job
+                .sections
+                .iter()
+                .map(|section| section.format.color)
+                .collect();
+            assert!(
+                colors.iter().all(|color| *color == danger),
+                "{labels:?}: {colors:?}"
+            );
+        }
+    }
 }

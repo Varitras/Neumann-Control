@@ -3,6 +3,7 @@
 
 mod support;
 
+mod clips;
 mod compact;
 mod details;
 mod eq;
@@ -17,6 +18,7 @@ mod shortcuts;
 mod software_render_picture;
 mod source_guards;
 mod speakers;
+mod state_history;
 mod strip_layout;
 mod system_audio;
 mod views;

@@ -16,9 +16,11 @@ use neumann_control_core::speaker::{Command, Event, Identity};
 use neumann_control_core::ssc::wire::SscPath;
 use serde_json::Value;
 
+use crate::clip_log::{ClipLog, MeterSide};
 use crate::display::capped;
 use crate::gesture::GestureState;
 use crate::history::{is_given, matching, merged};
+use crate::link::LinkTracker;
 use crate::meter::{MeterState, METER_FLOOR_DB};
 use crate::paths;
 use crate::status_leds::active_warnings;
@@ -166,6 +168,10 @@ pub struct SpeakerState {
     pub temperature: Trend<f64>,
     /// The active warnings, empty while there are none.
     pub warnings: Trend<Vec<String>>,
+    /// Reachable, standby or unreachable, for the device panel's state history.
+    pub link: LinkTracker,
+    /// The clips the speaker reported since the log was last cleared.
+    pub clips: ClipLog,
     pub full_scan: FullScanState,
 }
 
@@ -236,6 +242,8 @@ impl SpeakerState {
             predecessors: Vec::new(),
             temperature: Trend::default(),
             warnings: Trend::default(),
+            link: LinkTracker::default(),
+            clips: ClipLog::default(),
             full_scan: FullScanState::Idle,
         }
     }
@@ -551,6 +559,8 @@ impl SpeakerState {
                 self.status = Status::Connected;
                 self.unreachable_since = None;
                 self.set_message(None, MessageSource::Connection);
+                self.link.connected(now);
+                self.clips.start(now);
             }
             Event::Reached(address) => self.address = address,
             // The masked reason is for the log; the strip only shows the generic text.
@@ -563,6 +573,8 @@ impl SpeakerState {
                 self.forget_outstanding();
                 self.temperature.record(now, None);
                 self.warnings.record(now, None);
+                self.link.lost(now, false);
+                self.clips.forget_edges();
             }
             // The worker answers one request at a time, so a read answered before a write was
             // sent can arrive after it; the write's own answer follows and wins.
@@ -591,6 +603,9 @@ impl SpeakerState {
             Event::Absent(path) => {
                 if let Some(meters) = self.meters_of(&path) {
                     meters.clear();
+                }
+                if let Some(side) = clip_side(&path) {
+                    self.clips.observe(side, &Value::Null, now);
                 }
                 self.values.remove(&path);
                 self.absent.insert(path);
@@ -634,6 +649,8 @@ impl SpeakerState {
                 self.set_message(Some(message), MessageSource::Connection);
                 self.temperature.record(now, None);
                 self.warnings.record(now, None);
+                self.link.lost(now, true);
+                self.clips.forget_edges();
             }
             Event::AllValues(reports) => {
                 self.reading_all = false;
@@ -659,6 +676,12 @@ impl SpeakerState {
             self.temperature.record(now, value.as_f64());
         } else if *path == paths::path(paths::WARNINGS) {
             self.warnings.record(now, active_warnings(value));
+        } else if let Some(side) = clip_side(path) {
+            self.clips.observe(side, value, now);
+        } else if *path == paths::path(paths::STANDBY_COUNTDOWN) {
+            if let Some(minutes) = value.as_f64() {
+                self.link.countdown(minutes, now);
+            }
         }
     }
 
@@ -770,10 +793,19 @@ impl SpeakerState {
     }
 }
 
+/// The meter side whose clip list `path` is.
+fn clip_side(path: &SscPath) -> Option<MeterSide> {
+    if *path == paths::path(paths::INPUT_CLIP) {
+        return Some(MeterSide::Input);
+    }
+    (*path == paths::path(paths::OUTPUT_CLIP)).then_some(MeterSide::Output)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::display::VALUE_CHARACTER_LIMIT;
+    use crate::link::Link;
     use neumann_control_core::address::parse_address;
     use neumann_control_core::ssc::wire::DeviceError;
     use serde_json::json;
@@ -837,6 +869,60 @@ mod tests {
             warnings,
             vec![(1.0, Some(Vec::new())), (2.0, Some(over)), (3.0, None)]
         );
+    }
+
+    #[test]
+    fn a_clip_the_speaker_reports_is_counted_once() {
+        let mut speaker = state();
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 0.0);
+        speaker.apply(value_event("m/in/clip", json!([false, true])), 1.0);
+        speaker.apply(value_event("m/in/clip", json!([false, true])), 1.1);
+        speaker.apply(value_event("m/out/clip", json!([true, false, false])), 1.2);
+        assert_eq!(speaker.clips.total(), 2);
+        assert_eq!(
+            speaker
+                .clips
+                .channel(MeterSide::Input, 1)
+                .map(|clips| clips.count),
+            Some(1)
+        );
+    }
+
+    /// A speaker connected later counts from its first connection, not from the app's start.
+    #[test]
+    fn clips_count_from_the_first_connection() {
+        let mut speaker = state();
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 50.0);
+        speaker.apply(Event::Unreachable("gone".to_owned()), 60.0);
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 90.0);
+        assert_eq!(speaker.clips.since(), Some(50.0));
+    }
+
+    /// After the connection went away, a clip still reported is a new one.
+    #[test]
+    fn a_clip_after_an_outage_counts_again() {
+        let mut speaker = state();
+        speaker.apply(value_event("m/in/clip", json!([true, false])), 1.0);
+        speaker.apply(Event::Unreachable("gone".to_owned()), 2.0);
+        speaker.apply(value_event("m/in/clip", json!([true, false])), 9.0);
+        assert_eq!(speaker.clips.total(), 2);
+    }
+
+    /// The countdown fell to its last minute just before the speaker went silent: standby.
+    #[test]
+    fn a_speaker_silent_after_its_countdown_ran_out_shows_standby() {
+        let mut speaker = state();
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 0.0);
+        speaker.apply(value_event("device/standby/countdown", json!(2)), 10.0);
+        speaker.apply(value_event("device/standby/countdown", json!(1)), 70.0);
+        speaker.apply(Event::Unreachable("gone".to_owned()), 72.0);
+        let links: Vec<_> = speaker
+            .link
+            .trend()
+            .points()
+            .filter_map(|point| point.value)
+            .collect();
+        assert_eq!(links, [Link::Reachable, Link::Standby]);
     }
 
     #[test]
