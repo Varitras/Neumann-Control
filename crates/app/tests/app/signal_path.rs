@@ -248,3 +248,41 @@ fn the_picture_speaks_english() {
     assert!(harness.query_by_label(&name).is_some());
     texts::set_language(neumann_control_core::settings::Language::German);
 }
+
+/// A change in the picture is one entry of the history like a change in the columns.
+#[test]
+fn ctrl_z_takes_back_a_change_made_in_the_picture() {
+    let (simulator, _directory, mut harness) = picture();
+    open_editor(&mut harness, Socket::A);
+    click_button(&mut harness, &texts::signal_input_on(1));
+    barrier(&simulator);
+    harness.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::Z);
+    let mix = pointer("audio/out1/mixer/levels");
+    wait_until(&mut harness, "the mix written back", |_| {
+        sets(&simulator, &mix).len() == 2
+    });
+    assert_eq!(sets(&simulator, &mix)[1], json!([0.0, -100.0]));
+}
+
+/// The woofer's mute is the speaker's mute, which a group links; the sockets' mutes are not.
+#[test]
+fn the_woofer_s_mute_follows_a_linked_group() {
+    let (kh120, kh750, _directory, mut harness) =
+        grouped(vec![neumann_control_core::settings::Linkable::Mute]);
+    open_panel_on(&mut harness, KH750_DEVICE_NAME, PanelTab::Outputs);
+    harness
+        .get_by_label(texts::OUTPUTS_SIGNAL_PATH.get())
+        .click();
+    harness.run_steps(4);
+    open_editor(&mut harness, Socket::Subwoofer);
+    harness
+        .query_all_by_role(Role::CheckBox)
+        .last()
+        .expect("the mute switch")
+        .click();
+    harness.run_steps(4);
+    barrier(&kh750);
+    wait_until(&mut harness, "the partner muted", |_| {
+        sets(&kh120, &pointer(paths::MUTE)) == vec![json!(true)]
+    });
+}
