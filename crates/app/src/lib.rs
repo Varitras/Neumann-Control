@@ -34,6 +34,7 @@ pub mod shortcuts;
 pub mod single_instance;
 pub mod spawner;
 pub mod state;
+pub mod state_history;
 pub mod status_leds;
 pub mod strip_layout;
 pub mod system_audio;
