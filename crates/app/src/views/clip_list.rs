@@ -18,7 +18,7 @@ const ROW_GAP: f32 = 3.0;
 const COLUMNS: usize = 3;
 
 pub fn viewport() -> ViewportId {
-    ViewportId::from_hash_of(WINDOW_ID)
+    ViewportId::from_hash_of(Id::unique(WINDOW_ID))
 }
 
 /// One clip: when (clock time), whose and which channel, as shown.
