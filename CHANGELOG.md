@@ -10,6 +10,9 @@
 - Clips are counted: after a clip, the meter shows how often it clipped, and the toolbar opens a
   list of every clip of all speakers with its time. The counts can be reset per speaker and for
   all, and **Settings** → **Desk** → **Count clips** switches counting off.
+- On the KH 750 the **Outputs** tab can show the signal path as a picture: which input reaches
+  which output and the stages in front of each output. Clicking a part opens its settings, its
+  EQ or its crossover.
 - On Linux, **Settings** → **System** can add the app to the application menu. Under Wayland the
   window shows the app's icon only with this entry, from the app's next start; it can be updated
   after moving the app and removed again.
