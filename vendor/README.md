@@ -2,9 +2,9 @@
 
 `Cargo.toml` uses these in place of the released ones (`[patch.crates-io]`).
 
-## egui-wgpu 0.38.0
+## egui-wgpu 0.38.1
 
-From crates.io (egui commit `21a8dcf`), MIT or Apache-2.0, licences beside it.
+From crates.io (egui commit `4c9460b`), MIT or Apache-2.0, licences beside it.
 
 Why, two changes:
 
