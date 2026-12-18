@@ -381,6 +381,40 @@ fn a_share_being_edited_does_not_undo_switching_its_input_off() {
     );
 }
 
+/// A held share and a click on the other input's switch wrote the mix twice in one action;
+/// taking it back restored the first value before last, which left the input on, and asked
+/// about a change no one else had made.
+#[test]
+fn ctrl_z_after_two_writes_to_one_mix_restores_the_mix_of_before() {
+    let (simulator, _directory, mut harness) = picture();
+    open_editor(&mut harness, Socket::B);
+    let share = texts::clip_channel(true, "B");
+    harness
+        .get_by_role_and_label(Role::SpinButton, &share)
+        .focus();
+    harness.run_steps(2);
+    harness.key_press(eframe::egui::Key::ArrowDown);
+    harness.run_steps(2);
+    click_button(
+        &mut harness,
+        &texts::signal_input_on(0, socket_name(Socket::B)),
+    );
+    harness.run_steps(6);
+    barrier(&simulator);
+    let mix = pointer("audio/out2/mixer/levels");
+    let written = sets(&simulator, &mix);
+    assert_eq!(written.len(), 2, "{written:?}");
+    harness.key_press_modifiers(eframe::egui::Modifiers::COMMAND, eframe::egui::Key::Z);
+    harness.run_steps(4);
+    assert_eq!(harness.state().take_back_question(), None);
+    wait_until(&mut harness, "the mix written back", |_| {
+        sets(&simulator, &mix).len() >= 4
+    });
+    barrier(&simulator);
+    let all = sets(&simulator, &mix);
+    assert_eq!(all.last(), Some(&json!([-100.0, -6.0])), "{all:?}");
+}
+
 /// The editor belongs to the picture as it is shown. With the keyboard alone (no click
 /// elsewhere) the limiter switched to the device tab and back, and the editor of before
 /// came back with the picture.
