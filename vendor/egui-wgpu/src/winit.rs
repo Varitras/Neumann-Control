@@ -2,6 +2,7 @@
 #![expect(clippy::unwrap_used)] // TODO(emilk): avoid unwraps
 #![expect(unsafe_code)]
 
+use crate::caught;
 use crate::shown::{Picture, Shown};
 use crate::{RenderState, SurfaceConfig, SurfaceErrorAction, WgpuConfiguration, renderer};
 use crate::{RendererOptions, capture::CaptureState};
@@ -341,11 +342,13 @@ impl Painter {
         }
     }
 
+    /// True when the surface took the configuration. Not part of egui: when it did not, it is
+    /// marked to be made anew in the next frame instead of the default handler ending the app.
     fn configure_surface(
-        surface_state: &SurfaceState,
+        surface_state: &mut SurfaceState,
         render_state: &RenderState,
         config: &SurfaceConfig,
-    ) {
+    ) -> bool {
         profiling::function_scope!();
 
         let SurfaceConfig {
@@ -383,10 +386,18 @@ impl Painter {
             surf_config.desired_maximum_frame_latency = desired_maximum_frame_latency;
         }
 
-        surface_state
-            .surface
-            .configure(&render_state.device, &surf_config);
+        let error = caught::validation_error(&render_state.device, || {
+            surface_state
+                .surface
+                .configure(&render_state.device, &surf_config);
+        });
+        if let Some(error) = error {
+            log::warn!("The surface could not be configured; it is made anew: {error}");
+            surface_state.needs_recreate = true;
+            return false;
+        }
         surface_state.commit_topmost_visual();
+        true
     }
 
     /// Drop the existing [`wgpu::Surface`] for `viewport_id` and create a fresh one for the
@@ -706,7 +717,10 @@ impl Painter {
             return;
         }
 
-        Self::configure_surface(surface_state, render_state, &self.config.surface);
+        // Not part of egui: a surface that refused its size is made anew in the next frame.
+        if !Self::configure_surface(surface_state, render_state, &self.config.surface) {
+            self.context.request_repaint_of(viewport_id);
+        }
 
         if let Some(depth_format) = self.options.depth_stencil_format {
             self.depth_texture_view.insert(
@@ -963,8 +977,14 @@ impl Painter {
         };
 
         if surface_state.needs_reconfigure {
-            Self::configure_surface(surface_state, render_state, &self.config.surface);
+            let configured =
+                Self::configure_surface(surface_state, render_state, &self.config.surface);
             surface_state.needs_reconfigure = false;
+            // Not part of egui: an unconfigured surface has no frame to take.
+            if !configured {
+                self.context.request_repaint_of(viewport_id);
+                return vsync_sec;
+            }
         }
 
         let output_frame = {
@@ -988,7 +1008,11 @@ impl Painter {
             other => {
                 match (*self.config.on_surface_status)(&other) {
                     SurfaceErrorAction::Reconfigure => {
-                        Self::configure_surface(surface_state, render_state, &self.config.surface);
+                        let _ = Self::configure_surface(
+                            surface_state,
+                            render_state,
+                            &self.config.surface,
+                        );
                         self.context.request_repaint_of(viewport_id);
                     }
                     SurfaceErrorAction::RecreateSurface => {
