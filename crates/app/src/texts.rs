@@ -445,8 +445,6 @@ pub const CLIP_COUNTING: Text = Text::new(
     "Clips zählen (Zahl am Pegel und Liste)",
     "Count clips (number on the meter and list)",
 );
-/// A clip count too large for the meter's width.
-pub const MORE_THAN_SHOWN: &str = "99+";
 pub const RESET_CLIPS: Text = Text::new("Zurücksetzen", "Reset");
 pub const RESET_ALL_CLIPS: Text = Text::new("Alle zurücksetzen", "Reset all");
 pub const CLIP_TIME: Text = Text::new("Uhrzeit", "Time");
@@ -1510,6 +1508,30 @@ fn export_note(note: &ExportNote) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_event_shows_its_start_its_range_or_since_when() {
+        set_language(Language::German);
+        assert_eq!(event_time("13:28", Some("13:51"), true), "13:28–13:51");
+        assert_eq!(event_time("14:09", Some("14:11"), false), "14:09");
+        assert_eq!(event_time("14:31", None, false), "seit 14:31");
+    }
+
+    #[test]
+    fn a_duration_is_in_seconds_under_a_minute_else_in_minutes() {
+        assert_eq!(event_duration(30.4), "30 s");
+        assert_eq!(event_duration(59.6), "1 min");
+        assert_eq!(event_duration(150.0), "2 min");
+    }
+
+    #[test]
+    fn one_clip_is_singular() {
+        set_language(Language::German);
+        assert_eq!(clips(1), "1 Clip");
+        assert_eq!(clips(6), "6 Clips");
+        assert_eq!(clip_line(0, "13:05"), "Keine Clips seit 13:05");
+        assert_eq!(clip_line(2, "13:05"), "2 Clips seit 13:05");
+    }
 
     /// A read-only folder is the expected failure; the system's own text for it is English.
     #[test]

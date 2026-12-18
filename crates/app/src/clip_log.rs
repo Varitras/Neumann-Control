@@ -38,7 +38,7 @@ pub struct ClipLog {
     clipping: BTreeMap<MeterSide, Vec<bool>>,
     /// Events dropped beyond `CLIP_EVENT_LIMIT` since the last clear.
     dropped: usize,
-    /// When (UI seconds) the log was last cleared; `None` before that.
+    /// From when (UI seconds) the log counts: the first connection or the last clear.
     since: Option<f64>,
 }
 
@@ -95,6 +95,11 @@ impl ClipLog {
         self.events.clear();
         self.dropped = 0;
         self.since = Some(now);
+    }
+
+    /// The speaker connected; its first connection is where the counting begins.
+    pub fn start(&mut self, now: f64) {
+        self.since.get_or_insert(now);
     }
 
     pub fn since(&self) -> Option<f64> {

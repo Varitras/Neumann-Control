@@ -560,6 +560,7 @@ impl SpeakerState {
                 self.unreachable_since = None;
                 self.set_message(None, MessageSource::Connection);
                 self.link.connected(now);
+                self.clips.start(now);
             }
             Event::Reached(address) => self.address = address,
             // The masked reason is for the log; the strip only shows the generic text.
@@ -885,6 +886,16 @@ mod tests {
                 .map(|clips| clips.count),
             Some(1)
         );
+    }
+
+    /// A speaker connected later counts from its first connection, not from the app's start.
+    #[test]
+    fn clips_count_from_the_first_connection() {
+        let mut speaker = state();
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 50.0);
+        speaker.apply(Event::Unreachable("gone".to_owned()), 60.0);
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 90.0);
+        assert_eq!(speaker.clips.since(), Some(50.0));
     }
 
     /// After the connection went away, a clip still reported is a new one.

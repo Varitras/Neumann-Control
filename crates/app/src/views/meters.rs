@@ -15,13 +15,14 @@ use crate::meter::{
     level_at, position, zone, MeterState, Zone, HOT_FROM_DB, METER_CEILING_DB, OVER_FROM_DB,
 };
 use crate::texts;
-use crate::ui_kit::theme::Tokens;
+use crate::ui_kit::theme::{Tokens, MUTED_TEXT};
 
 const METER_WIDTH: f32 = 14.0;
 const CLIP_LAMP_RADIUS: f32 = 3.5;
 const CLIP_LAMP_SPACE: f32 = 10.0;
 const CLIP_BADGE_HEIGHT: f32 = 11.0;
 const CLIP_BADGE_FONT_SIZE: f32 = 9.0;
+const CLIP_BADGE_PADDING: f32 = 3.0;
 const CLIP_BADGE_ID: &str = "clip_badge";
 /// Two digits fit the meter's width; more show as "99+".
 const MAX_SHOWN_COUNT: usize = 99;
@@ -75,6 +76,14 @@ pub struct CountedClips {
 pub struct MetersShown {
     pub covered: Rect,
     pub clip_clicked: bool,
+}
+
+/// The count as the badge shows it: two digits fit the meter's width, more read "99+".
+fn shown_count(count: usize) -> String {
+    if count > MAX_SHOWN_COUNT {
+        return format!("{MAX_SHOWN_COUNT}+");
+    }
+    count.to_string()
 }
 
 /// Draws the meters with their channel names below.
@@ -196,7 +205,16 @@ fn clip_badge(
     meter: &str,
     tokens: &Tokens,
 ) -> bool {
-    let badge = Rect::from_center_size(center, vec2(METER_WIDTH, CLIP_BADGE_HEIGHT));
+    let shown = shown_count(counted.count as usize);
+    let font = FontId::proportional(CLIP_BADGE_FONT_SIZE);
+    let text_width = ui
+        .painter()
+        .layout_no_wrap(shown.clone(), font.clone(), MUTED_TEXT)
+        .size()
+        .x;
+    // "99+" is wider than the meter: the badge grows around its middle.
+    let width = METER_WIDTH.max(text_width + 2.0 * CLIP_BADGE_PADDING);
+    let badge = Rect::from_center_size(center, vec2(width, CLIP_BADGE_HEIGHT));
     let id = ui.scope_id().with((CLIP_BADGE_ID, meter));
     let response = ui
         .interact(badge, id, Sense::click())
@@ -206,17 +224,12 @@ fn clip_badge(
         .widget_info(|| WidgetInfo::labeled(Role::Button, true, texts::meter_clips(meter, count)));
     let painter = ui.painter();
     painter.rect_filled(badge, CLIP_BADGE_HEIGHT / 2.0, tokens.muted);
-    let shown = if count > MAX_SHOWN_COUNT {
-        texts::MORE_THAN_SHOWN.to_owned()
-    } else {
-        count.to_string()
-    };
     painter.text(
         badge.center(),
         Align2::CENTER_CENTER,
         shown,
-        FontId::proportional(CLIP_BADGE_FONT_SIZE),
-        Color32::WHITE,
+        font,
+        MUTED_TEXT,
     );
     let clicked = response.clicked();
     response.on_hover_text(texts::clip_hover(count, &counted.latest));
@@ -383,6 +396,13 @@ fn zone_color(zone: Zone, tokens: &Tokens) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_count_above_two_digits_reads_99_plus() {
+        assert_eq!(shown_count(7), "7");
+        assert_eq!(shown_count(99), "99");
+        assert_eq!(shown_count(100), "99+");
+    }
     use eframe::egui::{Context, RawInput, ViewportId};
     use std::cell::Cell;
 

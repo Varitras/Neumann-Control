@@ -13,7 +13,8 @@ pub enum SpanKind {
     Unreachable,
 }
 
-/// One stretch of time (UI seconds) a state held, cut to the shown window.
+/// One stretch of time (UI seconds) a state held that reaches into the shown window, with its
+/// real start (the band cuts it at the window's edge, the list tells since when).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StateSpan {
     pub from: f64,
@@ -67,11 +68,42 @@ fn push_in_window(
     if ended_before {
         return;
     }
-    spans.push(StateSpan {
-        from: from.max(start),
-        to,
-        kind,
-    });
+    spans.push(StateSpan { from, to, kind });
+}
+
+/// The event list's newest rows.
+const EVENT_ROWS: usize = 8;
+/// An event this long shows its end too, a shorter one only its start.
+const RANGE_FROM_SECONDS: f64 = 300.0;
+
+/// One row of the event list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EventRow {
+    pub from: f64,
+    /// `None` while it still holds.
+    pub to: Option<f64>,
+    pub lasted: f64,
+    pub with_end: bool,
+    pub kind: SpanKind,
+}
+
+/// The event list: the spans newest first, at most `EVENT_ROWS`.
+pub fn event_rows(spans: &[StateSpan], now: f64) -> Vec<EventRow> {
+    spans
+        .iter()
+        .rev()
+        .take(EVENT_ROWS)
+        .map(|span| {
+            let lasted = span.to.unwrap_or(now) - span.from;
+            EventRow {
+                from: span.from,
+                to: span.to,
+                lasted,
+                with_end: lasted >= RANGE_FROM_SECONDS,
+                kind: span.kind.clone(),
+            }
+        })
+        .collect()
 }
 
 pub fn state_at(link: &Trend<Link>, warnings: &Trend<Vec<String>>, time: f64) -> StateAt {
@@ -159,8 +191,10 @@ mod tests {
         assert_eq!(found[0].kind, SpanKind::Unreachable);
     }
 
+    /// A span that began before the window keeps its real start: the list says since when; only
+    /// the band cuts it at its edge.
     #[test]
-    fn spans_are_cut_to_the_window() {
+    fn a_span_reaching_into_the_window_keeps_its_start() {
         let link = link_of(&[
             (0.0, Link::Unreachable),
             (10.0, Link::Reachable),
@@ -171,11 +205,55 @@ mod tests {
         assert_eq!(
             found,
             [StateSpan {
-                from: 30.0,
+                from: 20.0,
                 to: Some(40.0),
                 kind: SpanKind::Standby
             }]
         );
+    }
+
+    fn span(from: f64, to: Option<f64>) -> StateSpan {
+        StateSpan {
+            from,
+            to,
+            kind: SpanKind::Unreachable,
+        }
+    }
+
+    #[test]
+    fn events_come_newest_first_and_at_most_eight() {
+        let spans: Vec<StateSpan> = (0..10)
+            .map(|index| {
+                span(
+                    f64::from(index) * 100.0,
+                    Some(f64::from(index) * 100.0 + 10.0),
+                )
+            })
+            .collect();
+        let rows = event_rows(&spans, 2000.0);
+        let starts: Vec<f64> = rows.iter().map(|row| row.from).collect();
+        assert_eq!(
+            starts,
+            [900.0, 800.0, 700.0, 600.0, 500.0, 400.0, 300.0, 200.0]
+        );
+    }
+
+    #[test]
+    fn a_long_event_shows_its_end_a_short_one_only_its_start() {
+        let rows = event_rows(
+            &[span(0.0, Some(299.0)), span(1000.0, Some(1300.0))],
+            2000.0,
+        );
+        assert!(rows[0].with_end);
+        assert_eq!(rows[0].lasted, 300.0);
+        assert!(!rows[1].with_end);
+    }
+
+    #[test]
+    fn an_ongoing_event_lasts_until_now() {
+        let rows = event_rows(&[span(100.0, None)], 160.0);
+        assert_eq!(rows[0].to, None);
+        assert_eq!(rows[0].lasted, 60.0);
     }
 
     #[test]

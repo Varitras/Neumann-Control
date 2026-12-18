@@ -62,13 +62,22 @@ fn hovering_a_warning_shows_its_time_and_text() {
     );
 }
 
+/// The panel closes while the speaker cannot be reached; back again, its list names the gap
+/// (the legend names "unreachable" too, so the list adds a second one).
 #[test]
-fn a_lost_speaker_shows_unreachable_in_the_event_list() {
-    let (simulator, _directory, mut harness) = device_tab(SimulatedModel::Kh120Ii);
+fn a_speaker_back_after_a_gap_shows_unreachable_in_the_event_list() {
+    let model = SimulatedModel::Kh120Ii;
+    let (simulator, _directory, mut harness) = connected_speaker(model);
+    let address = simulator.address();
     simulator.stop();
-    wait_until(&mut harness, "unreachable in the list", |harness| {
-        harness
-            .query_by_label(texts::STATE_UNREACHABLE.get())
-            .is_some()
+    wait_for_label(&mut harness, texts::UNREACHABLE.get());
+    let _back = Simulator::start_on(model, address).unwrap();
+    wait_until(&mut harness, "reachable again", |harness| {
+        harness.query_by_label(texts::UNREACHABLE.get()).is_none()
     });
+    open_panel_on(&mut harness, device_name(model), PanelTab::Device);
+    let unreachable = harness
+        .query_all_by_label(texts::STATE_UNREACHABLE.get())
+        .count();
+    assert_eq!(unreachable, 2, "legend and one event");
 }

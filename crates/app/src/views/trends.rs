@@ -1,5 +1,6 @@
-//! The device panel's trends of this session: the temperature as a step line and the warnings
-//! as a bar, over the last two hours; hovering shows how long ago and what was read.
+//! The device panel's trends of this session over the last two hours: the temperature as a step
+//! line where the model reports one, the state band (warnings, standby, unreachable) and the
+//! event list under it. Hovering tells the time and what was read or held.
 
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, FontId, Grid, Rect, RichText, Role, Sense, Stroke, Ui, Vec2,
@@ -9,7 +10,7 @@ use neumann_control_core::catalog::Conversion;
 
 use crate::display::converted;
 use crate::link::Link;
-use crate::state_history::{self, clock_at, state_at, SpanKind, StateAt, StateSpan};
+use crate::state_history::{self, clock_at, event_rows, state_at, SpanKind, StateAt, StateSpan};
 use crate::texts;
 use crate::trend::{shown_span, whole_minutes, Trend, TrendPoint, TREND_WINDOW_SECONDS};
 use crate::ui_kit::theme::Tokens;
@@ -26,10 +27,6 @@ const LEGEND_GAP: f32 = 8.0;
 const EVENTS_GAP: f32 = 6.0;
 const EVENTS_ID: &str = "state_events";
 const EVENTS_SPACING: [f32; 2] = [14.0, 3.0];
-/// The newest events; older ones fall out of the two-hour window anyway.
-const EVENT_ROWS: usize = 8;
-/// An event this long shows its end too, a shorter one only its start.
-const RANGE_FROM_SECONDS: f64 = 300.0;
 const LINE_WIDTH: f32 = 1.5;
 /// Keeps the lowest and highest reading off the frame.
 const LINE_MARGIN: f32 = 6.0;
@@ -275,9 +272,10 @@ fn legend(ui: &mut Ui, tokens: &Tokens) {
     });
 }
 
-/// The spans, newest first, at most `EVENT_ROWS`.
+/// The event list, newest first.
 fn event_list(ui: &mut Ui, trends: &Trends, spans: &[StateSpan]) {
-    if spans.is_empty() {
+    let rows = event_rows(spans, trends.now);
+    if rows.is_empty() {
         return;
     }
     ui.add_space(EVENTS_GAP);
@@ -287,14 +285,12 @@ fn event_list(ui: &mut Ui, trends: &Trends, spans: &[StateSpan]) {
         .spacing(EVENTS_SPACING)
         .striped(true)
         .show(ui, |ui| {
-            for span in spans.iter().rev().take(EVENT_ROWS) {
-                let lasted = span.to.unwrap_or(trends.now) - span.from;
-                let from = clock_text(trends, span.from);
-                let to = span.to.map(|to| clock_text(trends, to));
-                let with_end = lasted >= RANGE_FROM_SECONDS;
-                ui.label(texts::event_time(&from, to.as_deref(), with_end));
-                ui.label(event_text(&span.kind));
-                ui.weak(texts::event_duration(lasted));
+            for row in rows {
+                let from = clock_text(trends, row.from);
+                let to = row.to.map(|to| clock_text(trends, to));
+                ui.label(texts::event_time(&from, to.as_deref(), row.with_end));
+                ui.label(event_text(&row.kind));
+                ui.weak(texts::event_duration(row.lasted));
                 ui.end_row();
             }
         });
