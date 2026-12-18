@@ -201,16 +201,34 @@ fn adding(ui: &mut Ui, facts: &ToolbarFacts, labels: ButtonLabels) -> ToolbarAct
 fn clip_button(ui: &mut Ui, labels: ButtonLabels, count: usize, open: bool) -> egui::Response {
     let word = texts::clips(count);
     let danger = crate::ui_kit::theme::Tokens::current(ui.ctx()).danger;
-    let (label, hidden) = clip_label(labels, &word, labels::body_size(ui), danger);
+    let (label, hidden) = clip_label(labels, count, labels::body_size(ui), danger);
     let response = ui.add(Button::new(label).selected(open));
     labels::named(response, &word, hidden, Role::Button, Some(open))
 }
 
 /// The clip button's label in `danger`, as words, symbol or both.
-fn clip_label(labels: ButtonLabels, word: &str, size: f32, danger: Color32) -> (WidgetText, bool) {
+fn clip_label(
+    labels: ButtonLabels,
+    count: usize,
+    size: f32,
+    danger: Color32,
+) -> (WidgetText, bool) {
+    let word = texts::clips(count);
     match labels {
         ButtonLabels::Text => (RichText::new(word).color(danger).into(), false),
-        _ => labels::shown_in(labels, icons::CLIPS, word, size, Some(danger)),
+        ButtonLabels::TextAndSymbols => {
+            labels::shown_in(labels, icons::CLIPS, &word, size, Some(danger))
+        }
+        ButtonLabels::Symbols => {
+            let (label, _) = labels::shown_in(
+                ButtonLabels::TextAndSymbols,
+                icons::CLIPS,
+                &count.to_string(),
+                size,
+                Some(danger),
+            );
+            (label, true)
+        }
     }
 }
 
@@ -255,10 +273,6 @@ fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> (ButtonLabels, ButtonLabels)
         right.push((icons::DIM, texts::DIM.get()));
     }
     let mut left = Vec::new();
-    let clip_word = facts.clips.map(texts::clips);
-    if let Some(word) = &clip_word {
-        left.push((icons::CLIPS, word.as_str()));
-    }
     if !facts.compact {
         right.push((icons::EDIT, texts::CUSTOMIZE_WORD.get()));
         left.extend([
@@ -269,28 +283,37 @@ fn fitting_labels(ui: &Ui, facts: &ToolbarFacts) -> (ButtonLabels, ButtonLabels)
     }
     // Every button measured as it would be drawn, not estimated: an estimate fell back in
     // windows with room for words.
+    let padding = 2.0 * ui.spacing().button_padding.x;
     let width_of = |buttons: &[(char, &str)], labels: ButtonLabels| -> f32 {
-        let padding = 2.0 * ui.spacing().button_padding.x;
         buttons
             .iter()
             .map(|(symbol, word)| galley_width(ui, shown(ui, labels, *symbol, word).0) + padding)
             .sum()
     };
+    // The clip button keeps its count beside the symbol, so it is measured on its own.
+    let size = labels::body_size(ui);
+    let clips_width = |labels: ButtonLabels| -> f32 {
+        facts.clips.map_or(0.0, |count| {
+            galley_width(ui, clip_label(labels, count, size, Color32::PLACEHOLDER).0) + padding
+        })
+    };
+    let left_width = |labels: ButtonLabels| width_of(&left, labels) + clips_width(labels);
+    let clip_buttons = usize::from(facts.clips.is_some());
     let response_time = facts.average_response_time.map_or(0.0, |_| {
         galley_width(ui, format!("{} 999 ms", icons::RESPONSE_TIME).into())
     });
     // One gap after every widget, and the separator between the two sides.
-    let gaps = ui.spacing().item_spacing.x * (left.len() + right.len() + 2) as f32;
+    let gaps = ui.spacing().item_spacing.x * (clip_buttons + left.len() + right.len() + 2) as f32;
     let fixed = response_time + gaps + SEPARATOR_ROOM;
     let room = ui.available_width();
     let right_words = width_of(&right, chosen);
-    if width_of(&left, chosen) + right_words + fixed <= room {
+    if left_width(chosen) + right_words + fixed <= room {
         return (chosen, chosen);
     }
     let words_alone = chosen == ButtonLabels::Text;
     // With words alone, help and customising are already short ("?" and a pen), which the words
     // measured here overstate: only the left side gives way.
-    if words_alone || width_of(&left, ButtonLabels::Symbols) + right_words + fixed <= room {
+    if words_alone || left_width(ButtonLabels::Symbols) + right_words + fixed <= room {
         return (ButtonLabels::Symbols, chosen);
     }
     (ButtonLabels::Symbols, ButtonLabels::Symbols)
@@ -366,7 +389,7 @@ mod tests {
             ButtonLabels::TextAndSymbols,
             ButtonLabels::Symbols,
         ] {
-            let (label, _) = clip_label(labels, "1 Clip", 14.0, danger);
+            let (label, _) = clip_label(labels, 1, 14.0, danger);
             let style = egui::Style::default();
             let job =
                 label.into_layout_job(&style, egui::FontSelection::Default, egui::Align::Center);
@@ -380,5 +403,12 @@ mod tests {
                 "{labels:?}: {colors:?}"
             );
         }
+    }
+
+    /// In the compact window the symbol is the only clip hint, so it carries the count.
+    #[test]
+    fn the_clip_symbol_alone_still_shows_the_count() {
+        let (label, _) = clip_label(ButtonLabels::Symbols, 7, 14.0, Color32::RED);
+        assert!(label.text().contains('7'), "{:?}", label.text());
     }
 }
