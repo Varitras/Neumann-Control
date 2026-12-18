@@ -289,7 +289,7 @@ next start and holds for every speaker; **Columns** is the tab as described abov
   - on other models what the speaker has (**EQ**, **Delay**, **Level**, **Phase inversion**), all
     greyed: no block diagram is known for them, so their order is not documented.
 
-  **Phase inversion** is filled blue while the phase is inverted.
+  **Phase inversion** is filled in the accent colour while the phase is inverted.
 
 Pointing at a mark or a line shows its value and what it is. Clicking:
 
@@ -330,7 +330,7 @@ hours. On models with a temperature (KH 750) a line shows it, with its highest a
 at the left and the current one at its end in °C. For every model the **State** band shows in
 green the times the speaker was reachable, in red the times it reported a warning, in the faded
 accent colour the times it was probably in standby, and in grey the times it could not be
-reached; where it stays dark, nothing was recorded yet. Pointing at the band shows the time and,
+reached; where the band is empty, nothing was recorded yet. Pointing at the band shows the time and,
 during a warning, the speaker's own text for it. Below, **Events** lists them, newest first, with their
 time and how long they lasted. A speaker in standby does not answer, so the app takes a gap for
 standby only when the speaker's standby countdown counted down to its last minute just before;
