@@ -6,8 +6,9 @@ use eframe::egui::{
     self, epaint::CubicBezierShape, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Order,
     Pos2, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
 };
-use neumann_control_core::catalog::{Catalog, Group};
+use neumann_control_core::catalog::{Catalog, Entry, Group};
 use neumann_control_core::ssc::wire::SscPath;
+use serde_json::Value;
 
 use super::details_fields::Fields;
 use crate::display::shown_value;
@@ -20,6 +21,7 @@ use crate::signal_path::{
 use crate::state::SpeakerState;
 use crate::texts;
 use crate::ui_kit::theme::Tokens;
+use crate::writes;
 
 /// Below this width the picture scrolls sideways instead of drawing its parts over each other.
 pub const SIGNAL_PATH_MIN_WIDTH: f32 = 700.0;
@@ -61,6 +63,8 @@ const READOUT_ROOM: f32 = 52.0;
 const EDITOR_WIDTH: f32 = 280.0;
 const EDITOR_GAP: f32 = 6.0;
 const PICKED_ID: &str = "signal_path_picked";
+/// The unit the catalog gives the meters.
+const METER_UNIT: &str = "dB";
 
 /// Where the picture's parts lie in `area`; also what the clicks are tested against.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,12 +111,27 @@ fn curve(points: [Pos2; 4]) -> CubicBezierShape {
     CubicBezierShape::from_points_stroke(points, false, Color32::TRANSPARENT, Stroke::NONE)
 }
 
-/// Whether `pointer` is within `ROUTE_TOLERANCE` of the curve.
-pub fn near_route(points: [Pos2; 4], pointer: Pos2) -> bool {
+/// How far `pointer` is from the curve, measured at its samples.
+pub fn route_distance(points: [Pos2; 4], pointer: Pos2) -> f32 {
     let shape = curve(points);
     (0..=ROUTE_SAMPLES)
         .map(|step| shape.sample(step as f32 / ROUTE_SAMPLES as f32))
-        .any(|point| point.distance(pointer) < ROUTE_TOLERANCE)
+        .map(|point| point.distance(pointer))
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// The route nearest to `pointer` within `ROUTE_TOLERANCE`: where curves cross, the highlight,
+/// the tooltip and the click all mean the same one.
+pub fn pointed_route(routes: &[Route], parts: &Layout, pointer: Pos2) -> Option<Route> {
+    routes
+        .iter()
+        .map(|route| {
+            let points = route_points(parts, route.input, route.socket);
+            (route, route_distance(points, pointer))
+        })
+        .filter(|(_, distance)| *distance < ROUTE_TOLERANCE)
+        .min_by(|left, right| left.1.total_cmp(&right.1))
+        .map(|(route, _)| *route)
 }
 
 /// What a box shows when clicked.
@@ -183,12 +202,12 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             picked = (picked != Some(which)).then_some(which);
         }
     }
-    let mut pointed_route = None;
+    let share_entry = paths::catalog_entry(fields.catalog, &Socket::A.mix_path());
+    let mut pointed = None;
     for route in &routes {
         let points = route_points(&parts, route.input, route.socket);
         let name = texts::signal_route(route.input, socket_name(route.socket));
         let target = Rect::from_center_size(curve(points).sample(ROUTE_MARK_AT), ROUTE_TARGET);
-        let tip = route_tip(route);
         let own = clickable(
             ui,
             target,
@@ -196,24 +215,26 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             &name,
         )
         .on_hover_cursor(CursorIcon::PointingHand)
-        .on_hover_text(tip);
-        let on_curve = hovered_box.is_none()
-            && background
-                .hover_pos()
-                .is_some_and(|pointer| near_route(points, pointer));
-        if own.hovered() || on_curve {
-            pointed_route.get_or_insert(*route);
+        .on_hover_text(route_tip(route, share_entry));
+        if own.hovered() {
+            pointed = Some(*route);
         }
-        let curve_clicked = on_curve && background.clicked();
-        if own.clicked() || curve_clicked {
+        if own.clicked() {
             response.open_eq_on = Some(route.socket.crossover_path(route.input));
         }
     }
-    if let Some(route) = pointed_route.filter(|_| background.hovered()) {
-        let tip = route_tip(&route);
+    let on_curve = background
+        .hover_pos()
+        .filter(|_| hovered_box.is_none() && pointed.is_none())
+        .and_then(|pointer| pointed_route(&routes, &parts, pointer));
+    if let Some(route) = on_curve {
+        pointed = Some(route);
+        if background.clicked() {
+            response.open_eq_on = Some(route.socket.crossover_path(route.input));
+        }
         background
             .on_hover_cursor(CursorIcon::PointingHand)
-            .on_hover_text(tip);
+            .on_hover_text(route_tip(&route, share_entry));
     }
 
     let focus = hovered_box.or(picked);
@@ -237,8 +258,16 @@ fn picture(ui: &mut Ui, fields: &mut Fields, place: &str, floor: f64) -> SignalP
             Some(Picked::Input(input)) => input == route.input,
             Some(Picked::Output(socket)) => socket == route.socket,
         };
-        let pointed = pointed_route == Some(*route);
-        draw_route(&painter, &paint, &parts, route, lit, pointed);
+        let is_pointed = pointed == Some(*route);
+        draw_route(
+            &painter,
+            &paint,
+            &parts,
+            route,
+            lit,
+            is_pointed,
+            share_entry,
+        );
     }
     let catalog = fields.catalog;
     let about = About {
@@ -382,17 +411,20 @@ impl Paint {
     }
 }
 
-fn route_tip(route: &Route) -> String {
-    let share = mark_text(route.share_db);
+fn route_tip(route: &Route, entry: Option<&Entry>) -> String {
+    let share = share_text(entry, route.share_db);
     texts::signal_route_tip(route.input, socket_name(route.socket), &share)
 }
 
-/// "−6 dB", or "aus" for a route that is off.
-fn mark_text(share_db: f64) -> String {
-    match passes(share_db) {
-        true => format!("{share_db:.0} dB").replace('-', "−"),
-        false => texts::SIGNAL_INPUT_OFF.get().to_owned(),
+/// A route's share as the editor's field shows it, or "aus" for a route that is off.
+fn share_text(entry: Option<&Entry>, share_db: f64) -> String {
+    if !passes(share_db) {
+        return texts::SIGNAL_INPUT_OFF.get().to_owned();
     }
+    entry.map_or_else(
+        || texts::UNKNOWN_VALUE.to_owned(),
+        |entry| shown_value(entry, &Value::from(share_db)),
+    )
 }
 
 fn draw_route(
@@ -402,6 +434,7 @@ fn draw_route(
     route: &Route,
     lit: bool,
     pointed: bool,
+    share_entry: Option<&Entry>,
 ) {
     let points = route_points(parts, route.input, route.socket);
     let full = route.share_db == 0.0;
@@ -421,7 +454,7 @@ fn draw_route(
         return;
     }
     let galley = painter.layout_no_wrap(
-        mark_text(route.share_db),
+        share_text(share_entry, route.share_db),
         FontId::proportional(MARK_SIZE),
         paint.strong,
     );
@@ -489,12 +522,7 @@ fn marks(
         let rect = Rect::from_min_size(Pos2::new(x, lane.y - size.y / 2.0), size);
         x += size.x + gap;
         let name = texts::signal_stage(stage.kind, socket_name(socket));
-        let id = Id::unique((
-            place,
-            "signal_mark",
-            socket,
-            texts::signal_stage_name(stage.kind),
-        ));
+        let id = Id::unique((place, "signal_mark", socket, stage.kind));
         let response = match &stage.target {
             Some(_) => clickable(ui, rect, id, &name).on_hover_cursor(CursorIcon::PointingHand),
             None => {
@@ -648,10 +676,7 @@ fn draw_box(
     let lit = meter::position(meter.shown(now), floor);
     let filled = Rect::from_min_size(bar.min, Vec2::new(bar.width() * lit, bar.height()));
     painter.rect_filled(filled, CornerRadius::same(2), paint.tokens.meter_safe);
-    let readout = meter.readout(now, floor).map_or_else(
-        || texts::UNKNOWN_VALUE.to_owned(),
-        |db| format!("{db} dB").replace('-', "−"),
-    );
+    let readout = meter_text(meter.readout(now, floor));
     painter.text(
         Pos2::new(inner.right(), bar.center().y),
         Align2::RIGHT_CENTER,
@@ -659,6 +684,14 @@ fn draw_box(
         FontId::proportional(DETAIL_SIZE),
         paint.weak,
     );
+}
+
+/// A box's meter readout: the strip's, with its unit; a dash below the floor.
+fn meter_text(readout: Option<i32>) -> String {
+    match readout {
+        Some(_) => format!("{} {}", texts::meter_readout(readout), METER_UNIT),
+        None => texts::meter_readout(None),
+    }
 }
 
 /// Level, each input's share with its switch, delay and mute of one output.
@@ -679,8 +712,10 @@ fn output_editor(ui: &mut Ui, fields: &mut Fields, socket: Socket) {
     if let Some(mix) = entry(socket.mix_path()).filter(|_| present(fields, &socket.mix_path())) {
         for input in 0..INPUTS {
             ui.horizontal(|ui| {
-                fields.list_element(ui, mix, input, &input_name(input));
-                input_switch(ui, fields, socket, input);
+                ui.label(input_name(input));
+                if input_switch(ui, fields, socket, input) {
+                    fields.list_element(ui, mix, input, "");
+                }
             });
         }
     }
@@ -707,17 +742,21 @@ fn input_editor(ui: &mut Ui, fields: &mut Fields, input: usize) {
             continue;
         };
         ui.horizontal(|ui| {
-            fields.list_element(ui, mix, input, socket_name(socket));
-            input_switch(ui, fields, socket, input);
+            ui.label(socket_name(socket));
+            if input_switch(ui, fields, socket, input) {
+                fields.list_element(ui, mix, input, "");
+            }
         });
     }
 }
 
 /// "an" and "aus" for one input into one output; writes the whole mix, and only while it is
-/// known.
-fn input_switch(ui: &mut Ui, fields: &mut Fields, socket: Socket, input: usize) {
+/// known. True while the input is on, so its share can be set beside it.
+fn input_switch(ui: &mut Ui, fields: &mut Fields, socket: Socket, input: usize) -> bool {
     let on = signal_path::mix(fields.speaker, socket).map(|mix| passes(mix[input]));
-    let known = on.is_some();
+    // Greyed like the fields beside it: unknown, not connected, or not writable on this model.
+    let known =
+        on.is_some() && writes::can_write(fields.speaker, fields.catalog, &socket.mix_path());
     // Short on the button; the input is named in full for screen readers.
     let choose = |ui: &mut Ui, wanted: bool, shown: &str, name: String| {
         let selected = on == Some(wanted);
@@ -727,18 +766,16 @@ fn input_switch(ui: &mut Ui, fields: &mut Fields, socket: Socket, input: usize) 
     };
     let on_word = texts::SIGNAL_INPUT_ON.get();
     let off_word = texts::SIGNAL_INPUT_OFF.get();
-    let chosen = choose(ui, true, on_word, texts::signal_input_on(input)).or(choose(
-        ui,
-        false,
-        off_word,
-        texts::signal_input_off(input),
-    ));
-    let Some(wanted) = chosen.filter(|wanted| Some(*wanted) != on) else {
-        return;
-    };
-    if let Some(value) = switched_mix(fields.speaker, socket, input, wanted) {
-        fields.write(ui, socket.mix_path(), value);
+    // Both buttons are drawn every frame; the second must not depend on the first's click.
+    let switched_on = choose(ui, true, on_word, texts::signal_input_on(input));
+    let switched_off = choose(ui, false, off_word, texts::signal_input_off(input));
+    let chosen = switched_on.or(switched_off);
+    if let Some(wanted) = chosen.filter(|wanted| Some(*wanted) != on) {
+        if let Some(value) = switched_mix(fields.speaker, socket, input, wanted) {
+            fields.write(ui, socket.mix_path(), value);
+        }
     }
+    on == Some(true)
 }
 
 /// The speaker's last message, so a refusal (the policy's or the device's) shows where the
@@ -779,8 +816,8 @@ mod tests {
         let points = route_points(&parts, 1, Socket::Subwoofer);
         assert_eq!(points[0], parts.inputs[1].right_center());
         assert!((points[3].x - (parts.sums[2].x - SUM_RADIUS)).abs() < 0.01);
-        assert!(near_route(points, curve(points).sample(0.5)));
-        assert!(!near_route(points, parts.outputs[0].center()));
+        assert!(route_distance(points, curve(points).sample(0.5)) < ROUTE_TOLERANCE);
+        assert!(route_distance(points, parts.outputs[0].center()) > ROUTE_TOLERANCE);
     }
 
     /// The two routes into one Σ arrive apart.
@@ -790,5 +827,62 @@ mod tests {
         let a = route_points(&parts, 0, Socket::Subwoofer)[3];
         let b = route_points(&parts, 1, Socket::Subwoofer)[3];
         assert!(b.y - a.y >= ROUTE_SPREAD);
+    }
+
+    /// The factory mix's routes, as `signal_path::routes` gives them.
+    fn factory_routes() -> Vec<Route> {
+        let route = |input, socket, share_db| Route {
+            input,
+            socket,
+            share_db,
+        };
+        vec![
+            route(0, Socket::A, 0.0),
+            route(1, Socket::B, -6.0),
+            route(0, Socket::Subwoofer, 0.0),
+            route(1, Socket::Subwoofer, 0.0),
+        ]
+    }
+
+    /// Where two curves cross, the highlight showed the first route near the pointer and the
+    /// click opened the last one: both must be the nearest.
+    #[test]
+    fn at_a_crossing_the_nearest_route_is_pointed_at() {
+        let parts = layout(area(800.0));
+        let routes = factory_routes();
+        let own = route_points(&parts, 1, Socket::B);
+        let other = route_points(&parts, 0, Socket::Subwoofer);
+        let near_both = (1..ROUTE_SAMPLES)
+            .map(|step| curve(own).sample(step as f32 / ROUTE_SAMPLES as f32))
+            .find(|point| {
+                let to_other = route_distance(other, *point);
+                to_other < ROUTE_TOLERANCE && to_other > 1.0
+            })
+            .expect("route B to B passes near route A to the woofer");
+        assert_eq!(
+            pointed_route(&routes, &parts, near_both).map(|route| (route.input, route.socket)),
+            Some((1, Socket::B))
+        );
+    }
+
+    /// Below the floor the strip shows a dash, not the sign of an unknown value.
+    #[test]
+    fn a_silent_meter_reads_like_the_strip() {
+        assert_eq!(meter_text(None), texts::meter_readout(None));
+        assert_eq!(meter_text(Some(-35)), "−35 dB");
+    }
+
+    /// The mix has no step: the mark shows what the editor shows, not a rounded value.
+    #[test]
+    fn a_route_s_mark_shows_the_share_like_the_editor() {
+        let catalog = Catalog::embedded();
+        let entry = paths::catalog_entry(catalog, &Socket::B.mix_path());
+        let shown = |share| share_text(entry, share);
+        assert_eq!(
+            shown(-6.5),
+            shown_value(entry.unwrap(), &serde_json::json!(-6.5))
+        );
+        assert_ne!(shown(-0.4), shown(0.0));
+        assert_eq!(shown(-100.0), texts::SIGNAL_INPUT_OFF.get());
     }
 }

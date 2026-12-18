@@ -286,3 +286,16 @@ fn the_woofer_s_mute_follows_a_linked_group() {
         sets(&kh120, &pointer(paths::MUTE)) == vec![json!(true)]
     });
 }
+
+/// Without a connection the switches are greyed like every field beside them.
+#[test]
+fn the_input_switches_are_greyed_without_a_connection() {
+    let (simulator, _directory, mut harness) = picture();
+    open_editor(&mut harness, Socket::A);
+    simulator.stop();
+    wait_until(&mut harness, "the switches greyed", |harness| {
+        harness
+            .query_all_by_label(&texts::signal_input_on(1))
+            .all(|node| node.accesskit_node().is_disabled())
+    });
+}

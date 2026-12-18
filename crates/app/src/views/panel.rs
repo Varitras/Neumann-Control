@@ -182,7 +182,7 @@ fn contents(
             }
         })
         .inner;
-    // A tab the tab's own contents asked for (the signal path's limiter) wins.
+    // A tab the shown contents asked for wins over the comparison with the tab bar.
     response.tab = response.tab.or((tab != before).then_some(tab));
     response
 }

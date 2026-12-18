@@ -79,7 +79,7 @@ pub const PHASE_SWITCH: &str = "ui/subwoofer_phase";
 pub const LOW_CUT_SWITCH: &str = "ui/subwoofer_low_cut";
 pub const POLARITY_SWITCH: &str = "ui/subwoofer_phase_inversion";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StageKind {
     Eq,
     Phase,
@@ -255,7 +255,8 @@ mod tests {
         speaker
     }
 
-    /// The KH 750's factory mix, measured: A and B to their sockets, both to the woofer.
+    /// The KH 750's factory mix, measured (A and B to their sockets, both to the woofer), with
+    /// input B turned down to -6 dB on socket B.
     fn factory() -> SpeakerState {
         speaker_with(&[
             ("audio/out/mixer/levels", json!([0.0, 0.0])),

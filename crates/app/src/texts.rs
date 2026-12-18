@@ -1512,8 +1512,8 @@ pub const OUTPUTS_VIEW: Text = Text::new("Ansicht", "View");
 pub const OUTPUTS_COLUMNS: Text = Text::new("Spalten", "Columns");
 pub const OUTPUTS_SIGNAL_PATH: Text = Text::new("Signalweg", "Signal path");
 pub const SIGNAL_PATH_HINT: Text = Text::new(
-    "Klick auf einen Kasten oder eine Marke zum Einstellen. Die Stufen stehen in der Reihenfolge des Blockschaltbilds von Neumann; Weiche und Bassmanagement wirken je Eingang vor Σ. Grau: Lage nicht belegt.",
-    "Click a box or a mark to set it. The stages are in the order of Neumann's block diagram; crossover and bass management act per input before Σ. Grey: position not documented.",
+    "Klick auf einen Kasten, eine Marke oder eine Linie zum Einstellen. Die Stufen stehen in der Reihenfolge des Blockschaltbilds von Neumann; Weiche und Bassmanagement wirken je Eingang vor Σ. Grau: Lage nicht belegt.",
+    "Click a box, a mark or a line to set it. The stages are in the order of Neumann's block diagram; crossover and bass management act per input before Σ. Grey: position not documented.",
 );
 pub const SIGNAL_SUM: &str = "Σ";
 pub const SIGNAL_EDITOR_CLOSE: Text = Text::new("Schließen", "Close");
@@ -1584,7 +1584,7 @@ pub const SIGNAL_LEVEL_UNDOCUMENTED: Text = Text::new(
 );
 
 fn input_letter(input: usize) -> &'static str {
-    INPUT_CHANNELS.get(input).copied().unwrap_or("?")
+    INPUT_CHANNELS.get(input).copied().unwrap_or(UNKNOWN_VALUE)
 }
 
 /// A route's name, which is also the crossover a click opens: "Weiche A · Subwoofer".
@@ -1634,7 +1634,7 @@ pub fn signal_input_reaches(input: usize) -> String {
 
 /// A box's mute line.
 pub const SIGNAL_MUTED: Text = Text::new("stumm", "muted");
-/// A route's share at the catalog's floor.
+/// An input switched off for an output: the switch's word and a route's share at the floor.
 pub const SIGNAL_INPUT_OFF: Text = Text::new("aus", "off");
 pub const SIGNAL_INPUT_ON: Text = Text::new("an", "on");
 

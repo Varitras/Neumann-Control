@@ -133,8 +133,9 @@ impl Fields<'_> {
     }
 
     /// The level the strip's fader shows: written as a level, so the fader holds the sent value
-    /// until the speaker reports it.
+    /// until the speaker reports it. A level intent always goes to that one path.
     pub fn level(&mut self, ui: &mut Ui, entry: &Entry) {
+        debug_assert_eq!(entry.path, crate::paths::path(crate::paths::OUTPUT_LEVEL));
         let device = self.speaker.latest(&entry.path).and_then(Value::as_f64);
         let product = self.speaker.product();
         let min = entry.min.unwrap_or(f64::NEG_INFINITY);
