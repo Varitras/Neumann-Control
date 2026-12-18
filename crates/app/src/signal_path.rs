@@ -117,6 +117,8 @@ pub const PHASE_SWITCH: &str = "ui/subwoofer_phase";
 pub const LOW_CUT_SWITCH: &str = "ui/subwoofer_low_cut";
 /// The polarity switch, 0° or 180°.
 pub const POLARITY_SWITCH: &str = "ui/subwoofer_phase_inversion";
+/// What that switch reports while the phase is inverted: degrees as text, `"0"` otherwise.
+const POLARITY_INVERTED: &str = "-180";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StageKind {
@@ -304,7 +306,8 @@ pub fn inverted(speaker: &SpeakerState, stages: &[Stage]) -> bool {
         .iter()
         .filter(|stage| stage.kind == StageKind::Polarity)
         .filter_map(|stage| stage.value.as_ref())
-        .any(|path| speaker.latest(path) == Some(&Value::Bool(true)))
+        .filter_map(|path| speaker.latest(path))
+        .any(|value| *value == Value::Bool(true) || value.as_str() == Some(POLARITY_INVERTED))
 }
 
 pub fn muted(speaker: &SpeakerState, socket: Socket) -> Option<bool> {
@@ -332,8 +335,8 @@ mod tests {
         speaker
     }
 
-    /// The phase is inverted where the output's polarity stage reports true: a monitor's own
-    /// switch or the KH 750 woofer's rear switch; unknown and off are not inverted.
+    /// The phase is inverted where the output's polarity stage says so: a monitor's own switch
+    /// or the KH 750 woofer's rear switch; unknown and off are not inverted.
     #[test]
     fn the_phase_is_inverted_where_the_polarity_stage_says_so() {
         let catalog = Catalog::embedded();
@@ -344,9 +347,12 @@ mod tests {
         let off = speaker_with(&[(PHASE_INVERSION_PATH, json!(false))]);
         assert!(!inverted(&off, &monitor));
         assert!(!inverted(&speaker_with(&[]), &monitor));
-        let rear = speaker_with(&[(POLARITY_SWITCH, json!(true))]);
+        // The rear switch reports its position in degrees, as text.
+        let rear = speaker_with(&[(POLARITY_SWITCH, json!("-180"))]);
         assert!(inverted(&rear, &woofer));
         assert!(!inverted(&rear, &monitor));
+        let rear_off = speaker_with(&[(POLARITY_SWITCH, json!("0"))]);
+        assert!(!inverted(&rear_off, &woofer));
     }
 
     const PHASE_INVERSION_PATH: &str = "audio/out/phaseinversion";
