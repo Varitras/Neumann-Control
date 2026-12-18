@@ -1262,13 +1262,13 @@ pub fn event_time(from: &str, to: Option<&str>, with_end: bool) -> String {
     }
 }
 
-/// How long an event lasted: seconds under a minute, else whole minutes.
+/// How long an event lasted: seconds under a minute, else minutes rounded like the trend's.
 pub fn event_duration(seconds: f64) -> String {
     let whole_seconds = seconds.round() as u64;
     if whole_seconds < SECONDS_PER_MINUTE {
         return format!("{whole_seconds} s");
     }
-    format!("{} min", whole_seconds / SECONDS_PER_MINUTE)
+    format!("{} min", whole_minutes(seconds))
 }
 
 const SECONDS_PER_MINUTE: u64 = 60;
@@ -1521,7 +1521,13 @@ mod tests {
     fn a_duration_is_in_seconds_under_a_minute_else_in_minutes() {
         assert_eq!(event_duration(30.4), "30 s");
         assert_eq!(event_duration(59.6), "1 min");
-        assert_eq!(event_duration(150.0), "2 min");
+        assert_eq!(event_duration(140.0), "2 min");
+    }
+
+    /// The trend's "N min ago" rounds; a duration cut down to whole minutes disagreed with it.
+    #[test]
+    fn a_duration_of_almost_two_minutes_reads_two_minutes() {
+        assert_eq!(event_duration(119.0), "2 min");
     }
 
     #[test]
