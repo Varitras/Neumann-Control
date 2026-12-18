@@ -691,8 +691,9 @@ the tests, those of the changed library copy in `vendor` too.
 It needs `cargo-audit` and `cargo-about`. `build-release.ps1` runs them on a clean working tree,
 raises the patch version in the file `VERSION` and commits that alone (`-KeepVersion` builds the
 version as it is), and writes `release\neumann-control-<version>\` (on Linux
-`release/neumann-control-<version>-linux-x86_64/`; or `-OutputRoot <folder>`) with the executable, the manual, `LICENSE`, `THIRD-PARTY-LICENSES.html` and `SHA256SUMS`. On Linux
-it stops when the executable needs a glibc newer than 2.39, as one built on a newer system does.
+`release/neumann-control-<version>-linux-x86_64/`; or `-OutputRoot <folder>`) with the executable, the manual, `LICENSE`, `THIRD-PARTY-LICENSES.html` and `SHA256SUMS`. On Windows
+it stops when the executable needs a DLL that is not part of Windows (`check-imports.ps1`), on Linux
+when it needs a glibc newer than 2.39, as one built on a newer system does.
 The manual is this README as one HTML file with its pictures embedded, made by `crates/manual`:
 
 ```powershell
@@ -704,7 +705,8 @@ section in `CHANGELOG.md`. Pushing the tag starts `.github/workflows/release.yml
 Windows and Linux runners it runs `build-release.ps1 -KeepVersion` (the scripts run in PowerShell 7
 on Linux too) and drafts a GitHub release with the Windows folder as a ZIP, the Linux folder as a
 `.tar.gz`, a `SHA256SUMS` of both and that CHANGELOG section as its text, marked as a prerelease
-below 1.0; the draft is published by hand. CI runs `check.ps1` on Windows and on Linux.
+below 1.0; the draft is published by hand. CI runs `check.ps1` and builds
+the executable on Windows and on Linux, on Windows with the same DLL check.
 
 Mutation testing uses `cargo-mutants` and `cargo-nextest` with the settings in
 `.cargo/mutants.toml` (simulator, drawing code, the manual's command line and the calls into

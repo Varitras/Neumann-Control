@@ -132,7 +132,11 @@ if ($LASTEXITCODE -ne 0) {
 }
 $builtBinary = Join-Path (Join-Path $metadata.target_directory 'release') $executable
 
-if (-not $onWindows) {
+if ($onWindows) {
+    Invoke-Step 'Check the exe needs only DLLs of Windows itself' {
+        & (Join-Path $PSScriptRoot 'check-imports.ps1') -Path $builtBinary
+    }
+} else {
     Invoke-Step "Check the binary needs no glibc newer than $glibcFloor" {
         $needed = objdump -T $builtBinary |
             Select-String -Pattern 'GLIBC_([0-9.]+)' -AllMatches |

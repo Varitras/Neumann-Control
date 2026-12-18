@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.2.96] - 2026-12-19
+
+### Fixed
+
+- On Windows the app now starts without Microsoft's Visual C++ Redistributable. Before, a
+  Windows without it reported that `VCRUNTIME140.dll` was missing, and the app did not open.
+
 ## [0.2.95] - 2026-12-18
 
 ### Added

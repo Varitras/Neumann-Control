@@ -1,0 +1,5 @@
+# The exe must start on a Windows without the Visual C++ Redistributable, so the C runtime is
+# linked into it; check-imports.ps1 verifies the built exe. A RUSTFLAGS variable in the
+# environment replaces this setting without a word.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
