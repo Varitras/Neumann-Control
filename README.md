@@ -647,6 +647,9 @@ start.
 - A speaker in standby does not answer on the network, so it looks the same as a speaker that is
   switched off ("unreachable (off or standby)"). The history in the device panel tells standby
   from unreachable only by the standby countdown, so it says "probably".
+- The times in the device panel's history and in the clip list are worked out from the clock as
+  it is now. Near a change to or from daylight saving time they can be an hour off, and on Linux
+  times from before the computer slept move by as long as it slept.
 - A speaker accepts only a few TCP connections at a time (about four). With more clients connected
   (vendor app, home automation), it can look unreachable as well.
 - On the KH 750, auto standby is shown but not written: it follows the AUTO STANDBY switch on the

@@ -162,3 +162,28 @@ fn switching_clip_counting_on_starts_from_zero() {
     assert!(harness.query_by_label(&badge_label()).is_none());
     assert!(!toolbar_button(&harness, 1));
 }
+
+/// A removed speaker takes its clips with it, from the list and from the toolbar.
+#[test]
+fn a_removed_speaker_leaves_the_clip_list() {
+    let (simulator, _directory, mut harness) = connected_speaker(SimulatedModel::Kh120Ii);
+    clip_once(&simulator, &mut harness);
+    wait_until(&mut harness, "the count on the meter", |harness| {
+        harness.query_by_label(&badge_label()).is_some()
+    });
+    open_panel(&mut harness, device_name(SimulatedModel::Kh120Ii));
+    // The panel lies over the desk when it is embedded: a pointer click would land on it.
+    harness.get_by_label(&badge_label()).click_accesskit();
+    let channel = texts::clip_channel(true, "A");
+    wait_for_label(&mut harness, &channel);
+    scroll_to_and_click(&mut harness, texts::REMOVE.get());
+    wait_for_label(&mut harness, texts::REMOVE_TITLE.get());
+    harness
+        .query_all_by_label(texts::REMOVE.get())
+        .last()
+        .expect("the dialog's button")
+        .click_accesskit();
+    harness.run_steps(4);
+    assert!(harness.query_by_label(&channel).is_none());
+    assert!(!toolbar_button(&harness, 1));
+}

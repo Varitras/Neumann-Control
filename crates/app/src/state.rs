@@ -908,6 +908,18 @@ mod tests {
         assert_eq!(speaker.clips.total(), 2);
     }
 
+    /// A speaker that moved connects anew without going away first; like after an outage, a
+    /// clip it still reports is a new one.
+    #[test]
+    fn a_clip_held_over_a_move_counts_again() {
+        let mut speaker = state();
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 0.0);
+        speaker.apply(value_event("m/in/clip", json!([true, false])), 1.0);
+        speaker.apply(Event::Connected(identity("left", "KH 120 II")), 5.0);
+        speaker.apply(value_event("m/in/clip", json!([true, false])), 6.0);
+        assert_eq!(speaker.clips.total(), 2);
+    }
+
     /// The countdown fell to its last minute just before the speaker went silent: standby.
     #[test]
     fn a_speaker_silent_after_its_countdown_ran_out_shows_standby() {
