@@ -97,9 +97,12 @@ impl ClipLog {
         self.since = Some(now);
     }
 
-    /// The speaker connected; its first connection is where the counting begins.
+    /// The speaker connected; its first connection is where the counting begins. A new
+    /// connection knows nothing of the clips before it, also after a move to another address
+    /// that never went through a lost connection.
     pub fn start(&mut self, now: f64) {
         self.since.get_or_insert(now);
+        self.forget_edges();
     }
 
     pub fn since(&self) -> Option<f64> {
