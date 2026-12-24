@@ -71,7 +71,7 @@ function Get-ProductVersion {
     [System.IO.File]::ReadAllText((Resolve-Path $versionFile)).Trim()
 }
 
-# Only the patch moves: the version stays below 1.0 until a release says otherwise.
+# Only the patch moves; a new minor or major version is set by hand.
 function Get-NextPatch {
     param([string] $Version)
     if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)$') { throw "version $Version is not major.minor.patch" }

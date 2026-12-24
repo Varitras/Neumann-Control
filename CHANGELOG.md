@@ -2,6 +2,52 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+The first regular release; all versions before were test versions. The one in brackets is the first
+that had the feature. The KH 120 II and the KH 750 can be read and changed, other models in the
+app's list (for example KH 80 and KH 150) only read.
+
+### Added
+
+- **Finding speakers**: the app searches the local network and lets you choose which speakers to
+  add; a speaker the search does not find can be added by its IPv6 address. Added speakers are
+  remembered and reconnected at every start. (in 0.1.17)
+- **The desk**: one channel strip per speaker with level fader, input meters (on the KH 750 also
+  output meters), mute, identify, the current input and the time left until standby. What a strip
+  shows, its colour and its place can be changed. (in 0.1.17)
+- **Device panel**: every setting the app knows for a model, in a window per speaker. (in 0.1.17)
+- **Signal path**: the panel can show as a picture which input reaches which output, with levels
+  and an inverted phase; clicking a part opens its settings. (in 0.2.95)
+- **EQ window**: a computed graph and a table of the bands, points to drag, comparison with other
+  speakers, and import and export of Equalizer APO filter files; Room EQ Wizard's filter files can
+  be imported. (in 0.1.17)
+- **Groups and master**: move or mute several speakers at once, link settings within a group and
+  copy a setting to its other speakers. (in 0.1.17)
+- **History and undo**: the changes of the session (the newest 500) are listed and can be taken
+  back, the last one with Ctrl+Z. (in 0.1.17)
+- **Presets** of chosen settings and of EQs, with a comparison before anything is written.
+  (in 0.1.17)
+- **What happened lately**: for every speaker the warnings, probable standby and times it could
+  not be reached in the last two hours, as long as the app was running. (in 0.2.95)
+- **Clip counter**: how often each meter clipped, and a list of the clips with their time.
+  (in 0.2.95)
+- **Compact mode** (Ctrl+K): one row per speaker or group in a small window. (in 0.1.17)
+- **Keyboard shortcuts** for the master level, mute all and dim, on Windows also from other
+  programs if you like. (in 0.1.17)
+- **Windows volume** of a playback device as a strip on the desk (Windows only). (in 0.1.17)
+- **Windows and Linux**: portable, without an installer (Windows in 0.1.17, Linux in 0.2.0). On
+  Windows it runs smoothly without a graphics card too (in 0.2.95) and needs no Visual C++
+  Redistributable (in 0.2.96); on Linux it can add itself to the application menu (in 0.2.95).
+- **Appearance**: German and English, light and dark theme (in 0.1.17), colours of your choice
+  (in 0.2.8), and buttons with symbol, word or both (in 0.2.34).
+- **Careful writing**: typed values outside a speaker's range are refused with the reason, and models
+  whose behaviour is unknown are never written to. (in 0.1.17)
+
+### Updating from a beta
+
+- Replace the files in the app's folder with the new ones; your settings and the log stay.
+
 ## [0.2.96] - 2026-12-19
 
 ### Fixed

@@ -7,9 +7,6 @@ network, using
 the Sennheiser Sound Control protocol (SSC). It shows your speakers side by side like channel
 strips on a desk, with level faders, meters, groups and a master.
 
-> **Beta.** Expect rough edges and changes between versions, and keep an eye on your speakers'
-> settings while you use it.
->
 > This is an independent project. It is not affiliated with or endorsed by Neumann or
 > Sennheiser.
 
@@ -64,15 +61,15 @@ them. This README uses the English names.
 
 ## Status
 
-Beta, below version 1.0 (**?** > **About Neumann Control** shows which one). The protocol
-layer, the polling and the interface are covered by automated tests against a built-in speaker
-simulator for the KH 120 II and the KH 750. On real KH 120 II and KH 750 speakers the app was
-checked for scanning, reading, metering and writing level, mute, identify and standby time, and
-for groups, the compact mode and the English interface. The Linux version was checked for scanning
-and reading real speakers, for the update check and on a KDE Plasma desktop under Wayland (Debian
-13, in a virtual machine without graphics passthrough). With simulated speakers it was also
-operated under X11 and under KDE's window manager, on a virtual screen; not yet under GNOME or
-with a graphics card of its own.
+**?** > **About Neumann Control** shows the version. The protocol layer, the polling and the
+interface are covered by automated tests against a built-in speaker simulator for the KH 120 II
+and the KH 750. On real KH 120 II and KH 750 speakers the app was checked for scanning, reading,
+metering and writing level, mute, identify and standby time, and for groups, the compact mode and
+the English interface. The Linux version was checked for scanning and reading real speakers, for
+the update check and on a KDE Plasma desktop under Wayland (Debian 13, in a virtual machine
+without graphics passthrough). With simulated speakers it was also operated under X11 and under
+KDE's window manager, on a virtual screen; not yet under GNOME or with a graphics card of its
+own.
 
 ## Requirements
 
