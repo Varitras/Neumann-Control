@@ -28,7 +28,7 @@ const HYPHEN: char = '-';
 const LINK_SYMBOL_ROOM: f32 = 1.7;
 /// Wide enough for "Auto-Standby" with its symbol on one line: stacked, it made the strip taller
 /// and moved every fader of the desk down. Longer links break after their hyphen.
-const STRIP_WIDTH: f32 = 121.0;
+pub(super) const STRIP_WIDTH: f32 = 121.0;
 
 #[derive(Default)]
 pub struct GroupStripResponse {

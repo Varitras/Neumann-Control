@@ -4,15 +4,16 @@
 use std::ops::RangeInclusive;
 
 use eframe::egui::{
-    self, vec2, Align, Button, Color32, CornerRadius, Layout, Response, RichText, Role, Sense, Ui,
+    self, vec2, Align, Button, Color32, Layout, Response, RichText, Role, Sense, Ui,
 };
 use neumann_control_core::settings::GroupSettings;
 
+use super::compact::{swatch, SWATCH_SIZE};
 use super::fader::{self, Orientation};
 use super::fader_line;
 use super::group_strip::{
     delete_menu, framed, level_unit, mute_button, shared_readout, GroupStripResponse,
-    MasterResponse,
+    MasterResponse, STRIP_WIDTH,
 };
 use super::named_region;
 use crate::groups::SharedLevel;
@@ -21,23 +22,20 @@ use crate::ui_kit::theme::Tokens;
 use crate::ui_kit::{icons, labels};
 
 pub const HEAD_HEIGHT: f32 = 28.0;
-const MASTER_WIDTH: f32 = 121.0;
-const SWATCH_SIZE: f32 = 8.0;
-const SWATCH_RADIUS: u8 = 2;
 /// The mute with its symbol alone, and the readout "120.0" with room beside it.
 const MUTE_WIDTH: f32 = 30.0;
 const READOUT_WIDTH: f32 = 40.0;
-/// The least room for the name, and the shortest fader that can still be set to half a dB.
+/// The least room for the name, and the shortest fader worth having: at 90 points one of them is
+/// about 1.3 dB, and Shift makes it ten times finer.
 const NAME_WIDTH: f32 = 70.0;
 const SHORTEST_FADER: f32 = 90.0;
-const LONGEST_FADER: f32 = 160.0;
 
 /// How long the head's fader is, `width` being the whole head; none where only one strip stands
 /// below it: that strip's own fader moves the same speaker.
 fn fader_length(width: f32, gap: f32) -> Option<f32> {
     let others = SWATCH_SIZE + NAME_WIDTH + READOUT_WIDTH + MUTE_WIDTH + 4.0 * gap;
     let room = width - others;
-    (room >= SHORTEST_FADER).then(|| room.min(LONGEST_FADER))
+    (room >= SHORTEST_FADER).then(|| room.min(fader::BAR_LENGTH))
 }
 
 /// The head of a group over its members' strips, `width` wide.
@@ -53,22 +51,33 @@ pub fn head(
     named_region(ui, &texts::strip_region(&group.name), |ui| {
         let mut response = GroupStripResponse::default();
         let size = vec2(width, HEAD_HEIGHT);
-        let area = ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+        // From left to right as it reads, so that Tab goes the same way.
+        let layout = Layout::left_to_right(Align::Center);
+        let area = ui.allocate_ui_with_layout(size, layout, |ui| {
             ui.set_min_size(size);
             let gap = ui.spacing().item_spacing.x;
-            response.mute = mute(ui, &texts::group_mute(&group.name), muted);
-            readout(ui, level);
-            if let Some(length) = fader_length(width, gap) {
+            let fader_length = fader_length(width, gap);
+            if let Some(color) = color {
+                swatch(ui, color);
+            }
+            let behind = fader_length.map_or(0.0, |length| length + gap)
+                + READOUT_WIDTH
+                + MUTE_WIDTH
+                + 2.0 * gap;
+            let room = vec2((ui.available_width() - behind).max(0.0), HEAD_HEIGHT);
+            response.open_settings = ui
+                .allocate_ui_with_layout(room, layout, |ui| {
+                    ui.set_min_size(room);
+                    name(ui, &group.name)
+                })
+                .inner;
+            if let Some(length) = fader_length {
                 let label = texts::group_level(&group.name);
                 let lying = Orientation::Horizontal(length);
                 response.level = fader::shared(ui, &label, level, range, lying, texts::level_move);
             }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                if let Some(color) = color {
-                    swatch(ui, color);
-                }
-                response.open_settings = name(ui, &group.name);
-            });
+            readout(ui, level);
+            response.mute = mute(ui, &texts::group_mute(&group.name), muted);
         });
         response.delete = delete_menu(ui, &group.name, area.response.rect);
         response
@@ -76,16 +85,10 @@ pub fn head(
 }
 
 /// The group's name, which opens the groups window.
-pub(super) fn name(ui: &mut Ui, name: &str) -> bool {
+fn name(ui: &mut Ui, name: &str) -> bool {
     let text = RichText::new(name).strong();
     let button = ui.add(Button::new(text).frame(false).truncate());
     button.on_hover_text(texts::GROUPS).clicked()
-}
-
-pub(super) fn swatch(ui: &mut Ui, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(SWATCH_SIZE), Sense::hover());
-    let radius = CornerRadius::same(SWATCH_RADIUS);
-    ui.painter().rect_filled(rect, radius, color);
 }
 
 fn readout(ui: &mut Ui, level: Option<&SharedLevel>) {
@@ -108,8 +111,9 @@ fn mute(ui: &mut Ui, label: &str, muted: Option<bool>) -> Option<bool> {
         None,
     )
     .0;
-    let look = super::switches::Look::Plain;
+    let look = super::switches::Look::Bar(MUTE_WIDTH);
     let enabled = muted.is_some();
+    ui.spacing_mut().button_padding.x = 0.0;
     let button = super::switches::button(ui, shown, label, true, all, true, enabled, look);
     button.clicked().then_some(!all)
 }
@@ -124,7 +128,7 @@ pub fn master(
 ) -> MasterResponse {
     let tokens = Tokens::current(ui.ctx());
     let mut response = MasterResponse::default();
-    framed(ui, MASTER_WIDTH, tokens.border, |ui| {
+    framed(ui, STRIP_WIDTH, tokens.border, |ui| {
         let top = ui.cursor().top();
         ui.add(egui::Label::new(RichText::new(texts::MASTER).strong()));
         fader_line::align(ui, top, true);
@@ -143,8 +147,10 @@ pub fn master(
     response
 }
 
-/// Lowers every speaker by 20 dB, or brings the levels back.
-pub(super) fn dim_button(ui: &mut Ui, dimmed: bool, enabled: bool) -> Response {
+/// Lowers every speaker by 20 dB, or brings the levels back: that also while none is `connected`,
+/// as each gets its level back once it is there again.
+pub(super) fn dim_button(ui: &mut Ui, dimmed: bool, connected: bool) -> Response {
+    let enabled = dimmed || connected;
     let size = labels::body_size(ui);
     let (shown, hidden) = labels::shown(icons::DIM, texts::DIM.get(), size, None);
     let look = super::switches::Look::Plain;

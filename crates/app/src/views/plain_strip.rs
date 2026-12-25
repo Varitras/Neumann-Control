@@ -9,6 +9,7 @@ use eframe::egui::{
     Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo,
 };
 use neumann_control_core::catalog::Catalog;
+use neumann_control_core::settings::ButtonLabels;
 
 use super::meters::MeterLook;
 use super::strip;
@@ -21,14 +22,14 @@ use crate::ui_kit::theme::Tokens;
 use crate::ui_kit::{icons, labels};
 
 /// With the output meters a strip needs more room.
-const MONITOR_WIDTH: f32 = 196.0;
+pub const MONITOR_WIDTH: f32 = 196.0;
 const SUBWOOFER_WIDTH: f32 = 232.0;
-pub(super) const MONITOR_METERS: MeterLook = MeterLook {
+const MONITOR_METERS: MeterLook = MeterLook {
     width: 26.0,
     solid: true,
     gap: 12.0,
 };
-const SUBWOOFER_METERS: MeterLook = MeterLook {
+pub(super) const SUBWOOFER_METERS: MeterLook = MeterLook {
     width: 17.0,
     solid: true,
     gap: 5.0,
@@ -156,10 +157,15 @@ pub fn eq_button(
     let response = ui.add_enabled(enabled, Button::new("").min_size(size));
     let rect = response.rect;
     let font = FontId::proportional(labels::body_size(ui));
+    // The curve needs the room of a symbol beside the word; "symbols only" shows it instead.
+    let symbols_only = labels::current() == ButtonLabels::Symbols;
     let word = ui.painter().text(
         pos2(rect.left() + EQ_PADDING, rect.center().y),
         egui::Align2::LEFT_CENTER,
-        texts::EQ.get(),
+        match symbols_only {
+            true => icons::EQ.to_string(),
+            false => texts::EQ.get().to_owned(),
+        },
         font,
         tokens.text,
     );
@@ -170,7 +176,7 @@ pub fn eq_button(
     if let Some(overview) = kept_overview(ui, speaker, catalog) {
         paint_curve(ui, area, &overview.curve, tokens.accent, &tokens);
     }
-    labels::named(response, texts::EQ.get(), false, Role::Button, None)
+    labels::named(response, texts::EQ.get(), symbols_only, Role::Button, None)
 }
 
 fn kept_overview(ui: &Ui, speaker: &SpeakerState, catalog: &Catalog) -> Option<Arc<EqOverview>> {

@@ -1,5 +1,5 @@
-//! The compact mode: one row per ungrouped speaker and per group, the master at the bottom. The
-//! rows' gestures mean the same as on the desk and go the same way to the speakers.
+//! The compact mode: one row per ungrouped speaker and per group (in the plain design per member
+//! too), the master at the bottom. The rows' gestures mean the same as on the desk and go the same way to the speakers.
 
 use eframe::egui::{Context, Id, ScrollArea, Ui, Vec2, ViewportCommand};
 use neumann_control_core::catalog::Catalog;

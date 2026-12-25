@@ -1,8 +1,9 @@
 //! The compact mode's rows: LEDs (or the group's colour), name, a lying level fader with its
 //! value, the loudest input as a small meter, then buttons: on a speaker's row the ones chosen
 //! for its model, or for the speaker itself when layouts are kept per speaker, on a group's and
-//! the master's mute. One row per ungrouped speaker and per
-//! group, the master at the bottom. The rows only report gestures, as the strips do.
+//! the master's mute. One row per ungrouped speaker and per group, in the plain design also per
+//! member, the master at the bottom. The plain rows have one dot, the levels before the fader and
+//! no frames. The rows only report gestures, as the strips do.
 
 use std::ops::RangeInclusive;
 
@@ -43,7 +44,7 @@ const NAME_WIDTH: f32 = 120.0;
 /// Wide enough for the longest readout, "120.0 dB SPL".
 const READOUT_WIDTH: f32 = 96.0;
 const ROW_HEIGHT: f32 = 22.0;
-const SWATCH_SIZE: f32 = 10.0;
+pub(super) const SWATCH_SIZE: f32 = 10.0;
 const SWATCH_RADIUS: u8 = 2;
 const MESSAGE_MARK: &str = "!";
 /// The plain design's columns: the dot (or the group's colour), and the levels before the fader.
@@ -212,7 +213,8 @@ pub struct SharedRow {
     pub loudest: Option<f64>,
     pub range: RangeInclusive<f64>,
     pub floor: f64,
-    /// A member's message, worded with its name: grouped members have no row of their own.
+    /// A member's message, worded with its name: in the classic design grouped members have no row
+    /// of their own.
     pub message: Option<String>,
 }
 
@@ -405,7 +407,8 @@ pub fn divider(ui: &mut Ui) {
         .hline(rect.left()..=right, rect.center().y, line);
 }
 
-fn swatch(ui: &mut Ui, color: Color32) {
+/// A group's colour as a small square.
+pub(super) fn swatch(ui: &mut Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(vec2(SWATCH_SIZE, SWATCH_SIZE), Sense::hover());
     ui.painter()
         .rect_filled(rect, CornerRadius::same(SWATCH_RADIUS), color);

@@ -1,12 +1,13 @@
-//! One speaker as a channel strip: name (opens the device panel), status LEDs, the elements of its
+//! One speaker as a channel strip, in either design (what only the plain one draws is in
+//! `plain_strip`): name (opens the device panel), status LEDs, the elements of its
 //! layout (its model's, or the speaker's own) above and below the level fader with meters, readout
 //! and response time, and the last message. The strip only reports gestures; `writes` decides what
 //! becomes a command.
 
 use eframe::egui::{
     self, vec2, Align, Button, Color32, ComboBox, CornerRadius, CursorIcon, DragAndDrop, Label,
-    Layout, PointerButton, Rect, Response, RichText, Role, Sense, TextWrapMode, Ui, Vec2,
-    WidgetInfo, WidgetText,
+    Layout, PointerButton, Rect, Response, RichText, Role, Sense, TextWrapMode, Ui, UiBuilder,
+    Vec2, WidgetInfo, WidgetText,
 };
 use neumann_control_core::catalog::{Catalog, Entry, Kind};
 use neumann_control_core::settings::{Design, DeskSettings, StripElement};
@@ -64,6 +65,8 @@ const METER_GROUP_GAP: f32 = 4.0;
 const CAPTION_HEIGHT: f32 = 16.0;
 const LEVEL_ENTRY_ID: &str = "level_entry";
 const KNOBS_PER_ROW: usize = 2;
+/// Three digits: a speaker slower than that has other troubles.
+const WIDEST_RESPONSE_MS: u128 = 999;
 /// Between the values gathered under a plain strip's name.
 const VALUE_GAP: Vec2 = Vec2::new(8.0, 2.0);
 const DRAG_ID: &str = "strip_element_drag";
@@ -303,7 +306,11 @@ fn contents(
                 &mut commands,
                 &mut wishes,
             );
-            fader_line::align(ui, top, joins_the_line(shown, speaker.product(), catalog));
+            fader_line::align(
+                ui,
+                top,
+                joins_the_line(shown, speaker.product(), catalog, plain && !editing),
+            );
             // While editing the fader is as still as the other controls.
             fader = ui
                 .add_enabled_ui(!editing, |ui| {
@@ -534,13 +541,34 @@ fn gathered_values(
                 });
             }
         }
-        // Last: its digits come and go, and would move the values behind it.
-        let time = speaker.response_time.filter(|_| desk.show_response_times);
-        if let Some(time) = time {
-            let text = texts::response_time(time.as_millis());
-            ui.add(Label::new(RichText::new(text).small().weak()).extend());
+        if desk.show_response_times {
+            steady_response_time(ui, speaker);
         }
     });
+}
+
+/// The response time in a place of its own width, also while there is none: its digits come and go
+/// with every answer, and in a line that wraps they would move every fader of the desk.
+fn steady_response_time(ui: &mut Ui, speaker: &SpeakerState) {
+    let text = speaker
+        .response_time
+        .map(|time| texts::response_time(time.as_millis()))
+        .unwrap_or_default();
+    let widest = small_size(ui, &texts::response_time(WIDEST_RESPONSE_MS));
+    let (place, _) = ui.allocate_exact_size(widest, Sense::hover());
+    let label = Label::new(RichText::new(text).small().weak()).extend();
+    let within = UiBuilder::new()
+        .max_rect(place)
+        .layout(Layout::left_to_right(Align::Center));
+    ui.scope_builder(within, |ui| ui.add(label));
+}
+
+/// How large `text` is in the strips' small letters, on one line.
+fn small_size(ui: &Ui, text: &str) -> Vec2 {
+    let font = small_font(ui);
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
+        .size()
 }
 
 /// A value without its name where it speaks for itself ("Analog", "50 °C"); the name is in the
@@ -556,8 +584,14 @@ fn gathered_value(ui: &mut Ui, speaker: &SpeakerState, entry: &Entry) -> Respons
         true => value,
         false => named.clone(),
     };
-    let text = RichText::new(shown).small().weak();
-    let response = ui.add(Label::new(text).extend().sense(Sense::hover()));
+    // Wider than the strip, it would widen it and push the others aside.
+    let room = ui.max_rect().width();
+    let size = small_size(ui, &shown);
+    let label = Label::new(RichText::new(shown).small().weak()).sense(Sense::hover());
+    let response = match size.x > room {
+        true => ui.add_sized(vec2(room, size.y), label.truncate()),
+        false => ui.add(label.extend()),
+    };
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &named));
     response.on_hover_text(named)
 }
@@ -649,10 +683,23 @@ fn arrange_while_editing(
 }
 
 /// Whether the strip's fader stands on the desk's common line: not when it was moved up, with
-/// fewer elements above it than its model's default.
-fn joins_the_line(shown: &StripLayout, product: &str, catalog: &Catalog) -> bool {
-    let default = strip_layout::resolve(None, product, catalog);
-    shown.above.len() >= default.above.len()
+/// fewer elements drawn above it than its model's default. `gathered`: the values are not drawn
+/// there but under the name.
+fn joins_the_line(shown: &StripLayout, product: &str, catalog: &Catalog, gathered: bool) -> bool {
+    let entries = catalog.entries_for(product);
+    let is_value = |element: &StripElement| match element {
+        StripElement::Eq => false,
+        StripElement::Path(path) => entries
+            .iter()
+            .any(|entry| entry.path == *path && Drawn::Entry(entry).row() == Row::Display),
+    };
+    let drawn = |layout: &StripLayout| {
+        let above = layout.above.iter();
+        above
+            .filter(|element| !(gathered && is_value(element)))
+            .count()
+    };
+    drawn(shown) >= drawn(&strip_layout::resolve(None, product, catalog))
 }
 
 /// The fader with its meters as one unit: its menu moves it up or down past one element; while

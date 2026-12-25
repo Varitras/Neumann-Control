@@ -31,6 +31,7 @@ use crate::ui_kit::theme::{group_color_count, tint_color};
 use crate::views::add_address::AddAddressForm;
 use crate::views::group_strip::{self, GroupStripResponse, MasterResponse};
 use crate::views::plain_group::{self, HEAD_HEIGHT};
+use crate::views::plain_strip::MONITOR_WIDTH;
 use crate::views::start::{self, StartAction};
 use crate::views::strip::{self, StripView};
 use crate::views::system_strip::{self, SystemStrip, SystemStripResponse};
@@ -86,9 +87,6 @@ struct Drawn {
     /// The middle of each speaker's strip, for the next frame's drag.
     centers: HashMap<String, f32>,
 }
-
-/// The head of a group none of whose members is on the desk.
-const EMPTY_HEAD_WIDTH: f32 = 196.0;
 
 /// Draws `contents` as far down as the strips under a head, if there are heads.
 fn below_the_heads<R>(ui: &mut Ui, heads: bool, contents: impl FnOnce(&mut Ui) -> R) -> R {
@@ -294,7 +292,8 @@ impl NeumannApp {
                     strip::plain_width(product, frame.catalog, frame.editing) + gap
                 })
                 .sum();
-            let width = (widths - gap).max(EMPTY_HEAD_WIDTH);
+            // A group none of whose members is on the desk has a head as wide as one strip.
+            let width = (widths - gap).max(MONITOR_WIDTH);
             self.group_strip(ui, group, frame, Some(width), drawn);
             ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
                 for index in &section.speakers {

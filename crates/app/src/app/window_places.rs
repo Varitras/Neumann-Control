@@ -138,7 +138,7 @@ fn above_the_taskbar(
             ..*monitor
         })
         .collect();
-    // An own window keeps the smaller least size of the two modes, as before they differed.
+    // An own window keeps the classic compact mode's least size, as before the modes differed.
     fit_into(
         geometry,
         &usable,
