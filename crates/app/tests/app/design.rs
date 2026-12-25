@@ -270,7 +270,7 @@ fn plain_rows_show_a_groups_members_below_it() {
     }
 }
 
-/// While customising, each value stands at its place in the layout, so it can be hidden there.
+/// Gathered under the name, each value keeps the context menu it has on the classic strip.
 #[test]
 fn a_gathered_value_can_be_hidden_by_its_menu() {
     let (_simulators, directory, mut harness) = plain_desk(&[SimulatedModel::Kh750], |_| {});
@@ -325,7 +325,7 @@ fn window_commands(
 
 /// The saved size alone would come into its own only at the next start.
 #[test]
-fn another_design_sizes_the_open_window_at_once_and_ends_customising() {
+fn another_design_sizes_the_open_window_at_once() {
     let (_simulators, _directory, mut harness) = desk_with(
         &[SimulatedModel::Kh120Ii],
         |_| {},
