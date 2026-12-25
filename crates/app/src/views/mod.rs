@@ -23,6 +23,7 @@ mod layout_menu;
 mod meters;
 mod number_field;
 pub mod panel;
+pub mod plain_strip;
 pub mod preset_dialog;
 pub mod remove_speaker;
 pub mod scan_choice;

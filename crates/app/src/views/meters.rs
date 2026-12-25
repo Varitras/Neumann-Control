@@ -41,6 +41,7 @@ const CHANNEL_NAME_SIZE: f32 = 9.0;
 const READOUT_HEIGHT: f32 = 12.0;
 const READOUT_WIDTH_ID: &str = "meter_readout_width";
 const PEAK_LINE_HEIGHT: f32 = 2.0;
+const SOLID_RADIUS: u8 = 1;
 const PLAYED_MARK_SPACE: f32 = 8.0;
 const PLAYED_MARK_RADIUS: f32 = 2.0;
 const BAR_WIDTH: f32 = 72.0;
@@ -50,8 +51,23 @@ const BAR_RADIUS: u8 = 2;
 /// a movement the eye does not resolve finer.
 pub(crate) const METER_FRAME: Duration = Duration::from_millis(50);
 
+/// How a meter is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeterLook {
+    pub width: f32,
+    /// One bar filled up to the level instead of segments.
+    pub solid: bool,
+}
+
+/// The classic design's meters.
+pub const SEGMENTS: MeterLook = MeterLook {
+    width: METER_WIDTH,
+    solid: false,
+};
+
 /// One group of meters, side by side.
 pub struct Meters<'a> {
+    pub look: MeterLook,
     /// Names the meters for screen readers.
     pub name: &'a str,
     /// What the speaker calls each channel.
@@ -123,14 +139,14 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
             PLAYED_MARK_SPACE
         };
         let size = vec2(
-            METER_WIDTH.max(name_width),
+            group.look.width.max(name_width),
             height + CHANNEL_NAME_HEIGHT + READOUT_HEIGHT + mark_space,
         );
         let (cell, response) = ui.allocate_exact_size(size, Sense::hover());
         covered = covered.union(cell);
         let rect = Rect::from_center_size(
             pos2(cell.center().x, cell.top() + height / 2.0),
-            vec2(METER_WIDTH, height),
+            vec2(group.look.width, height),
         );
         let name_bottom = rect.bottom() + CHANNEL_NAME_HEIGHT;
         let name_rect = Rect::from_min_max(
@@ -178,7 +194,11 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
         let track = Rect::from_min_max(pos2(rect.left(), rect.top() + CLIP_LAMP_SPACE), rect.max);
         let level = position(meter.shown(now), floor);
         let peak = position(meter.peak(now), floor);
-        paint_segments(ui, track, level, peak, floor, tokens);
+        if group.look.solid {
+            paint_solid(ui, track, level, peak, floor, tokens);
+        } else {
+            paint_segments(ui, track, level, peak, floor, tokens);
+        }
         if clipped {
             response.on_hover_text(texts::CLIP);
         }
@@ -308,6 +328,35 @@ fn paint_segments(ui: &Ui, track: Rect, level: f32, peak: f32, floor: f64, token
         // Round ends, so the line reads as a mark and not as a thin segment.
         let round = CornerRadius::same((PEAK_LINE_HEIGHT / 2.0) as u8);
         painter.rect_filled(line, round, color);
+    }
+}
+
+/// One bar up to the level, each zone in its colour, on an empty track.
+fn paint_solid(ui: &Ui, track: Rect, level: f32, peak: f32, floor: f64, tokens: &Tokens) {
+    let painter = ui.painter();
+    let pixels_per_point = ui.ctx().pixels_per_point();
+    let (left, right) = pixel_columns(track, pixels_per_point);
+    let radius = CornerRadius::same(SOLID_RADIUS);
+    let whole = Rect::from_x_y_ranges(left..=right, track.y_range());
+    painter.rect_filled(whole, radius, tokens.meter_track);
+    let zones = [
+        (Zone::Safe, floor, HOT_FROM_DB),
+        (Zone::Hot, HOT_FROM_DB, OVER_FROM_DB),
+        (Zone::Over, OVER_FROM_DB, METER_CEILING_DB),
+    ];
+    let y = |share: f32| {
+        let y = track.bottom() - share * track.height();
+        (y * pixels_per_point).round() / pixels_per_point
+    };
+    for (zone, from, to) in zones {
+        let (start, end) = (position(from, floor), position(to, floor));
+        if level > start {
+            let lit = Rect::from_x_y_ranges(left..=right, y(level.min(end))..=y(start));
+            painter.rect_filled(lit, radius, zone_color(zone, tokens));
+        }
+    }
+    if let Some(line) = peak_line(track, level, peak, pixels_per_point) {
+        painter.rect_filled(line, CornerRadius::ZERO, tokens.text);
     }
 }
 

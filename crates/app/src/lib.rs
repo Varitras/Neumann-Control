@@ -6,6 +6,7 @@ pub mod desktop_entry;
 pub mod display;
 pub mod eq;
 pub mod eq_file;
+pub mod eq_overview;
 pub mod eq_response;
 pub mod fader;
 pub mod file_dialog;

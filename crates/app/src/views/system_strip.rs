@@ -63,6 +63,7 @@ pub fn show(ui: &mut Ui, strip: &SystemStrip) -> SystemStripResponse {
             response.volume = moved.map(|moved| (volume + moved).clamp(lowest, highest));
             let channels: Vec<&str> = strip.channels.iter().map(String::as_str).collect();
             let group = Meters {
+                look: meters::SEGMENTS,
                 name: texts::SYSTEM_METERS.get(),
                 channels: &channels,
                 levels: strip.meters,

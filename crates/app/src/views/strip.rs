@@ -9,7 +9,7 @@ use eframe::egui::{
     WidgetInfo, WidgetText,
 };
 use neumann_control_core::catalog::{Catalog, Entry, Kind};
-use neumann_control_core::settings::{DeskSettings, StripElement};
+use neumann_control_core::settings::{Design, DeskSettings, StripElement};
 use neumann_control_core::speaker::Command;
 use neumann_control_core::ssc::wire::SscPath;
 use serde_json::Value;
@@ -20,8 +20,9 @@ use super::fader_line;
 use super::group_strip;
 use super::knob;
 use super::layout_menu::{self, Offer};
-use super::meters::{self, CountedClips, Meters};
+use super::meters::{self, CountedClips, MeterLook, Meters};
 use super::named_region;
+use super::plain_strip;
 use super::strip_drop::{self, DragItem, Dragged, Geometry, Slot};
 use super::switches::{self, Look};
 use crate::clip_log::MeterSide;
@@ -64,6 +65,8 @@ const METER_SPACING: f32 = 3.0;
 const CAPTION_HEIGHT: f32 = 16.0;
 const LEVEL_ENTRY_ID: &str = "level_entry";
 const KNOBS_PER_ROW: usize = 2;
+/// Between the values gathered under a plain strip's name.
+const VALUE_GAP: Vec2 = Vec2::new(8.0, 2.0);
 const DRAG_ID: &str = "strip_element_drag";
 const GEOMETRY_ID: &str = "strip_geometry";
 /// The drag and menu key of the fader with its meters, apart from every element's.
@@ -100,6 +103,15 @@ struct Arrange<'a> {
     layout_key: &'a str,
     /// The dragged element at its landing place, drawn faded.
     landing: Option<&'a StripElement>,
+    design: Design,
+}
+
+impl Arrange<'_> {
+    /// The plain design shows the read-only values together under the name. While customising
+    /// every element stands at its own place, so that it can be moved from there.
+    fn gathers_values(&self) -> bool {
+        self.design == Design::Plain && !self.editing
+    }
 }
 
 /// What the strip's areas asked for besides writes, and where its elements were drawn.
@@ -243,6 +255,12 @@ fn contents(
         catalog,
         layout_key,
         landing: landed,
+        design: desk.design,
+    };
+    let plain = desk.design == Design::Plain;
+    let strip_width = match plain {
+        true => plain_strip::width(speaker.product(), catalog),
+        false => STRIP_WIDTH,
     };
     let mut fader = Rect::NOTHING;
     let mut edit_group = false;
@@ -250,21 +268,29 @@ fn contents(
     let color = color.unwrap_or(tokens.border);
     // While customising, the grips stand in a margin of their own; the content keeps its width.
     let gutter = if editing { EDIT_GUTTER } else { 0.0 };
-    let frame = group_strip::framed(ui, STRIP_WIDTH + gutter, color, |ui| {
-        with_gutter(ui, gutter, |ui| {
+    let frame = group_strip::framed(ui, strip_width + gutter, color, |ui| {
+        with_gutter(ui, strip_width, gutter, |ui| {
             let top = ui.cursor().top();
             if speaker.status == Status::Unreachable {
                 ui.multiply_opacity(UNREACHABLE_OPACITY);
             }
             let header = ui.horizontal(|ui| {
                 grip(ui, member, &tokens);
-                name(ui, speaker)
+                match plain {
+                    true => plain_strip::title(ui, speaker, &tokens),
+                    false => name(ui, speaker),
+                }
             });
             if let Some(group) = group {
                 edit_group = group_menu(ui, header.response.rect, group);
             }
             let open_panel = header.inner;
-            leds(ui, speaker, &tokens);
+            if plain {
+                let areas = [Area::Above, Area::Below].map(arrange);
+                gathered_values(ui, speaker, desk, &areas, &mut wishes);
+            } else {
+                leds(ui, speaker, &tokens);
+            }
             elements(
                 ui,
                 speaker,
@@ -284,7 +310,8 @@ fn contents(
             if offers.is_some() {
                 level_unit(ui, fader, editing, level_landed, layout_key, &mut wishes);
             }
-            if desk.show_response_times {
+            // The plain strip has it among the values under the name.
+            if desk.show_response_times && !(plain && !editing) {
                 response_time(ui, speaker);
             }
             elements(
@@ -300,6 +327,11 @@ fn contents(
                     false => texts::applies_to_every(speaker.product()),
                 };
                 edit_controls(ui, &applies, offers, &mut wishes);
+            }
+            if plain {
+                plain_strip::problems(ui, speaker, &tokens);
+                message(ui, speaker, &tokens);
+                return open_panel;
             }
             message(ui, speaker, &tokens);
             let details = labels::button(ui, icons::DETAILS, texts::DETAILS.get()).clicked();
@@ -417,8 +449,50 @@ fn elements(
     wishes: &mut Wishes,
 ) {
     let catalog = arrange.catalog;
+    let mut open_eq = false;
+    let gathered = |drawn: &Drawn| arrange.gathers_values() && drawn.row() == Row::Display;
+    let drawn: Vec<Drawn> = drawn_of(speaker, arrange)
+        .into_iter()
+        .filter(|drawn| !gathered(drawn))
+        .collect();
+    let row_of = |drawn: &Drawn| match (arrange.design, drawn) {
+        (Design::Plain, Drawn::Eq) => Row::Curve,
+        _ => drawn.row(),
+    };
+    for run in drawn.chunk_by(|left, right| row_of(left) == row_of(right)) {
+        match row_of(&run[0]) {
+            Row::Curve => {
+                element_cell(ui, StripElement::Eq, arrange, wishes, |ui| {
+                    let eq = plain_strip::eq_button(ui, speaker, catalog, !arrange.editing);
+                    open_eq |= eq.clicked();
+                });
+            }
+            Row::Knobs => knob_rows(ui, speaker, arrange, run, commands, wishes),
+            Row::Buttons => button_row(ui, speaker, arrange, run, commands, wishes),
+            Row::Select | Row::Display => {
+                for drawn in run {
+                    element_cell(ui, drawn.element(), arrange, wishes, |ui| {
+                        match drawn.entry() {
+                            Some(entry) if entry.kind == Kind::Select => {
+                                let captioned = arrange.design == Design::Classic;
+                                select(ui, speaker, catalog, entry, captioned, commands);
+                            }
+                            Some(entry) => display(ui, speaker, entry),
+                            None => {}
+                        }
+                    });
+                }
+            }
+        }
+    }
+    wishes.open_eq |= open_eq;
+}
+
+/// What the speaker has of the area's stored elements.
+fn drawn_of<'a>(speaker: &SpeakerState, arrange: &Arrange<'a>) -> Vec<Drawn<'a>> {
+    let catalog = arrange.catalog;
     let entries = catalog.entries_for(speaker.product());
-    let drawn: Vec<Drawn> = arrange
+    arrange
         .stored
         .iter()
         .filter_map(|element| match element {
@@ -430,26 +504,54 @@ fn elements(
                 .filter(|_| !speaker.absent.contains(path))
                 .map(Drawn::Entry),
         })
-        .collect();
-    for run in drawn.chunk_by(|left, right| left.row() == right.row()) {
-        match run[0].row() {
-            Row::Knobs => knob_rows(ui, speaker, arrange, run, commands, wishes),
-            Row::Buttons => button_row(ui, speaker, arrange, run, commands, wishes),
-            Row::Select | Row::Display => {
-                for drawn in run {
-                    element_cell(ui, drawn.element(), arrange, wishes, |ui| {
-                        match drawn.entry() {
-                            Some(entry) if entry.kind == Kind::Select => {
-                                select(ui, speaker, catalog, entry, commands);
-                            }
-                            Some(entry) => display(ui, speaker, entry),
-                            None => {}
-                        }
-                    });
-                }
+        .collect()
+}
+
+/// The read-only values of both areas and the response time, together under the plain strip's
+/// name; each keeps its context menu.
+fn gathered_values(
+    ui: &mut Ui,
+    speaker: &SpeakerState,
+    desk: &DeskSettings,
+    areas: &[Arrange],
+    wishes: &mut Wishes,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = VALUE_GAP;
+        if desk.show_response_times {
+            response_time(ui, speaker);
+        }
+        for arrange in areas.iter().filter(|arrange| arrange.gathers_values()) {
+            for entry in drawn_of(speaker, arrange).iter().filter_map(|drawn| {
+                let shown = drawn.row() == Row::Display;
+                drawn.entry().filter(|_| shown)
+            }) {
+                let element = StripElement::Path(entry.path.clone());
+                inline_cell(ui, element, arrange, wishes, |ui, _| {
+                    gathered_value(ui, speaker, entry)
+                });
             }
         }
-    }
+    });
+}
+
+/// A value without its name where it speaks for itself ("Analog", "50 °C"); the name is in the
+/// tooltip and read out.
+fn gathered_value(ui: &mut Ui, speaker: &SpeakerState, entry: &Entry) -> Response {
+    let label = entry.label(texts::language());
+    let value = displayed(speaker, entry);
+    let named = format!("{label} {value}");
+    let speaks_for_itself = [paths::CURRENT_INPUT, paths::TEMPERATURE]
+        .into_iter()
+        .any(|path| entry.path == paths::path(path));
+    let shown = match speaks_for_itself {
+        true => value,
+        false => named.clone(),
+    };
+    let text = RichText::new(shown).small().weak();
+    let response = ui.add(Label::new(text).extend().sense(Sense::hover()));
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &named));
+    response.on_hover_text(named)
 }
 
 /// Draws one element with its context menu (which also hides it). While editing it is a still
@@ -619,6 +721,8 @@ enum Row {
     Buttons,
     Select,
     Display,
+    /// The plain design's EQ button with the curve.
+    Curve,
 }
 
 impl<'a> Drawn<'a> {
@@ -782,6 +886,7 @@ fn select(
     speaker: &mut SpeakerState,
     catalog: &Catalog,
     entry: &Entry,
+    captioned: bool,
     commands: &mut Vec<Command>,
 ) {
     let current = speaker
@@ -790,10 +895,11 @@ fn select(
         .map(str::to_owned);
     let enabled = current.is_some() && writes::can_write(speaker, catalog, &entry.path);
     let current = current.unwrap_or_default();
-    let caption = ui.label(RichText::new(entry.label(texts::language())).small());
+    let label = entry.label(texts::language());
+    let caption = captioned.then(|| ui.label(RichText::new(label).small()));
     let mut chosen = None;
     ui.add_enabled_ui(enabled, |ui| {
-        ComboBox::from_id_salt(entry.path.to_string())
+        let response = ComboBox::from_id_salt(entry.path.to_string())
             .selected_text(shown_word(entry, &current))
             .width(ui.available_width())
             .show_ui(ui, |ui| {
@@ -805,8 +911,11 @@ fn select(
                     }
                 }
             })
-            .response
-            .labelled_by(caption.id);
+            .response;
+        match caption {
+            Some(caption) => response.labelled_by(caption.id),
+            None => response.accessible_name(label).on_hover_text(label),
+        };
     });
     if let Some(option) = chosen {
         let now = ui.input(|input| input.time);
@@ -818,12 +927,16 @@ fn select(
     }
 }
 
-fn display(ui: &mut Ui, speaker: &SpeakerState, entry: &Entry) {
-    let shown = speaker
+fn displayed(speaker: &SpeakerState, entry: &Entry) -> String {
+    speaker
         .values
         .get(&entry.path)
         .map(|value| shown_value(entry, value))
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn display(ui: &mut Ui, speaker: &SpeakerState, entry: &Entry) {
+    let shown = displayed(speaker, entry);
     ui.horizontal_wrapped(|ui| {
         ui.weak(RichText::new(entry.label(texts::language())).small());
         ui.weak(RichText::new(shown).small());
@@ -844,9 +957,14 @@ fn level(
     let unit = paths::catalog_entry(catalog, &path)
         .and_then(|entry| entry.unit.clone())
         .unwrap_or_default();
+    let plain = desk.design == Design::Plain;
+    let look = match plain {
+        true => plain_strip::meter_look(speaker.product(), catalog),
+        false => meters::SEGMENTS,
+    };
     // Top-aligned: the meter groups are taller than the fader (names, caption) and a centred
     // row would shift them against it and against each other.
-    let ((shown, response), clip_clicked) = ui
+    let ((shown, under), clip_clicked) = ui
         .with_layout(Layout::left_to_right(Align::Min), |ui| {
             let range = output_level_range();
             let highest = *range.end();
@@ -858,13 +976,16 @@ fn level(
             let column = ui.vertical(|ui| {
                 let shown = fader::show(ui, speaker, catalog, commands, device, scale);
                 let value = device.map(|_| shown);
-                let response = fader::value_under(ui, value, highest, &unit, Sense::click());
-                (shown, response)
+                let under =
+                    (!plain).then(|| fader::value_under(ui, value, highest, &unit, Sense::click()));
+                (shown, under)
             });
-            let clip_clicked = meters(ui, speaker, desk, tokens, clips);
+            let clip_clicked = meters(ui, speaker, desk, look, tokens, clips);
             (column.inner, clip_clicked)
         })
         .inner;
+    let response = under
+        .unwrap_or_else(|| fader::large_value(ui, device.map(|_| shown), &unit, Sense::click()));
     let response = response.on_hover_text(texts::CONTROL_HINT);
     let entry_id = response.id.with(LEVEL_ENTRY_ID);
     let open_now = response.double_clicked() && device.is_some();
@@ -889,6 +1010,7 @@ fn meters(
     ui: &mut Ui,
     speaker: &SpeakerState,
     desk: &DeskSettings,
+    look: MeterLook,
     tokens: &Tokens,
     clips: &StripClips,
 ) -> bool {
@@ -909,6 +1031,7 @@ fn meters(
         with_scale: true,
         caption: caption.get(),
         meters: Meters {
+            look,
             name: texts::INPUT_METERS.get(),
             channels: texts::INPUT_CHANNELS,
             levels: input_levels,
@@ -926,6 +1049,7 @@ fn meters(
         with_scale: false,
         caption: texts::METER_OUTPUT_SHORT.get(),
         meters: Meters {
+            look,
             name: texts::OUTPUT_METERS.get(),
             channels: texts::OUTPUT_CHANNELS,
             levels: &speaker.output_meters,
@@ -1106,12 +1230,18 @@ fn grip_beside(ui: &Ui, rect: Rect) {
     );
 }
 
-/// Draws the strip's content `gutter` to the right, at its usual width.
-fn with_gutter<R>(ui: &mut Ui, gutter: f32, contents: impl FnOnce(&mut Ui) -> R) -> R {
+/// Draws the strip's content `gutter` to the right, at the usual width of a strip `strip_width`
+/// wide.
+fn with_gutter<R>(
+    ui: &mut Ui,
+    strip_width: f32,
+    gutter: f32,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
     if gutter == 0.0 {
         return contents(ui);
     }
-    let width = STRIP_WIDTH - 2.0 * (f32::from(STRIP_MARGIN) + BORDER_WIDTH);
+    let width = strip_width - 2.0 * (f32::from(STRIP_MARGIN) + BORDER_WIDTH);
     ui.horizontal_top(|ui| {
         ui.add_space(gutter);
         ui.vertical(|ui| {

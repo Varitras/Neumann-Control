@@ -41,6 +41,10 @@ const HANDLE_LABEL_GAP: f32 = 6.0;
 pub const FADER_HEIGHT: f32 = 200.0;
 /// The number of a fader's value under it, a little larger than body text.
 const VALUE_SIZE: f32 = 13.0;
+/// The number across the plain design's strip.
+const LARGE_VALUE_SIZE: f32 = 20.0;
+/// Between a large value and its unit.
+const UNIT_GAP: f32 = 4.0;
 /// The lying fader's length in a compact row.
 const BAR_LENGTH: f32 = 160.0;
 /// Space between a lying fader and the value shown above its handle while dragging.
@@ -406,8 +410,36 @@ pub fn value_under(
         0.0,
         line(FontId::proportional(small), tokens.text_dim),
     );
+    spoken_value(ui, job, &texts::readout(value, unit), sense)
+}
+
+/// A fader's value across the strip: the number large, its unit small beside it.
+pub fn large_value(ui: &mut Ui, value: Option<f64>, unit: &str, sense: Sense) -> Response {
+    let tokens = Tokens::current(ui.ctx());
+    let small = egui::TextStyle::Small.resolve(ui.style()).size;
+    let part = |font_id: FontId, color| TextFormat {
+        font_id,
+        color,
+        valign: egui::Align::BOTTOM,
+        ..Default::default()
+    };
+    let mut job = LayoutJob::default();
+    // Without a value the line keeps its height, or the strip would jump when it arrives.
+    let number = value.map_or_else(|| " ".to_owned(), |value| texts::readout(value, ""));
+    let large = FontId::proportional(LARGE_VALUE_SIZE);
+    job.append(number.trim_end(), 0.0, part(large.clone(), tokens.text));
+    let Some(value) = value else {
+        job.append(" ", 0.0, part(large, tokens.text));
+        return ui.add(Label::new(job).sense(sense));
+    };
+    let unit_part = part(FontId::proportional(small), tokens.text_dim);
+    job.append(unit, UNIT_GAP, unit_part);
+    spoken_value(ui, job, &texts::readout(value, unit), sense)
+}
+
+/// Drawn in parts, read out as one.
+fn spoken_value(ui: &mut Ui, job: LayoutJob, spoken: &str, sense: Sense) -> Response {
     let response = ui.add(Label::new(job).sense(sense).extend());
-    let spoken = texts::readout(value, unit);
-    response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, &spoken));
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, spoken));
     response
 }

@@ -29,6 +29,30 @@ pub struct StatusLeds {
     pub local: bool,
 }
 
+/// What the plain design's one dot shows: of everything the LEDs say the most pressing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Summary {
+    Unreachable,
+    Clip,
+    Warning,
+    Local,
+    Connecting,
+    Connected,
+}
+
+impl StatusLeds {
+    pub fn summary(&self) -> Summary {
+        match self.connection {
+            ConnectionLed::Off => Summary::Unreachable,
+            _ if self.clip => Summary::Clip,
+            _ if self.warning => Summary::Warning,
+            _ if self.local => Summary::Local,
+            ConnectionLed::Connecting => Summary::Connecting,
+            ConnectionLed::Connected => Summary::Connected,
+        }
+    }
+}
+
 pub fn status_leds(speaker: &SpeakerState) -> StatusLeds {
     let connection = match speaker.status {
         Status::Connected => ConnectionLed::Connected,
@@ -136,6 +160,47 @@ mod tests {
         assert!(!leds.clip && !leds.warning && !leds.local, "{leds:?}");
         // The strip's clip lamps stayed lit with the last report.
         assert_eq!(reported(&speaker, paths::INPUT_CLIP), None);
+    }
+
+    /// One dot for four LEDs: with several states at once it shows the one to act on.
+    #[test]
+    fn the_summary_is_the_most_pressing_state() {
+        let calm = StatusLeds {
+            connection: ConnectionLed::Connected,
+            clip: false,
+            warning: false,
+            local: false,
+        };
+        let all = StatusLeds {
+            clip: true,
+            warning: true,
+            local: true,
+            ..calm
+        };
+        let off = StatusLeds {
+            connection: ConnectionLed::Off,
+            ..all
+        };
+        let without_clip = StatusLeds { clip: false, ..all };
+        let local = StatusLeds {
+            local: true,
+            ..calm
+        };
+        let connecting = StatusLeds {
+            connection: ConnectionLed::Connecting,
+            ..calm
+        };
+        let summaries =
+            [off, all, without_clip, local, connecting, calm].map(|leds| leds.summary());
+        let expected = [
+            Summary::Unreachable,
+            Summary::Clip,
+            Summary::Warning,
+            Summary::Local,
+            Summary::Connecting,
+            Summary::Connected,
+        ];
+        assert_eq!(summaries, expected);
     }
 
     fn report(speaker: &mut SpeakerState, path: &str, value: Value) {
