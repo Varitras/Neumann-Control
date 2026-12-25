@@ -9,6 +9,9 @@ use super::fader::{self, Orientation, FADER_HEIGHT};
 use super::fader_line;
 use super::group_strip::{frame, mute_button};
 use super::meters::{self, Meters};
+use super::plain_strip;
+use neumann_control_core::settings::Design;
+
 use crate::groups::SharedLevel;
 use crate::meter::MeterState;
 use crate::texts;
@@ -25,6 +28,7 @@ pub struct SystemStrip<'a> {
     /// One name per meter, from the device's speaker positions.
     pub channels: &'a [String],
     pub floor: f64,
+    pub design: Design,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -63,7 +67,10 @@ pub fn show(ui: &mut Ui, strip: &SystemStrip) -> SystemStripResponse {
             response.volume = moved.map(|moved| (volume + moved).clamp(lowest, highest));
             let channels: Vec<&str> = strip.channels.iter().map(String::as_str).collect();
             let group = Meters {
-                look: meters::SEGMENTS,
+                look: match strip.design {
+                    Design::Classic => meters::SEGMENTS,
+                    Design::Plain => plain_strip::MONITOR_METERS,
+                },
                 name: texts::SYSTEM_METERS.get(),
                 channels: &channels,
                 levels: strip.meters,

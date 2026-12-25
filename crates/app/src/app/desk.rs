@@ -9,16 +9,18 @@ use eframe::egui::{
     Align, Context, DragAndDrop, Id, Layout, ScrollArea, Ui, Vec2, ViewportCommand,
 };
 use neumann_control_core::catalog::Catalog;
-use neumann_control_core::settings::{GroupSettings, Linkable};
+use neumann_control_core::settings::{Design, DeskSettings, GroupSettings, Linkable};
 use neumann_control_core::speaker::Command;
 use serde_json::Value;
+use time::OffsetDateTime;
 
 use super::{NeumannApp, DESK_SCROLL_ID};
 use crate::compact_layout::{self, CompactChange};
 use crate::fader::output_level_range;
 use crate::groups::{
     group_tint, insertion_slot, layout, linkable_of, linked_path, member_id, new_group, order_of,
-    shared_level, shifted_levels, speaker_tint, toggle_link, with_moved, DeskItem,
+    own_tint, sections, shared_level, shifted_levels, speaker_tint, toggle_link, with_moved,
+    DeskItem, DeskSection,
 };
 use crate::layout_owner::{store, stored, LayoutMaps, LayoutOwner};
 use crate::paths;
@@ -28,6 +30,7 @@ use crate::texts;
 use crate::ui_kit::theme::{group_color_count, tint_color};
 use crate::views::add_address::AddAddressForm;
 use crate::views::group_strip::{self, GroupStripResponse, MasterResponse};
+use crate::views::plain_group::{self, HEAD_HEIGHT};
 use crate::views::start::{self, StartAction};
 use crate::views::strip::{self, StripView};
 use crate::views::system_strip::{self, SystemStrip, SystemStripResponse};
@@ -63,6 +66,40 @@ pub(super) enum DeskAction {
     EditGroup(usize),
     /// A clip count on a meter was clicked.
     OpenClips,
+}
+
+/// What every strip of one frame is drawn with.
+struct DeskFrame<'a> {
+    catalog: &'a Catalog,
+    desk: &'a DeskSettings,
+    ids: &'a [String],
+    /// The speaker whose strip is being dragged.
+    dragged: Option<usize>,
+    editing: bool,
+    wall_now: OffsetDateTime,
+}
+
+/// What the strips of one frame asked for, and where they stand.
+#[derive(Default)]
+struct Drawn {
+    actions: Vec<DeskAction>,
+    /// The middle of each speaker's strip, for the next frame's drag.
+    centers: HashMap<String, f32>,
+}
+
+/// The head of a group none of whose members is on the desk.
+const EMPTY_HEAD_WIDTH: f32 = 176.0;
+
+/// Draws `contents` as far down as the strips under a head, if there are heads.
+fn below_the_heads<R>(ui: &mut Ui, heads: bool, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    if !heads {
+        return contents(ui);
+    }
+    ui.vertical(|ui| {
+        ui.add_space(HEAD_HEIGHT + ui.spacing().item_spacing.y);
+        contents(ui)
+    })
+    .inner
 }
 
 /// The groups window while it is open: the chosen group and whether its delete is being
@@ -134,11 +171,24 @@ impl NeumannApp {
             Some(index) => previewed(ui.ctx(), items, index, &ids, &self.settings.groups),
             None => items,
         };
-        let mut centers = HashMap::new();
+        let sections = match desk.design {
+            Design::Classic => Vec::new(),
+            Design::Plain => sections(&items, &self.settings.groups, &ids),
+        };
+        // With a head anywhere, everything without one starts as far down.
+        let heads = sections.iter().any(|section| section.head.is_some());
         let range = output_level_range();
         let now = ui.input(|input| input.time);
         let system = self.read_system_volume(now);
-        let mut actions = Vec::new();
+        let frame = DeskFrame {
+            catalog,
+            desk: &desk,
+            ids: &ids,
+            dragged,
+            editing,
+            wall_now,
+        };
+        let mut drawn = Drawn::default();
         // auto_shrink off: the scroll area takes all of it.
         let room = ui.available_size();
         let content_id = Id::unique(DESK_SCROLL_ID).with(CONTENT_ID);
@@ -148,86 +198,22 @@ impl NeumannApp {
             .scroll_bar_visibility(scroll_bars(ui, content_id, room))
             .show(ui, |ui| {
                 ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
-                    for item in &items {
-                        match *item {
-                            DeskItem::Speaker(index) => {
-                                let tint = speaker_tint(
-                                    &self.settings.groups,
-                                    &self.settings.strip_colors,
-                                    &ids[index],
-                                );
-                                let color = tint_color(ui.ctx(), &tint);
-                                let group = group_of(&self.settings.groups, &ids[index]);
-                                let group_name =
-                                    group.map(|group| self.settings.groups[group].name.as_str());
-                                let speaker = &mut self.speakers[index];
-                                let key = speaker.state.key.clone();
-                                let response = ui
-                                    .push_id(speaker.state.instance, |ui| {
-                                        if dragged == Some(index) {
-                                            ui.multiply_opacity(DRAGGED_OPACITY);
-                                        }
-                                        let member = &ids[index];
-                                        let owner = layout_owner_of(&speaker.state, member);
-                                        let stored = stored(
-                                            &desk.strip_layouts,
-                                            &desk.speaker_strip_layouts,
-                                            desk.layouts_per_speaker,
-                                            &owner,
-                                        );
-                                        let layout =
-                                            strip_layout::resolve(stored, &owner.product, catalog);
-                                        strip::show(
-                                            ui,
-                                            &mut speaker.state,
-                                            catalog,
-                                            &desk,
-                                            StripView {
-                                                layout: &layout,
-                                                editing,
-                                                layout_key: owner.key(desk.layouts_per_speaker),
-                                                group: group_name,
-                                                wall_now,
-                                            },
-                                            color,
-                                            member,
-                                        )
-                                    })
-                                    .inner;
-                                centers.insert(ids[index].clone(), response.rect.center().x);
-                                actions.push(DeskAction::Commands(index, response.commands));
-                                if response.open_clips {
-                                    actions.push(DeskAction::OpenClips);
-                                }
-                                if response.open_eq {
-                                    actions.push(DeskAction::OpenEq(key.clone()));
-                                }
-                                if let Some(change) = response.layout {
-                                    let owner = layout_owner_of(&speaker.state, &ids[index]);
-                                    actions.push(DeskAction::Layout(owner, change));
-                                }
-                                if response.open_panel {
-                                    actions.push(DeskAction::OpenPanel(key));
-                                }
-                                if let (true, Some(group)) = (response.edit_group, group) {
-                                    actions.push(DeskAction::EditGroup(group));
+                    match desk.design {
+                        Design::Classic => {
+                            for item in &items {
+                                match *item {
+                                    DeskItem::Speaker(index) => {
+                                        self.speaker_strip(ui, index, &frame, &mut drawn);
+                                    }
+                                    DeskItem::GroupStrip(group) => {
+                                        self.group_strip(ui, group, &frame, None, &mut drawn);
+                                    }
                                 }
                             }
-                            DeskItem::GroupStrip(group) => {
-                                let settings = &self.settings.groups[group];
-                                let members = members_of(settings, &ids);
-                                let states = self.states(&members);
-                                let level = shared_level(&levels(&states), &range);
-                                let muted = all_muted(&states);
-                                let color = tint_color(ui.ctx(), &group_tint(settings));
-                                let response = ui
-                                    .push_id((texts::GROUP, group), |ui| {
-                                        let range = range.clone();
-                                        let level = level.as_ref();
-                                        group_strip::group(ui, settings, color, level, muted, range)
-                                    })
-                                    .inner;
-                                actions.push(DeskAction::Group(group, response));
+                        }
+                        Design::Plain => {
+                            for section in &sections {
+                                self.plain_section(ui, section, heads, &frame, &mut drawn);
                             }
                         }
                     }
@@ -236,9 +222,15 @@ impl NeumannApp {
                         let states = self.states(&everyone);
                         let level = shared_level(&levels(&states), &range);
                         let muted = all_muted(&states);
-                        let response =
-                            group_strip::master(ui, level.as_ref(), muted, range.clone());
-                        actions.push(DeskAction::Master(response));
+                        let level = level.as_ref();
+                        let dimmed = self.is_dimmed();
+                        let response = below_the_heads(ui, heads, |ui| match desk.design {
+                            Design::Classic => group_strip::master(ui, level, muted, range.clone()),
+                            Design::Plain => {
+                                plain_group::master(ui, level, muted, dimmed, range.clone())
+                            }
+                        });
+                        drawn.actions.push(DeskAction::Master(response));
                     }
                     if let Some(view) = &system {
                         let strip = SystemStrip {
@@ -248,15 +240,18 @@ impl NeumannApp {
                             meters: &self.system_meters,
                             channels: &view.channels,
                             floor: desk.meter_floor.db(),
+                            design: desk.design,
                         };
-                        actions.push(DeskAction::System(system_strip::show(ui, &strip)));
+                        let response =
+                            below_the_heads(ui, heads, |ui| system_strip::show(ui, &strip));
+                        drawn.actions.push(DeskAction::System(response));
                     }
                 });
             });
         keep_content(ui, content_id, scroll.content_size);
         self.fit_window(ui.ctx(), room, scroll.content_size);
         ui.ctx()
-            .data_mut(|data| data.insert_temp(Id::unique(STRIP_CENTERS_ID), centers));
+            .data_mut(|data| data.insert_temp(Id::unique(STRIP_CENTERS_ID), drawn.centers));
         let dropped = dragged.is_some() && ui.input(|input| input.pointer.any_released());
         if dropped {
             let order = order_of(&items, &ids, &self.settings.order);
@@ -266,9 +261,146 @@ impl NeumannApp {
             }
         }
         let now = ui.input(|input| input.time);
-        for action in actions {
+        for action in drawn.actions {
             self.apply_desk_action(action, catalog, &ids, now);
         }
+    }
+
+    /// A group's head over its members' strips, or strips without one. `heads`: whether any group
+    /// on the desk has a head.
+    fn plain_section(
+        &mut self,
+        ui: &mut Ui,
+        section: &DeskSection,
+        heads: bool,
+        frame: &DeskFrame,
+        drawn: &mut Drawn,
+    ) {
+        let Some(group) = section.head else {
+            for index in &section.speakers {
+                below_the_heads(ui, heads, |ui| {
+                    self.speaker_strip(ui, *index, frame, drawn);
+                });
+            }
+            return;
+        };
+        ui.vertical(|ui| {
+            let gap = ui.spacing().item_spacing.x;
+            let widths: f32 = section
+                .speakers
+                .iter()
+                .map(|index| {
+                    let product = self.speakers[*index].state.product();
+                    strip::plain_width(product, frame.catalog, frame.editing) + gap
+                })
+                .sum();
+            let width = (widths - gap).max(EMPTY_HEAD_WIDTH);
+            self.group_strip(ui, group, frame, Some(width), drawn);
+            ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
+                for index in &section.speakers {
+                    self.speaker_strip(ui, *index, frame, drawn);
+                }
+            });
+        });
+    }
+
+    fn speaker_strip(&mut self, ui: &mut Ui, index: usize, frame: &DeskFrame, drawn: &mut Drawn) {
+        let DeskFrame {
+            catalog,
+            desk,
+            ids,
+            dragged,
+            editing,
+            wall_now,
+        } = *frame;
+        let member = &ids[index];
+        let colors = &self.settings.strip_colors;
+        let tint = match desk.design {
+            Design::Classic => speaker_tint(&self.settings.groups, colors, member),
+            Design::Plain => own_tint(colors, member),
+        };
+        let color = tint_color(ui.ctx(), &tint);
+        let group = group_of(&self.settings.groups, member);
+        let group_name = group.map(|group| self.settings.groups[group].name.as_str());
+        let speaker = &mut self.speakers[index];
+        let key = speaker.state.key.clone();
+        let response = ui
+            .push_id(speaker.state.instance, |ui| {
+                if dragged == Some(index) {
+                    ui.multiply_opacity(DRAGGED_OPACITY);
+                }
+                let owner = layout_owner_of(&speaker.state, member);
+                let stored = stored(
+                    &desk.strip_layouts,
+                    &desk.speaker_strip_layouts,
+                    desk.layouts_per_speaker,
+                    &owner,
+                );
+                let layout = strip_layout::resolve(stored, &owner.product, catalog);
+                strip::show(
+                    ui,
+                    &mut speaker.state,
+                    catalog,
+                    desk,
+                    StripView {
+                        layout: &layout,
+                        editing,
+                        layout_key: owner.key(desk.layouts_per_speaker),
+                        group: group_name,
+                        wall_now,
+                    },
+                    color,
+                    member,
+                )
+            })
+            .inner;
+        let actions = &mut drawn.actions;
+        drawn
+            .centers
+            .insert(member.clone(), response.rect.center().x);
+        actions.push(DeskAction::Commands(index, response.commands));
+        if response.open_clips {
+            actions.push(DeskAction::OpenClips);
+        }
+        if response.open_eq {
+            actions.push(DeskAction::OpenEq(key.clone()));
+        }
+        if let Some(change) = response.layout {
+            let owner = layout_owner_of(&speaker.state, member);
+            actions.push(DeskAction::Layout(owner, change));
+        }
+        if response.open_panel {
+            actions.push(DeskAction::OpenPanel(key));
+        }
+        if let (true, Some(group)) = (response.edit_group, group) {
+            actions.push(DeskAction::EditGroup(group));
+        }
+    }
+
+    /// The group's own strip, or with `head_width` the head over its members.
+    fn group_strip(
+        &self,
+        ui: &mut Ui,
+        group: usize,
+        frame: &DeskFrame,
+        head_width: Option<f32>,
+        drawn: &mut Drawn,
+    ) {
+        let settings = &self.settings.groups[group];
+        let members = members_of(settings, frame.ids);
+        let states = self.states(&members);
+        let range = output_level_range();
+        let level = shared_level(&levels(&states), &range);
+        let level = level.as_ref();
+        let muted = all_muted(&states);
+        let color = tint_color(ui.ctx(), &group_tint(settings));
+        let response = ui
+            .push_id((texts::GROUP, group), |ui| match head_width {
+                None => group_strip::group(ui, settings, color, level, muted, range),
+                Some(width) => plain_group::head(ui, settings, color, level, muted, range, width),
+            })
+            .inner;
+        drawn.actions.push(DeskAction::Group(group, response));
     }
 
     pub(super) fn apply_desk_action(
@@ -298,6 +430,9 @@ impl NeumannApp {
             DeskAction::Master(response) => {
                 let everyone: Vec<usize> = (0..self.speakers.len()).collect();
                 self.apply_shared(&everyone, response.level, response.mute, catalog, now);
+                if response.dim {
+                    self.toggle_dim(&everyone, catalog, now);
+                }
             }
             DeskAction::OpenPanel(key) => self.open_panel(key),
             DeskAction::EditGroup(group) => self.open_groups(Some(group), false),

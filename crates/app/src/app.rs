@@ -680,7 +680,8 @@ impl NeumannApp {
             scanning: self.scan.is_some(),
             notice: self.notice,
             average_response_time: self.average_response_time(),
-            dimmed: self.is_dimmed(),
+            // The plain design's master has a button for it.
+            dimmed: self.is_dimmed() && !self.master_shows_dim(),
             clips: self.counted_clips(),
             clip_list_open: self.clip_list_open,
         };

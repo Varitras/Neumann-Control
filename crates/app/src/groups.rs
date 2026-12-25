@@ -107,6 +107,63 @@ pub fn layout(order: &[String], groups: &[GroupSettings], speakers: &[String]) -
     items
 }
 
+/// Strips side by side under one head, or without one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeskSection {
+    /// The group whose head stands over them.
+    pub head: Option<usize>,
+    /// Indexes into the speakers.
+    pub speakers: Vec<usize>,
+}
+
+/// The desk of the plain design: a group's strip becomes the head over its members.
+pub fn sections(
+    items: &[DeskItem],
+    groups: &[GroupSettings],
+    speakers: &[String],
+) -> Vec<DeskSection> {
+    let mut sections = Vec::new();
+    let mut waiting: Vec<usize> = Vec::new();
+    for item in items {
+        let group = match *item {
+            DeskItem::Speaker(index) => {
+                waiting.push(index);
+                continue;
+            }
+            DeskItem::GroupStrip(group) => group,
+        };
+        let (members, others): (Vec<usize>, Vec<usize>) = waiting
+            .drain(..)
+            .partition(|index| groups[group].members.contains(&speakers[*index]));
+        sections.extend(without_head(others));
+        sections.push(DeskSection {
+            head: Some(group),
+            speakers: members,
+        });
+    }
+    sections.extend(without_head(waiting));
+    sections
+}
+
+fn without_head(speakers: Vec<usize>) -> Option<DeskSection> {
+    (!speakers.is_empty()).then_some(DeskSection {
+        head: None,
+        speakers,
+    })
+}
+
+/// The compact rows of the plain design: a group's row and, below it, each member's own.
+pub fn plain_rows(sections: &[DeskSection]) -> Vec<CompactRow> {
+    sections
+        .iter()
+        .flat_map(|section| {
+            let head = section.head.map(CompactRow::Group);
+            let members = section.speakers.iter().copied().map(CompactRow::Speaker);
+            head.into_iter().chain(members)
+        })
+        .collect()
+}
+
 /// One row of the compact mode: an ungrouped speaker, or a group standing for its members.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompactRow {
@@ -241,6 +298,15 @@ pub fn speaker_tint(
             .iter()
             .find(|group| group.members.iter().any(|id| id == member))
             .map_or(Tint::None, group_tint),
+    }
+}
+
+/// The colour chosen for this speaker's strip alone; the plain design frames only those, as the
+/// group's colour stands on its head.
+pub fn own_tint(strip_colors: &BTreeMap<String, ColorChoice>, member: &str) -> Tint {
+    match strip_colors.get(member) {
+        Some(ColorChoice::Own(hex)) => Tint::Own(hex.clone()),
+        _ => Tint::None,
     }
 }
 

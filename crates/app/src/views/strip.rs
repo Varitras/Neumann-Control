@@ -171,6 +171,12 @@ fn strip_clips(
     }
 }
 
+/// How wide a strip of `product` is in the plain design, with room for the grips while customising.
+pub fn plain_width(product: &str, catalog: &Catalog, editing: bool) -> f32 {
+    let gutter = if editing { EDIT_GUTTER } else { 0.0 };
+    plain_strip::width(product, catalog) + gutter
+}
+
 /// The strip, named after its speaker for screen readers.
 pub fn show(
     ui: &mut Ui,

@@ -467,6 +467,10 @@ pub const GLOBAL_SHORTCUTS: Text = Text::new(
     "Kürzel auch aus anderen Programmen (Strg+Umschalt+Alt+↑/↓/M/D)",
     "Shortcuts from other programs too (Ctrl+Shift+Alt+↑/↓/M/D)",
 );
+pub const DIM_ON_HINT: Text = Text::new(
+    "Alle Lautsprecher 20 dB leiser (Strg+D)",
+    "Every speaker 20 dB lower (Ctrl+D)",
+);
 pub const DIM_HINT: Text = Text::new(
     "Alle Lautsprecher sind 20 dB leiser; klicken oder Strg+D: zurück",
     "Every speaker is 20 dB lower; click or Ctrl+D: back",

@@ -23,7 +23,7 @@ use crate::ui_kit::{icons, labels};
 /// With the output meters a strip needs more room.
 const MONITOR_WIDTH: f32 = 176.0;
 const SUBWOOFER_WIDTH: f32 = 212.0;
-const MONITOR_METERS: MeterLook = MeterLook {
+pub(super) const MONITOR_METERS: MeterLook = MeterLook {
     width: 18.0,
     solid: true,
 };

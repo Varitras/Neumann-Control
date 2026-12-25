@@ -92,7 +92,7 @@ pub fn speaker(
         let scale = Scale {
             range,
             unit: &unit,
-            orientation: Orientation::Horizontal,
+            orientation: Orientation::Horizontal(fader::BAR_LENGTH),
         };
         let shown = fader::show(ui, speaker, catalog, &mut commands, device, scale);
         let readout = device
@@ -236,7 +236,7 @@ fn shared_controls(
         level_label,
         level,
         range,
-        Orientation::Horizontal,
+        Orientation::Horizontal(fader::BAR_LENGTH),
         texts::level_move,
     );
     let readout = shared_readout(level);

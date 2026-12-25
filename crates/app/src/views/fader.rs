@@ -46,29 +46,30 @@ const LARGE_VALUE_SIZE: f32 = 20.0;
 /// Between a large value and its unit.
 const UNIT_GAP: f32 = 4.0;
 /// The lying fader's length in a compact row.
-const BAR_LENGTH: f32 = 160.0;
+pub const BAR_LENGTH: f32 = 160.0;
 /// Space between a lying fader and the value shown above its handle while dragging.
 const VALUE_ABOVE_GAP: f32 = 4.0;
 
-/// Which way a fader runs: upright on a strip, lying in a compact row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which way a fader runs: upright on a strip, lying (and how long) in a compact row or over a
+/// group's strips.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Orientation {
     Vertical,
-    Horizontal,
+    Horizontal(f32),
 }
 
 impl Orientation {
     fn size(self) -> Vec2 {
         match self {
             Orientation::Vertical => vec2(FADER_WIDTH, FADER_HEIGHT),
-            Orientation::Horizontal => vec2(BAR_LENGTH, FADER_WIDTH),
+            Orientation::Horizontal(length) => vec2(length, FADER_WIDTH),
         }
     }
 
     fn length(self) -> f32 {
         match self {
             Orientation::Vertical => FADER_HEIGHT,
-            Orientation::Horizontal => BAR_LENGTH,
+            Orientation::Horizontal(length) => length,
         }
     }
 
@@ -76,14 +77,14 @@ impl Orientation {
     fn along(self, delta: Vec2) -> f64 {
         match self {
             Orientation::Vertical => -f64::from(delta.y),
-            Orientation::Horizontal => f64::from(delta.x),
+            Orientation::Horizontal(_) => f64::from(delta.x),
         }
     }
 
     fn cursor(self) -> CursorIcon {
         match self {
             Orientation::Vertical => CursorIcon::ResizeVertical,
-            Orientation::Horizontal => CursorIcon::ResizeHorizontal,
+            Orientation::Horizontal(_) => CursorIcon::ResizeHorizontal,
         }
     }
 }
@@ -273,7 +274,7 @@ fn value_position(
     let position = ((value - range.start()) / span).clamp(0.0, 1.0) as f32;
     match orientation {
         Orientation::Vertical => rect.bottom() - position * rect.height(),
-        Orientation::Horizontal => rect.left() + position * rect.width(),
+        Orientation::Horizontal(_) => rect.left() + position * rect.width(),
     }
 }
 
@@ -304,7 +305,7 @@ fn paint(
                 Rect::from_center_size(center, vec2(CAP_WIDTH, CAP_HEIGHT)),
             )
         }
-        Orientation::Horizontal => {
+        Orientation::Horizontal(_) => {
             let track = Rect::from_center_size(rect.center(), vec2(rect.width(), TRACK_WIDTH));
             let fill = Rect::from_min_max(track.left_top(), egui::pos2(at, track.bottom()));
             let center = egui::pos2(at, rect.center().y);
@@ -327,7 +328,7 @@ fn paint(
     let line = Stroke::new(CAP_LINE_WIDTH, tokens.text);
     match orientation {
         Orientation::Vertical => painter.hline(cap.x_range(), at, line),
-        Orientation::Horizontal => painter.vline(at, cap.y_range(), line),
+        Orientation::Horizontal(_) => painter.vline(at, cap.y_range(), line),
     };
 }
 
@@ -345,7 +346,7 @@ fn dragged_value(
     let at = value_position(rect, range, value, orientation);
     match orientation {
         Orientation::Vertical => value_beside(ui, id, rect, at, text),
-        Orientation::Horizontal => {
+        Orientation::Horizontal(_) => {
             let anchor = egui::pos2(at, rect.top() - VALUE_ABOVE_GAP);
             floating_value(ui, id, anchor, Align2::CENTER_BOTTOM, text);
         }
