@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- A second, plainer design for the desk and the compact mode: **Settings** → **Appearance** →
+  **Design**. It has quieter colours and needs less room; a group stands as a head over its
+  speakers, the compact mode also shows the speakers of a group, the **EQ** button shows the curve,
+  and the master has a **Dim** button. The design used so far stays the default.
+
 ## [1.0.0] - 2026-12-24
 
 The first regular release; all versions before were test versions. The one in brackets is the first

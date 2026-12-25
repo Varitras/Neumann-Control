@@ -50,6 +50,7 @@ strips on a desk, with level faders, meters, groups and a master.
 - **Presets** of chosen settings and of EQs, and a comparison of EQ curves between speakers.
 - **Windows volume** of a playback device as a strip on the desk (Windows only).
 - **Compact mode** (Ctrl+K): one row per speaker or group in a small window.
+- **Two designs**, classic and plain, for the desk and the compact mode.
 - **German and English** interface, light and dark theme, colours of your choice.
 - **Portable**: one executable, settings and log next to it, no installer.
 
@@ -216,6 +217,26 @@ time, the speaker and the channel ("Input A", "Output Sub"). The list keeps the 
 each speaker; the counts go on beyond them. The app reads the clip lamps up to ten times a second,
 so a very short clip between two readings can be missed. **Settings** → **Desk** → **Count clips**
 switches counting off; switched on again, it starts from zero.
+
+### The plain design
+
+**Settings** → **Appearance** → **Design** switches the desk and the compact mode from **Classic**
+to **Plain**: quieter colours and less room for the same controls. Speakers, groups, strip layouts
+and your own colours stay as they are, and the window is fitted to its content again. In the plain
+design:
+
+- one dot beside the name stands for the four LEDs; it shows the most pressing state, and pointing
+  at it names them all. A device warning and LOCAL also stand in words at the foot of the strip,
+- the values that are only shown (the current input, the standby countdown, the temperature) and
+  the response time stand in one line under the name; the symbol at the end of the name's line
+  opens the device panel,
+- the **EQ** button shows the speaker's EQ as a small curve, on the KH 750 that of its own woofer
+  without the crossovers,
+- a group has no strip of its own but a head over its members, with its name (which opens the
+  groups window), fader, value and mute. What the group links is set in the groups window. A group
+  with one speaker on the desk has no fader there,
+- the compact mode shows a group's row and below it a row for each of its speakers,
+- the master, if it is shown, has a **Dim** button (as Ctrl+D).
 
 ### Faders and knobs
 
@@ -509,6 +530,7 @@ it). Its settings stand in tabs:
 
 **Appearance**
 
+- the design: classic or plain (see [The plain design](#the-plain-design)),
 - the theme: like Windows (on Linux: like the system), light or dark,
 - the language: like Windows (on Linux: like the system), German or English. It changes at once. German shows a decimal
   comma; typed values take a comma or a point.
