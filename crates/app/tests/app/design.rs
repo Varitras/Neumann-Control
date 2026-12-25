@@ -97,20 +97,24 @@ fn the_plain_strip_offers_and_writes_what_the_classic_one_does() {
     assert_eq!(sets(&simulators[0], "/audio/out2/mute"), [json!(true)]);
 }
 
+/// The spoken text of a gathered value starting with `label`, once the speaker reported it.
+fn gathered_value(harness: &mut Harness<'static, NeumannApp>, label: &str) -> String {
+    let find = |harness: &Harness<'static, NeumannApp>| {
+        harness
+            .query_all_by_role(Role::Label)
+            .filter_map(|node| node.accesskit_node().value())
+            .find(|text| text.starts_with(label) && text.trim_end().len() > label.len())
+    };
+    wait_until(harness, label, |harness| find(harness).is_some());
+    find(harness).expect("just seen")
+}
+
 /// Without the captions of the classic strip the values still say what they are.
 #[test]
 fn the_plain_strip_names_its_values_for_screen_readers() {
-    let (_simulators, _directory, harness) = plain_desk(&[SimulatedModel::Kh750], |_| {});
-    for (label, path) in [
-        ("Aktueller Eingang", paths::CURRENT_INPUT),
-        ("Temperatur", paths::TEMPERATURE),
-    ] {
-        let named = harness
-            .query_all_by_role(Role::Label)
-            .filter_map(|node| node.accesskit_node().value())
-            .any(|name| name.starts_with(label) && name.len() > label.len());
-        assert!(named, "{path}");
-    }
+    let (_simulators, _directory, mut harness) = plain_desk(&[SimulatedModel::Kh750], |_| {});
+    gathered_value(&mut harness, "Aktueller Eingang");
+    gathered_value(&mut harness, "Temperatur");
 }
 
 /// What is wrong stands below the fader: above it, a line that comes and goes would move the
@@ -165,6 +169,15 @@ fn a_groups_head_mutes_and_moves_its_members() {
     );
     let first = level_faders(&harness)[0];
     assert!(head.bottom() < first.top());
+    // The head spans its strips: its mute ends where the last strip's own mutes end, give or
+    // take the strip's margin.
+    let mute = button(&harness, &texts::group_mute(GROUP));
+    let last_strip = button(&harness, texts::MUTE_OUTPUT_B.get());
+    let beyond = mute.right() - last_strip.right();
+    assert!(
+        (0.0..10.0).contains(&beyond),
+        "{mute:?} over {last_strip:?}"
+    );
     harness
         .get_by_role_and_label(Role::Button, &texts::group_mute(GROUP))
         .click();
@@ -260,11 +273,7 @@ fn plain_rows_show_a_groups_members_below_it() {
 #[test]
 fn a_gathered_value_can_be_hidden_by_its_menu() {
     let (_simulators, directory, mut harness) = plain_desk(&[SimulatedModel::Kh750], |_| {});
-    let name = harness
-        .query_all_by_role(Role::Label)
-        .filter_map(|node| node.accesskit_node().value())
-        .find(|name| name.starts_with("Temperatur"))
-        .expect("the temperature");
+    let name = gathered_value(&mut harness, "Temperatur");
     harness.get_by_label(&name).click_secondary();
     harness.run_steps(2);
     harness.get_by_label(texts::HIDE.get()).click();
@@ -272,7 +281,7 @@ fn a_gathered_value_can_be_hidden_by_its_menu() {
     let stored = settings::load(&directory.path().join(SETTINGS_FILE));
     let layout = &stored.desk.strip_layouts[KH750_PRODUCT];
     let temperature = StripElement::Path(paths::path(paths::TEMPERATURE));
-    assert!(!layout.below.contains(&temperature));
+    assert!(!layout.below.contains(&temperature), "{name:?} {layout:?}");
 }
 
 /// A first window is as large as the desk needs, also in the plain design.

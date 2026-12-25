@@ -523,11 +523,6 @@ fn gathered_values(
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = VALUE_GAP;
-        let time = speaker.response_time.filter(|_| desk.show_response_times);
-        if let Some(time) = time {
-            let text = texts::response_time(time.as_millis());
-            ui.add(Label::new(RichText::new(text).small().weak()).extend());
-        }
         for arrange in areas.iter().filter(|arrange| arrange.gathers_values()) {
             for entry in drawn_of(speaker, arrange).iter().filter_map(|drawn| {
                 let shown = drawn.row() == Row::Display;
@@ -538,6 +533,12 @@ fn gathered_values(
                     gathered_value(ui, speaker, entry)
                 });
             }
+        }
+        // Last: its digits come and go, and would move the values behind it.
+        let time = speaker.response_time.filter(|_| desk.show_response_times);
+        if let Some(time) = time {
+            let text = texts::response_time(time.as_millis());
+            ui.add(Label::new(RichText::new(text).small().weak()).extend());
         }
     });
 }

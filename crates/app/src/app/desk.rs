@@ -88,7 +88,7 @@ struct Drawn {
 }
 
 /// The head of a group none of whose members is on the desk.
-const EMPTY_HEAD_WIDTH: f32 = 176.0;
+const EMPTY_HEAD_WIDTH: f32 = 196.0;
 
 /// Draws `contents` as far down as the strips under a head, if there are heads.
 fn below_the_heads<R>(ui: &mut Ui, heads: bool, contents: impl FnOnce(&mut Ui) -> R) -> R {

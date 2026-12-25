@@ -21,8 +21,8 @@ use crate::ui_kit::theme::Tokens;
 use crate::ui_kit::{icons, labels};
 
 /// With the output meters a strip needs more room.
-const MONITOR_WIDTH: f32 = 176.0;
-const SUBWOOFER_WIDTH: f32 = 212.0;
+const MONITOR_WIDTH: f32 = 196.0;
+const SUBWOOFER_WIDTH: f32 = 232.0;
 pub(super) const MONITOR_METERS: MeterLook = MeterLook {
     width: 26.0,
     solid: true,
@@ -34,8 +34,8 @@ const SUBWOOFER_METERS: MeterLook = MeterLook {
     gap: 5.0,
 };
 const DOT_RADIUS: f32 = 3.5;
-/// The room kept for the details button at the end of the name's line.
-const DETAILS_WIDTH: f32 = 22.0;
+/// The details button at the end of the name's line.
+const DETAILS_WIDTH: f32 = 24.0;
 const DETAILS_SIZE: f32 = 14.0;
 const EQ_HEIGHT: f32 = 30.0;
 const EQ_PADDING: f32 = 9.0;
@@ -73,7 +73,7 @@ pub fn meter_look(product: &str, catalog: &Catalog) -> MeterLook {
 /// clicked.
 pub fn title(ui: &mut Ui, speaker: &SpeakerState, tokens: &Tokens) -> bool {
     dot(ui, speaker, tokens);
-    let room = ui.available_width() - DETAILS_WIDTH;
+    let room = ui.available_width() - DETAILS_WIDTH - ui.spacing().item_spacing.x;
     let size = vec2(room.max(0.0), ui.spacing().interact_size.y);
     let named = ui
         .allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
@@ -82,7 +82,9 @@ pub fn title(ui: &mut Ui, speaker: &SpeakerState, tokens: &Tokens) -> bool {
         })
         .inner;
     let symbol = RichText::new(icons::DETAILS.to_string()).size(DETAILS_SIZE);
-    let details = ui.add(Button::new(symbol).frame_when_inactive(false).small());
+    ui.spacing_mut().button_padding.x = 0.0;
+    let size = vec2(DETAILS_WIDTH, ui.spacing().interact_size.y);
+    let details = ui.add_sized(size, Button::new(symbol).frame_when_inactive(false));
     let details = labels::named(details, texts::DETAILS.get(), true, Role::Button, None);
     named || details.clicked()
 }
