@@ -3,6 +3,7 @@
 //! sizes the window. Sizes are points.
 
 use eframe::egui::Vec2;
+use neumann_control_core::settings::Design;
 
 use crate::window_placement::min_size;
 
@@ -41,15 +42,15 @@ pub struct WindowFit {
 impl Default for WindowFit {
     /// The compact mode's fit, whose least size is the smaller one.
     fn default() -> WindowFit {
-        WindowFit::for_mode(true)
+        WindowFit::for_mode(true, Design::Classic)
     }
 }
 
 impl WindowFit {
     /// A fit for the desk or the compact mode, never below its least size.
-    pub fn for_mode(compact: bool) -> WindowFit {
+    pub fn for_mode(compact: bool, design: Design) -> WindowFit {
         WindowFit {
-            least: Vec2::from(min_size(compact)),
+            least: Vec2::from(min_size(compact, design)),
             pending: None,
             settled: None,
             granted_short: None,

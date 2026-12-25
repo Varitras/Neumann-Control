@@ -11,7 +11,7 @@ use eframe::egui::{
     WidgetInfo,
 };
 use neumann_control_core::catalog::Catalog;
-use neumann_control_core::settings::{CompactButton, DeskSettings, GroupSettings};
+use neumann_control_core::settings::{CompactButton, Design, DeskSettings, GroupSettings};
 use neumann_control_core::speaker::Command;
 use neumann_control_core::ssc::wire::SscPath;
 use serde_json::Value;
@@ -22,6 +22,8 @@ use super::group_strip::{mute_button, shared_readout, GroupStripResponse, Master
 use super::layout_menu::{popup, right_clicked};
 use super::meters;
 use super::named_region;
+use super::plain_group;
+use super::plain_strip;
 use super::strip::{self, UNREACHABLE_OPACITY};
 use crate::compact_layout::CompactChange;
 use crate::fader::output_level_range;
@@ -44,6 +46,11 @@ const ROW_HEIGHT: f32 = 22.0;
 const SWATCH_SIZE: f32 = 10.0;
 const SWATCH_RADIUS: u8 = 2;
 const MESSAGE_MARK: &str = "!";
+/// The plain design's columns: the dot (or the group's colour), and the levels before the fader.
+const DOT_WIDTH: f32 = 10.0;
+const LEVELS_WIDTH: f32 = 92.0;
+const DIVIDER_HEIGHT: f32 = 5.0;
+pub const PLAIN_ROW_GAP: f32 = 0.0;
 const GROUP_MENU_ID: &str = "compact_group_menu";
 
 pub struct SpeakerRowResponse {
@@ -82,12 +89,23 @@ pub fn speaker(
     let mut open_eq = false;
     let mut layout = None;
     let name = speaker.display_name();
-    let open_panel = row(ui, &name, color.unwrap_or(tokens.border), |ui| {
+    let plain = desk.design == Design::Plain;
+    let floor = desk.meter_floor.db();
+    let open_panel = row(ui, &name, desk.design, color, |ui| {
         if speaker.status == Status::Unreachable {
             ui.multiply_opacity(UNREACHABLE_OPACITY);
         }
-        cell(ui, MARK_WIDTH, |ui| strip::leds(ui, speaker, &tokens));
+        if plain {
+            cell(ui, DOT_WIDTH, |ui| plain_strip::dot(ui, speaker, &tokens));
+        } else {
+            cell(ui, MARK_WIDTH, |ui| strip::leds(ui, speaker, &tokens));
+        }
         let open_panel = cell(ui, NAME_WIDTH, |ui| strip::name(ui, speaker));
+        if plain {
+            cell(ui, LEVELS_WIDTH, |ui| {
+                levels(ui, speaker, now, floor, &tokens)
+            });
+        }
         let range = output_level_range();
         let scale = Scale {
             range,
@@ -98,9 +116,12 @@ pub fn speaker(
         let readout = device
             .map(|_| texts::readout(shown, &unit))
             .unwrap_or_default();
-        cell(ui, READOUT_WIDTH, |ui| readout_label(ui, readout));
-        let floor = desk.meter_floor.db();
-        meters::bar(ui, loudest, floor, texts::INPUT_METERS.get(), &tokens);
+        cell(ui, READOUT_WIDTH, |ui| {
+            readout_label(ui, readout, desk.design)
+        });
+        if !plain {
+            meters::bar(ui, loudest, floor, texts::INPUT_METERS.get(), &tokens);
+        }
         let mut open_details = false;
         let mut rects = Vec::new();
         for button in buttons {
@@ -144,6 +165,37 @@ pub fn speaker(
     }
 }
 
+/// A monitor's two inputs; of a speaker with output meters the loudest input and the output
+/// played by itself (the KH 750's woofer). In words instead while there is no level to show.
+fn levels(ui: &mut Ui, speaker: &SpeakerState, now: f64, floor: f64, tokens: &Tokens) {
+    if speaker.status == Status::Unreachable {
+        let text = RichText::new(texts::STATE_UNREACHABLE).small();
+        ui.add(egui::Label::new(text.color(tokens.danger)).truncate());
+        return;
+    }
+    let input = texts::INPUT_METERS.get();
+    let shown: Vec<(String, Option<f64>)> = match speaker.output_meters.last() {
+        Some(own_output) => {
+            let last = speaker.output_meters.len() - 1;
+            let name = texts::channel_name(texts::OUTPUT_CHANNELS, last);
+            let output = texts::meter_label(texts::OUTPUT_METERS.get(), &name);
+            vec![
+                (input.to_owned(), speaker.loudest_input(now)),
+                (output, Some(own_output.shown(now))),
+            ]
+        }
+        None => (0..texts::INPUT_CHANNELS.len())
+            .map(|channel| {
+                let name = texts::channel_name(texts::INPUT_CHANNELS, channel);
+                let meter = speaker.input_meters.get(channel);
+                let level = meter.map(|meter| meter.shown(now));
+                (texts::meter_label(input, &name), level)
+            })
+            .collect(),
+    };
+    meters::thin_bars(ui, LEVELS_WIDTH, &shown, floor, tokens);
+}
+
 /// Short as on the strip, so the row stays one line.
 fn switch_text(path: &SscPath, catalog: &Catalog) -> String {
     paths::catalog_entry(catalog, path).map_or_else(
@@ -168,26 +220,36 @@ pub fn group(
     ui: &mut Ui,
     group: &GroupSettings,
     color: Option<Color32>,
+    design: Design,
     shown: SharedRow,
 ) -> GroupStripResponse {
     let tokens = Tokens::current(ui.ctx());
     let mut response = GroupStripResponse::default();
-    row(ui, &group.name, color.unwrap_or(tokens.border), |ui| {
-        cell(ui, MARK_WIDTH, |ui| {
+    let plain = design == Design::Plain;
+    let frame = color.filter(|_| !plain);
+    row(ui, &group.name, design, frame, |ui| {
+        cell(ui, if plain { DOT_WIDTH } else { MARK_WIDTH }, |ui| {
             if let Some(color) = color {
                 swatch(ui, color);
             }
         });
         let mut name = RichText::new(&group.name).strong();
-        if let Some(color) = color {
+        // The palette's colours are too light to read on the plain design's light rows.
+        if let Some(color) = frame {
             name = name.color(color);
         }
         response.open_settings = cell(ui, NAME_WIDTH, |ui| {
             ui.add(Button::new(name).frame(false).truncate()).clicked()
         });
         let label = texts::group_level(&group.name);
-        let (level, mute) =
-            shared_controls(ui, &label, &texts::group_mute(&group.name), shown, &tokens);
+        let (level, mute) = shared_controls(
+            ui,
+            &label,
+            &texts::group_mute(&group.name),
+            shown,
+            design,
+            &tokens,
+        );
         response.level = level;
         response.mute = mute;
         // As on the group strip: the groups window asks before the group goes.
@@ -200,11 +262,15 @@ pub fn group(
     response
 }
 
-pub fn master(ui: &mut Ui, shown: SharedRow) -> MasterResponse {
+/// `dimmed`: whether every speaker is lowered by dim.
+pub fn master(ui: &mut Ui, design: Design, shown: SharedRow, dimmed: bool) -> MasterResponse {
     let tokens = Tokens::current(ui.ctx());
     let mut response = MasterResponse::default();
-    row(ui, texts::MASTER.get(), tokens.accent, |ui| {
-        cell(ui, MARK_WIDTH, |_| {});
+    let plain = design == Design::Plain;
+    let frame = (!plain).then_some(tokens.accent);
+    row(ui, texts::MASTER.get(), design, frame, |ui| {
+        cell(ui, if plain { DOT_WIDTH } else { MARK_WIDTH }, |_| {});
+        let connected = shown.level.is_some();
         cell(ui, NAME_WIDTH, |ui| {
             ui.add(egui::Label::new(RichText::new(texts::MASTER).strong()))
         });
@@ -213,10 +279,14 @@ pub fn master(ui: &mut Ui, shown: SharedRow) -> MasterResponse {
             texts::MASTER_LEVEL.get(),
             texts::MUTE_ALL.get(),
             shown,
+            design,
             &tokens,
         );
         response.level = level;
         response.mute = mute;
+        if plain {
+            response.dim = plain_group::dim_button(ui, dimmed, connected).clicked();
+        }
     });
     response
 }
@@ -227,8 +297,14 @@ fn shared_controls(
     level_label: &str,
     mute_label: &str,
     shown: SharedRow,
+    design: Design,
     tokens: &Tokens,
 ) -> (Option<f64>, Option<bool>) {
+    let plain = design == Design::Plain;
+    if plain {
+        // The members' own rows show their levels, and their messages.
+        cell(ui, LEVELS_WIDTH, |_| {});
+    }
     let level = shown.level.as_ref();
     let range = shown.range;
     let moved = fader::shared(
@@ -240,33 +316,52 @@ fn shared_controls(
         texts::level_move,
     );
     let readout = shared_readout(level);
-    cell(ui, READOUT_WIDTH, |ui| readout_label(ui, readout));
-    meters::bar(
-        ui,
-        shown.loudest,
-        shown.floor,
-        texts::INPUT_METERS.get(),
-        tokens,
-    );
+    cell(ui, READOUT_WIDTH, |ui| readout_label(ui, readout, design));
+    if !plain {
+        meters::bar(
+            ui,
+            shown.loudest,
+            shown.floor,
+            texts::INPUT_METERS.get(),
+            tokens,
+        );
+    }
     let mute = mute_button(ui, mute_label, shown.muted);
-    if let Some(message) = &shown.message {
+    if let Some(message) = shown.message.as_ref().filter(|_| !plain) {
         message_mark(ui, message, tokens);
     }
     (moved, mute)
 }
 
 /// One row, named after what it shows (`name`) for screen readers.
-fn row<R>(ui: &mut Ui, name: &str, border: Color32, contents: impl FnOnce(&mut Ui) -> R) -> R {
+/// `color` frames it; without one the classic design draws its plain border, the plain design
+/// none.
+fn row<R>(
+    ui: &mut Ui,
+    name: &str,
+    design: Design,
+    color: Option<Color32>,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
     named_region(ui, &texts::row_region(name), |ui| {
-        framed_row(ui, border, contents)
+        framed_row(ui, design, color, contents)
     })
 }
 
-fn framed_row<R>(ui: &mut Ui, border: Color32, contents: impl FnOnce(&mut Ui) -> R) -> R {
+fn framed_row<R>(
+    ui: &mut Ui,
+    design: Design,
+    color: Option<Color32>,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
     let tokens = Tokens::current(ui.ctx());
+    let (fill, border) = match design {
+        Design::Classic => (tokens.card, tokens.border),
+        Design::Plain => (Color32::TRANSPARENT, Color32::TRANSPARENT),
+    };
     egui::Frame::new()
-        .fill(tokens.card)
-        .stroke(Stroke::new(BORDER_WIDTH, border))
+        .fill(fill)
+        .stroke(Stroke::new(BORDER_WIDTH, color.unwrap_or(border)))
         .corner_radius(CornerRadius::same(ROW_RADIUS))
         .inner_margin(ROW_MARGIN)
         // `horizontal` starts one line high; a centred layout would fill all the height left.
@@ -293,8 +388,21 @@ fn message_mark(ui: &mut Ui, text: &str, tokens: &Tokens) {
 }
 
 /// Cut rather than pushing the columns behind it out of line.
-fn readout_label(ui: &mut Ui, readout: String) {
-    ui.add(egui::Label::new(RichText::new(readout).monospace()).truncate());
+fn readout_label(ui: &mut Ui, readout: String, design: Design) {
+    let text = match design {
+        Design::Classic => RichText::new(readout).monospace(),
+        Design::Plain => RichText::new(readout).strong(),
+    };
+    ui.add(egui::Label::new(text).truncate());
+}
+
+/// Above a group's row and the master's in the plain design, in place of frames.
+pub fn divider(ui: &mut Ui) {
+    let line = Stroke::new(BORDER_WIDTH, Tokens::current(ui.ctx()).border);
+    let (rect, _) = ui.allocate_exact_size(vec2(0.0, DIVIDER_HEIGHT), Sense::hover());
+    let right = ui.max_rect().right().max(ui.min_rect().right());
+    ui.painter()
+        .hline(rect.left()..=right, rect.center().y, line);
 }
 
 fn swatch(ui: &mut Ui, color: Color32) {

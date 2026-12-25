@@ -119,13 +119,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let saved_window = saved.settings.window_of_mode();
     let saved_place = saved.settings.place_of_mode();
     let compact = saved.settings.desk.compact;
+    let design = saved.settings.desk.design;
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
             .with_app_id(desktop_entry::APP_ID)
             .with_title(texts::WINDOW_TITLE)
             .with_icon(Arc::new(window_icon().inspect_err(log_start_failure)?))
-            .with_inner_size(first_window_size(saved.settings.desk.compact))
-            .with_min_inner_size(min_size(saved.settings.desk.compact)),
+            .with_inner_size(first_window_size(compact))
+            .with_min_inner_size(min_size(compact, design)),
         centered: true,
         wgpu_options: wgpu_options(),
         ..eframe::NativeOptions::default()
@@ -136,8 +137,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Box::new(move |creation_context| {
             let window = creation_context.winit_window();
             match (window, saved_window, saved_place) {
-                (Some(window), Some(saved), _) => place_window(window, saved, compact),
-                (Some(window), None, Some(place)) => place_fitted_window(window, place, compact),
+                (Some(window), Some(saved), _) => place_window(window, saved, compact, design),
+                (Some(window), None, Some(place)) => {
+                    place_fitted_window(window, place, compact, design)
+                }
                 _ => {}
             }
             let context = creation_context.egui_ctx.clone();

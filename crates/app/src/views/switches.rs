@@ -16,6 +16,8 @@ const BAR_NARROW_WIDTH: f32 = 34.0;
 pub(super) const BAR_GAP: f32 = 2.0;
 pub(super) const CHIP_TEXT_SIZE: f32 = 11.0;
 const CHIP_RADIUS: u8 = 9;
+/// How much of the accent colour a quiet chip that is on takes.
+const QUIET_TINT: f32 = 0.2;
 pub(super) const CHIP_GAP: Vec2 = Vec2::new(3.0, 4.0);
 /// Laid over a switch that is on while the pointer is on it.
 const ON_HOVER: Color32 = Color32::from_rgba_premultiplied(28, 28, 28, 28);
@@ -27,6 +29,9 @@ pub enum Look {
     Plain,
     /// A small round chip.
     Chip,
+    /// The plain design's: squarer, and when on only tinted, so that a setting that is always on
+    /// does not stand out before the mute.
+    QuietChip,
     /// A segment of the mute bar, `width` wide.
     Bar(f32),
 }
@@ -69,13 +74,19 @@ pub fn button(
 fn marked(ui: &Ui, response: &Response, on: bool, look: Look, tokens: &Tokens) {
     let radius = match look {
         Look::Chip => CornerRadius::same(CHIP_RADIUS),
-        Look::Plain | Look::Bar(_) => ui.visuals().widgets.hovered.corner_radius,
+        Look::QuietChip | Look::Plain | Look::Bar(_) => ui.visuals().widgets.hovered.corner_radius,
     };
     let hovered = response.hovered() && response.enabled();
     if on && hovered {
         ui.painter().rect_filled(response.rect, radius, ON_HOVER);
     }
-    if !on && look == Look::Chip && !hovered {
+    if on && look == Look::QuietChip {
+        let border = Stroke::new(1.0, tokens.accent);
+        ui.painter()
+            .rect_stroke(response.rect, radius, border, StrokeKind::Inside);
+    }
+    let chip = matches!(look, Look::Chip | Look::QuietChip);
+    if !on && chip && !hovered {
         let border = Stroke::new(1.0, tokens.border);
         ui.painter()
             .rect_stroke(response.rect, radius, border, StrokeKind::Inside);
@@ -101,13 +112,15 @@ fn styled(
     look: Look,
     tokens: &Tokens,
 ) -> Button<'static> {
+    let quiet = look == Look::QuietChip;
     let text_color = match (on, mute) {
+        (true, false) if quiet => None,
         (true, true) => Some(MUTED_TEXT),
         (true, false) => Some(tokens.accent_text),
         (false, _) => None,
     };
     let shown = match look {
-        Look::Chip => sized(shown, CHIP_TEXT_SIZE),
+        Look::Chip | Look::QuietChip => sized(shown, CHIP_TEXT_SIZE),
         Look::Plain | Look::Bar(_) => shown,
     };
     let shown = match text_color {
@@ -115,6 +128,7 @@ fn styled(
         None => shown,
     };
     let fill = match (on, mute) {
+        (true, false) if quiet => Some(tokens.card.lerp_to_gamma(tokens.accent, QUIET_TINT)),
         (true, true) => Some(tokens.muted),
         (true, false) => Some(tokens.accent),
         (false, _) => None,
@@ -134,6 +148,8 @@ fn styled(
                 false => button.frame_when_inactive(false),
             }
         }
+        Look::QuietChip if on => button,
+        Look::QuietChip => button.frame_when_inactive(false),
         Look::Bar(width) => {
             let height = ui.spacing().interact_size.y + BAR_EXTRA_HEIGHT;
             button.min_size(vec2(width, height))

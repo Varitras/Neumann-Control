@@ -3,6 +3,7 @@
 
 use eframe::egui::{Context, Id, ScrollArea, Ui, Vec2, ViewportCommand};
 use neumann_control_core::catalog::Catalog;
+use neumann_control_core::settings::Design;
 
 use super::desk::{
     all_muted, keep_content, layout_owner_of, levels, members_of, scroll_bars, DeskAction,
@@ -12,7 +13,8 @@ use super::{NeumannApp, COMPACT_SCROLL_ID};
 use crate::compact_layout;
 use crate::fader::output_level_range;
 use crate::groups::{
-    compact_rows, group_tint, layout, reference_level, shared_level, speaker_tint, CompactRow,
+    compact_rows, group_tint, layout, own_tint, plain_rows, reference_level, sections,
+    shared_level, speaker_tint, CompactRow,
 };
 use crate::layout_owner::stored;
 use crate::texts;
@@ -32,7 +34,11 @@ impl NeumannApp {
         let desk = self.settings.desk.clone();
         let ids = self.member_ids();
         let items = layout(&self.settings.order, &self.settings.groups, &ids);
-        let rows = compact_rows(&items, &self.settings.groups, &ids);
+        let groups = &self.settings.groups;
+        let rows = match desk.design {
+            Design::Classic => compact_rows(&items, groups, &ids),
+            Design::Plain => plain_rows(&sections(&items, groups, &ids)),
+        };
         let floor = desk.meter_floor.db();
         let now = ui.input(|input| input.time);
         let mut actions = Vec::new();
@@ -45,14 +51,23 @@ impl NeumannApp {
             .auto_shrink([false, false])
             .scroll_bar_visibility(scroll_bars(ui, content_id, room))
             .show(ui, |ui| {
-                for row in &rows {
+                let plain = desk.design == Design::Plain;
+                if plain {
+                    ui.spacing_mut().item_spacing.y = compact::PLAIN_ROW_GAP;
+                }
+                for (place, row) in rows.iter().enumerate() {
+                    if plain && place > 0 && matches!(row, CompactRow::Group(_)) {
+                        compact::divider(ui);
+                    }
                     match *row {
                         CompactRow::Speaker(index) => {
-                            let tint = speaker_tint(
-                                &self.settings.groups,
-                                &self.settings.strip_colors,
-                                &ids[index],
-                            );
+                            let colors = &self.settings.strip_colors;
+                            let tint = match desk.design {
+                                Design::Classic => {
+                                    speaker_tint(&self.settings.groups, colors, &ids[index])
+                                }
+                                Design::Plain => own_tint(colors, &ids[index]),
+                            };
                             let color = tint_color(ui.ctx(), &tint);
                             let speaker = &mut self.speakers[index];
                             let key = speaker.state.key.clone();
@@ -92,7 +107,7 @@ impl NeumannApp {
                             let color = tint_color(ui.ctx(), &group_tint(settings));
                             let response = ui
                                 .push_id((texts::GROUP, group), |ui| {
-                                    compact::group(ui, settings, color, shown)
+                                    compact::group(ui, settings, color, desk.design, shown)
                                 })
                                 .inner;
                             actions.push(DeskAction::Group(group, response));
@@ -100,9 +115,14 @@ impl NeumannApp {
                     }
                 }
                 if self.settings.desk.show_master {
+                    if plain {
+                        compact::divider(ui);
+                    }
                     let everyone: Vec<usize> = (0..self.speakers.len()).collect();
                     let shown = self.shared_row(&everyone, floor, now);
-                    actions.push(DeskAction::Master(compact::master(ui, shown)));
+                    let dimmed = self.is_dimmed();
+                    let response = compact::master(ui, desk.design, shown, dimmed);
+                    actions.push(DeskAction::Master(response));
                 }
             });
         keep_content(ui, content_id, scroll.content_size);
@@ -149,9 +169,14 @@ impl NeumannApp {
         // and would otherwise leave the old mode's geometry to be saved for the new one.
         self.window = target;
         let compact = self.settings.desk.compact;
-        self.window_fit = target.is_none().then(|| WindowFit::for_mode(compact));
+        self.window_fit = target
+            .is_none()
+            .then(|| WindowFit::for_mode(compact, self.settings.desk.design));
         // Each mode has its least size: the desk's toolbar needs more room.
-        context.send_viewport_cmd(ViewportCommand::MinInnerSize(Vec2::from(min_size(compact))));
+        context.send_viewport_cmd(ViewportCommand::MinInnerSize(Vec2::from(min_size(
+            compact,
+            self.settings.desk.design,
+        ))));
         // Without a size of its own the fit sizes the window: a first size sent beside it looked
         // like the user's and ended the fit.
         match (target, self.settings.place_of_mode()) {

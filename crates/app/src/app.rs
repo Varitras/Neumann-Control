@@ -61,7 +61,7 @@ use crate::views::settings_dialog::{
 use crate::views::toolbar::{self, ToolbarAction, ToolbarFacts};
 use crate::views::{all_values, panel, wheel};
 use crate::window_fit::WindowFit;
-use crate::window_placement::{monitor_areas, MonitorArea};
+use crate::window_placement::{min_size, monitor_areas, MonitorArea};
 
 mod clips;
 mod compact;
@@ -274,7 +274,7 @@ impl NeumannApp {
             placing: HashMap::new(),
             seen_places: HashMap::new(),
             window_fit: (settings.window_of_mode().is_none())
-                .then(|| WindowFit::for_mode(settings.desk.compact)),
+                .then(|| WindowFit::for_mode(settings.desk.compact, settings.desk.design)),
             settings_path,
             settings,
             spawner,
@@ -1089,7 +1089,7 @@ impl NeumannApp {
                 let now = ui.input(|input| input.time);
                 self.clip_counting_changed(counting_before, now);
                 if self.settings.desk.design != design_before {
-                    self.refit_for_design();
+                    self.refit_for_design(ui.ctx());
                 }
                 self.settings_unsaved = true;
             }
@@ -1108,14 +1108,19 @@ impl NeumannApp {
 
     /// Another design needs another size: the window is fitted anew where it stands, unless it is
     /// maximized.
-    fn refit_for_design(&mut self) {
+    fn refit_for_design(&mut self, context: &Context) {
         // Its strips are drawn at other places, so a customizing drag would land wrong.
         self.editing = false;
         self.keep_window();
         self.settings.forget_window_sizes();
         self.window = self.settings.window_of_mode();
         let compact = self.settings.desk.compact;
-        self.window_fit = self.window.is_none().then(|| WindowFit::for_mode(compact));
+        let least = Vec2::from(min_size(compact, self.settings.desk.design));
+        context.send_viewport_cmd(ViewportCommand::MinInnerSize(least));
+        self.window_fit = self
+            .window
+            .is_none()
+            .then(|| WindowFit::for_mode(compact, self.settings.desk.design));
     }
 
     /// From the exe's folder, where the release puts it next to the settings.

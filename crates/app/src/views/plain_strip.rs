@@ -24,12 +24,14 @@ use crate::ui_kit::{icons, labels};
 const MONITOR_WIDTH: f32 = 176.0;
 const SUBWOOFER_WIDTH: f32 = 212.0;
 pub(super) const MONITOR_METERS: MeterLook = MeterLook {
-    width: 18.0,
+    width: 26.0,
     solid: true,
+    gap: 12.0,
 };
 const SUBWOOFER_METERS: MeterLook = MeterLook {
-    width: 14.0,
+    width: 17.0,
     solid: true,
+    gap: 5.0,
 };
 const DOT_RADIUS: f32 = 3.5;
 /// The room kept for the details button at the end of the name's line.

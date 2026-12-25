@@ -61,7 +61,6 @@ const LED_RADIUS: f32 = 3.5;
 const LED_SPACING: f32 = 6.0;
 pub(super) const UNREACHABLE_OPACITY: f32 = 0.55;
 const METER_GROUP_GAP: f32 = 4.0;
-const METER_SPACING: f32 = 3.0;
 const CAPTION_HEIGHT: f32 = 16.0;
 const LEVEL_ENTRY_ID: &str = "level_entry";
 const KNOBS_PER_ROW: usize = 2;
@@ -317,7 +316,7 @@ fn contents(
                 level_unit(ui, fader, editing, level_landed, layout_key, &mut wishes);
             }
             // The plain strip has it among the values under the name.
-            if desk.show_response_times && !(plain && !editing) {
+            if desk.show_response_times && !plain {
                 response_time(ui, speaker);
             }
             elements(
@@ -524,8 +523,10 @@ fn gathered_values(
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = VALUE_GAP;
-        if desk.show_response_times {
-            response_time(ui, speaker);
+        let time = speaker.response_time.filter(|_| desk.show_response_times);
+        if let Some(time) = time {
+            let text = texts::response_time(time.as_millis());
+            ui.add(Label::new(RichText::new(text).small().weak()).extend());
         }
         for arrange in areas.iter().filter(|arrange| arrange.gathers_values()) {
             for entry in drawn_of(speaker, arrange).iter().filter_map(|drawn| {
@@ -852,7 +853,10 @@ fn button_row(
                     Drawn::Entry(entry) => {
                         let name = button_text(entry);
                         let path = entry.path.clone();
-                        let look = Look::Chip;
+                        let look = match arrange.design {
+                            Design::Classic => Look::Chip,
+                            Design::Plain => Look::QuietChip,
+                        };
                         switch(
                             ui, speaker, catalog, commands, path, name, None, usable, look,
                         )
@@ -1079,7 +1083,7 @@ struct MeterGroup<'a> {
 /// True when a clip count was clicked.
 fn meter_group(ui: &mut Ui, group: &MeterGroup, floor: f64, tokens: &Tokens) -> bool {
     ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
-        ui.spacing_mut().item_spacing.x = METER_SPACING;
+        ui.spacing_mut().item_spacing.x = group.meters.look.gap;
         if group.with_scale {
             meters::scale(ui, FADER_HEIGHT, floor, tokens);
         }
@@ -1159,7 +1163,7 @@ fn switch(
     let enabled = usable && current.is_some() && writes::can_write(speaker, catalog, &path);
     let on = current.unwrap_or(false);
     let size = match look {
-        Look::Chip => switches::CHIP_TEXT_SIZE,
+        Look::Chip | Look::QuietChip => switches::CHIP_TEXT_SIZE,
         Look::Plain | Look::Bar(_) => labels::body_size(ui),
     };
     let (shown, hidden) = match (letter, symbol_of(&path)) {

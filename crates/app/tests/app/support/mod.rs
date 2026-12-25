@@ -828,6 +828,18 @@ pub fn desk_prepared(
     strip_layouts: BTreeMap<String, StoredStripLayout>,
     prepare: impl FnOnce(&[Simulator]),
 ) -> Desk {
+    desk_with(models, prepare, |settings| {
+        settings.desk.strip_layouts = strip_layouts;
+    })
+}
+
+/// Like `desk_prepared`, with the settings changed before the app first reads them. Without a
+/// saved window it is fitted to the desk, else it is wide enough for every strip.
+pub fn desk_with(
+    models: &[SimulatedModel],
+    prepare: impl FnOnce(&[Simulator]),
+    change: impl FnOnce(&mut Settings),
+) -> Desk {
     let simulators: Vec<Simulator> = models
         .iter()
         .enumerate()
@@ -841,18 +853,18 @@ pub fn desk_prepared(
     prepare(&simulators);
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join(SETTINGS_FILE);
-    let settings = Settings {
+    let mut settings = Settings {
         manual: simulators.iter().map(manual_for).collect(),
         window: Some(SAVED_WINDOW),
-        desk: DeskSettings {
-            strip_layouts,
-            ..test_desk()
-        },
+        desk: test_desk(),
         ..Settings::default()
     };
+    change(&mut settings);
     settings::save(&settings, &path).unwrap();
     let mut harness = harness(path, Vec::new());
-    harness.set_size(egui::vec2(1400.0, 900.0));
+    if settings.window.is_some() {
+        harness.set_size(egui::vec2(1400.0, 900.0));
+    }
     // By name: a strip with a long layout can push its readout out of the window.
     wait_until(&mut harness, "every strip connected", |harness| {
         models.iter().all(|model| {

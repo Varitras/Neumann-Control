@@ -20,7 +20,7 @@ use crate::texts;
 use crate::ui_kit::theme::Tokens;
 use crate::ui_kit::{icons, labels};
 
-pub const HEAD_HEIGHT: f32 = 26.0;
+pub const HEAD_HEIGHT: f32 = 28.0;
 const MASTER_WIDTH: f32 = 121.0;
 const SWATCH_SIZE: f32 = 8.0;
 const SWATCH_RADIUS: u8 = 2;
@@ -135,8 +135,10 @@ pub fn master(
         });
         let value = level.map(|level| level.reference);
         fader::large_value(ui, value, &level_unit(), Sense::hover());
-        response.mute = mute_button(ui, texts::MUTE_ALL.get(), muted);
-        response.dim = dim_button(ui, dimmed, level.is_some()).clicked();
+        ui.vertical_centered_justified(|ui| {
+            response.mute = mute_button(ui, texts::MUTE_ALL.get(), muted);
+            response.dim = dim_button(ui, dimmed, level.is_some()).clicked();
+        });
     });
     response
 }
