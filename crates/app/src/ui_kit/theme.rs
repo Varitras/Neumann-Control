@@ -12,7 +12,7 @@ use eframe::egui::{
     ThemePreference, Visuals,
 };
 
-use neumann_control_core::settings::{DeskSettings, ThemeChoice};
+use neumann_control_core::settings::{Design, DeskSettings, ThemeChoice};
 
 use super::fonts::semibold;
 
@@ -72,10 +72,12 @@ pub const BASE_COLORS: [&str; 8] = [CHROME, CARD, BORDER, FIELD, INSET, HOVER, T
 /// Chosen once for both themes.
 pub const STATUS_COLORS: [&str; 4] = [CONNECTED, CONNECTING, UNREACHABLE, DANGER];
 
-/// The settings' colour choices, read once: what is not `#rrggbb` or not a known name is left
+/// The settings' design and colour choices, read once: what is not `#rrggbb` or not a known name is left
 /// out, so it keeps its built-in colour.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ColorChoices {
+    /// Whose built-in colours the choices replace.
+    pub design: Design,
     pub accent: Option<Color32>,
     pub status: BTreeMap<String, Color32>,
     pub light: BTreeMap<String, Color32>,
@@ -90,6 +92,7 @@ impl ColorChoices {
         let group_keys: Vec<String> = (0..group_color_count()).map(group_key).collect();
         let group_names: Vec<&str> = group_keys.iter().map(String::as_str).collect();
         ColorChoices {
+            design: desk.design,
             accent: desk.accent.as_deref().and_then(parse_hex),
             status: readable(&colors.status, &STATUS_COLORS),
             light: readable(&colors.light, &BASE_COLORS),
@@ -165,6 +168,57 @@ impl Tokens {
         }
     }
 
+    /// The plain design's dark colours: quieter greys, one soft blue, and the zones muted.
+    pub fn plain_dark() -> Tokens {
+        Tokens {
+            chrome: Color32::from_rgb(26, 28, 30),
+            card: Color32::from_rgb(33, 36, 39),
+            border: Color32::from_rgb(54, 58, 63),
+            field: Color32::from_rgb(42, 45, 49),
+            inset: Color32::from_rgb(20, 22, 24),
+            hover: Color32::from_rgb(51, 55, 60),
+            text: Color32::from_rgb(233, 235, 236),
+            text_dim: Color32::from_rgb(165, 171, 178),
+            accent: Color32::from_rgb(134, 176, 219),
+            accent_text: Color32::from_rgb(15, 28, 41),
+            danger: Color32::from_rgb(240, 158, 149),
+            muted: Color32::from_rgb(181, 71, 63),
+            connected: Color32::from_rgb(116, 180, 143),
+            connecting: Color32::from_rgb(211, 171, 89),
+            unreachable: Color32::from_rgb(139, 145, 152),
+            meter_track: Color32::from_rgb(16, 17, 19),
+            meter_safe: Color32::from_rgb(116, 180, 143),
+            meter_hot: Color32::from_rgb(211, 171, 89),
+            meter_over: Color32::from_rgb(228, 125, 114),
+            clip_off: Color32::from_rgb(69, 73, 79),
+        }
+    }
+
+    pub fn plain_light() -> Tokens {
+        Tokens {
+            chrome: Color32::from_rgb(245, 246, 247),
+            card: Color32::WHITE,
+            border: Color32::from_rgb(217, 221, 225),
+            field: Color32::from_rgb(237, 239, 241),
+            inset: Color32::WHITE,
+            hover: Color32::from_rgb(226, 230, 234),
+            text: Color32::from_rgb(28, 31, 35),
+            text_dim: Color32::from_rgb(90, 96, 104),
+            accent: Color32::from_rgb(47, 102, 156),
+            accent_text: Color32::WHITE,
+            danger: Color32::from_rgb(174, 48, 38),
+            muted: Color32::from_rgb(174, 48, 38),
+            connected: Color32::from_rgb(63, 143, 98),
+            connecting: Color32::from_rgb(185, 138, 42),
+            unreachable: Color32::from_rgb(139, 147, 156),
+            meter_track: Color32::from_rgb(221, 225, 229),
+            meter_safe: Color32::from_rgb(63, 143, 98),
+            meter_hot: Color32::from_rgb(185, 138, 42),
+            meter_over: Color32::from_rgb(191, 59, 48),
+            clip_off: Color32::from_rgb(195, 200, 205),
+        }
+    }
+
     /// The tokens of the theme egui is showing right now.
     pub fn current(context: &Context) -> Tokens {
         Tokens::chosen(context.theme(), &chosen(context))
@@ -172,7 +226,7 @@ impl Tokens {
 
     /// The theme's own colours with the chosen ones in their place.
     pub fn chosen(theme: Theme, choices: &ColorChoices) -> Tokens {
-        let mut tokens = Tokens::of(theme);
+        let mut tokens = Tokens::of(theme, choices.design);
         for (name, colour) in choices.base(theme).iter().chain(&choices.status) {
             if let Some(slot) = tokens.slot(name) {
                 *slot = *colour;
@@ -210,10 +264,12 @@ impl Tokens {
         Some(slot)
     }
 
-    fn of(theme: Theme) -> Tokens {
-        match theme {
-            Theme::Dark => Tokens::dark(),
-            Theme::Light => Tokens::light(),
+    fn of(theme: Theme, design: Design) -> Tokens {
+        match (design, theme) {
+            (Design::Classic, Theme::Dark) => Tokens::dark(),
+            (Design::Classic, Theme::Light) => Tokens::light(),
+            (Design::Plain, Theme::Dark) => Tokens::plain_dark(),
+            (Design::Plain, Theme::Light) => Tokens::plain_light(),
         }
     }
 }
@@ -355,6 +411,22 @@ mod tests {
     /// both themes.
     #[test]
     fn a_mute_that_is_on_carries_readable_white_text() {
+        let every_look = [
+            Tokens::dark(),
+            Tokens::light(),
+            Tokens::plain_dark(),
+            Tokens::plain_light(),
+        ];
+        for tokens in every_look {
+            let contrast = contrast(MUTED_TEXT, tokens.muted);
+            assert!(contrast >= READABLE, "{contrast}");
+        }
+    }
+
+    /// The contrast body text needs (WCAG AA).
+    const READABLE: f32 = 4.5;
+
+    fn contrast(one: Color32, other: Color32) -> f32 {
         let luminance = |color: Color32| {
             let linear = |channel: u8| {
                 let value = f32::from(channel) / 255.0;
@@ -366,9 +438,42 @@ mod tests {
             };
             0.2126 * linear(color.r()) + 0.7152 * linear(color.g()) + 0.0722 * linear(color.b())
         };
-        for tokens in [Tokens::dark(), Tokens::light()] {
-            let contrast = (luminance(MUTED_TEXT) + 0.05) / (luminance(tokens.muted) + 0.05);
-            assert!(contrast >= 4.5, "{contrast}");
+        let (one, other) = (luminance(one) + 0.05, luminance(other) + 0.05);
+        one.max(other) / one.min(other)
+    }
+
+    #[test]
+    fn the_plain_design_stays_readable_in_both_themes() {
+        for tokens in [Tokens::plain_dark(), Tokens::plain_light()] {
+            for ground in [tokens.chrome, tokens.card, tokens.field, tokens.hover] {
+                for text in [tokens.text, tokens.text_dim] {
+                    let contrast = contrast(text, ground);
+                    assert!(contrast >= READABLE, "{text:?} on {ground:?}: {contrast}");
+                }
+            }
+            for (text, ground) in [
+                (tokens.accent_text, tokens.accent),
+                (tokens.danger, tokens.card),
+                (tokens.danger, tokens.chrome),
+            ] {
+                let contrast = contrast(text, ground);
+                assert!(contrast >= READABLE, "{text:?} on {ground:?}: {contrast}");
+            }
+        }
+    }
+
+    /// Own colours are the user's, not the design's: a switch must not take them away.
+    #[test]
+    fn chosen_colours_hold_in_both_designs() {
+        for design in [Design::Classic, Design::Plain] {
+            let choices = ColorChoices {
+                design,
+                accent: Some(CHOSEN),
+                dark: BTreeMap::from([(CARD.to_owned(), CHOSEN)]),
+                ..ColorChoices::default()
+            };
+            let tokens = Tokens::chosen(Theme::Dark, &choices);
+            assert_eq!((tokens.accent, tokens.card), (CHOSEN, CHOSEN));
         }
     }
 
@@ -395,8 +500,15 @@ mod tests {
     /// pointer.
     #[test]
     fn the_scroll_handle_stands_out_from_its_track_at_rest() {
-        for theme in [Theme::Light, Theme::Dark] {
-            let visuals = style(theme, &ColorChoices::default()).visuals;
+        let looks = [Design::Classic, Design::Plain]
+            .into_iter()
+            .flat_map(|design| [(design, Theme::Light), (design, Theme::Dark)]);
+        for (design, theme) in looks {
+            let choices = ColorChoices {
+                design,
+                ..ColorChoices::default()
+            };
+            let visuals = style(theme, &choices).visuals;
             let handle = visuals.widgets.inactive.bg_fill;
             let track = visuals.extreme_bg_color;
             let step = (0..3)
@@ -443,7 +555,10 @@ mod tests {
         let context = Context::default();
         apply(&context, &accent(CHOSEN));
         apply(&context, &ColorChoices::default());
-        assert_eq!(Tokens::current(&context), Tokens::of(context.theme()));
+        assert_eq!(
+            Tokens::current(&context),
+            Tokens::of(context.theme(), Design::Classic)
+        );
         assert_eq!(
             context.style_of(Theme::Dark).visuals.selection.bg_fill,
             Tokens::dark().accent

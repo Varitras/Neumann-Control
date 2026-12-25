@@ -1,9 +1,9 @@
 use neumann_control_core::settings::{
     load, load_checked, load_untouched, save, BandCurves, ButtonLabels, ColorChoice, ColorSettings,
-    CompactButton, CrossoverGuard, DelayUnit, DeskSettings, EqPreset, GroupSettings, GroupStrip,
-    Language, LanguageChoice, Linkable, LoadOutcome, ManualSpeaker, MeterFloor, OutputsView,
-    Settings, SettingsPreset, StoredStripLayout, StripElement, SystemAudioSettings, ThemeChoice,
-    WindowGeometry, WindowPosition, SETTINGS_FILE,
+    CompactButton, CrossoverGuard, DelayUnit, Design, DeskSettings, EqPreset, GroupSettings,
+    GroupStrip, Language, LanguageChoice, Linkable, LoadOutcome, ManualSpeaker, MeterFloor,
+    OutputsView, Settings, SettingsPreset, StoredStripLayout, StripElement, SystemAudioSettings,
+    ThemeChoice, WindowGeometry, WindowPosition, SETTINGS_FILE,
 };
 use neumann_control_core::ssc::wire::SscPath;
 use std::fs;
@@ -1020,4 +1020,67 @@ fn the_outputs_view_is_kept_and_falls_back_to_the_columns() {
     assert_eq!(loaded.desk.outputs_view, OutputsView::Columns);
     assert!(loaded.desk.compact, "the rest of the desk stays");
     assert_eq!(DeskSettings::default().outputs_view, OutputsView::Columns);
+}
+
+/// A file from before the second design, or with one a later version wrote, shows the classic one.
+#[test]
+fn the_design_is_kept_and_falls_back_to_the_classic_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(SETTINGS_FILE);
+    let mut settings = Settings::default();
+    assert_eq!(settings.desk.design, Design::Classic);
+    settings.desk.design = Design::Plain;
+    save(&settings, &path).unwrap();
+    assert_eq!(load(&path).desk.design, Design::Plain);
+    for text in [
+        r#"{"desk": {"compact": true}}"#,
+        r#"{"desk": {"design": "Brutalist", "compact": true}}"#,
+    ] {
+        fs::write(&path, text).unwrap();
+        let loaded = load(&path);
+        assert_eq!(loaded.desk.design, Design::Classic, "{text}");
+        assert!(loaded.desk.compact, "the rest of the desk stays");
+    }
+}
+
+fn sized(x: f32, y: f32) -> WindowGeometry {
+    WindowGeometry {
+        x,
+        y,
+        width: 900.0,
+        height: 600.0,
+        maximized: false,
+    }
+}
+
+/// The other design needs other sizes, so the windows are fitted anew, but where they stood.
+#[test]
+fn another_design_forgets_the_window_sizes_and_keeps_their_places() {
+    let mut settings = Settings {
+        window: Some(sized(10.0, 20.0)),
+        compact_window: Some(sized(30.0, 40.0)),
+        ..Settings::default()
+    };
+    settings.forget_window_sizes();
+    assert_eq!((settings.window, settings.compact_window), (None, None));
+    let place = |x, y| Some(WindowPosition { x, y });
+    assert_eq!(settings.window_place, place(10.0, 20.0));
+    assert_eq!(settings.compact_window_place, place(30.0, 40.0));
+}
+
+/// A maximized window fits any design; made smaller it would jump away under the user.
+#[test]
+fn another_design_leaves_a_maximized_window_alone() {
+    let maximized = WindowGeometry {
+        maximized: true,
+        ..sized(10.0, 20.0)
+    };
+    let mut settings = Settings {
+        window: Some(maximized),
+        compact_window: Some(sized(30.0, 40.0)),
+        ..Settings::default()
+    };
+    settings.forget_window_sizes();
+    assert_eq!(settings.window, Some(maximized));
+    assert_eq!(settings.compact_window, None);
 }
