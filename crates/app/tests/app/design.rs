@@ -523,3 +523,28 @@ fn a_plain_strip_opens_its_eq_and_its_panel() {
         harness.get_by_label(inside.get());
     }
 }
+
+/// The longest standby time has three digits; when the third went, the line under the name lost
+/// its second row and every fader of the desk moved up.
+#[test]
+fn the_values_fit_one_line_with_the_longest_standby_time() {
+    const KELVIN_AT_50_DEGREES: f64 = 323.0;
+    for model in [SimulatedModel::Kh120Ii, SimulatedModel::Kh750] {
+        let (simulators, _directory, mut harness) = desk_with(
+            &[model],
+            |simulators| {
+                simulators[0].set_value(paths::STANDBY_COUNTDOWN, json!(240));
+                simulators[0].set_value(paths::TEMPERATURE, json!(KELVIN_AT_50_DEGREES));
+            },
+            |settings| settings.desk.design = Design::Plain,
+        );
+        let countdown = |minutes: u32| format!("Standby in {minutes} min");
+        wait_for_label(&mut harness, &countdown(240));
+        harness.run_steps(2);
+        let before = level_faders(&harness);
+        simulators[0].set_value(paths::STANDBY_COUNTDOWN, json!(9));
+        wait_for_label(&mut harness, &countdown(9));
+        harness.run_steps(2);
+        assert_eq!(level_faders(&harness), before, "{model:?}");
+    }
+}
