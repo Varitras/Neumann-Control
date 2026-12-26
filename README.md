@@ -238,6 +238,12 @@ design:
 - the compact mode shows a group's row and below it a row for each of its speakers,
 - the master, if it is shown, has a **Dim** button (as Ctrl+D).
 
+![The desk in the plain design: two KH 120 II and two KH 750, a group's head over each pair, and the master with Dim](docs/images/desk-plain.png)
+
+![The compact mode in the plain design: each group's row with its speakers below, and the master](docs/images/compact-plain.png)
+
+*The plain design with simulated speakers.*
+
 ### Faders and knobs
 
 - **Fader**: grab it anywhere and drag; it moves with the pointer and never jumps to it. Shift
