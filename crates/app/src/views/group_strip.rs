@@ -28,7 +28,7 @@ const HYPHEN: char = '-';
 const LINK_SYMBOL_ROOM: f32 = 1.7;
 /// Wide enough for "Auto-Standby" with its symbol on one line: stacked, it made the strip taller
 /// and moved every fader of the desk down. Longer links break after their hyphen.
-const STRIP_WIDTH: f32 = 121.0;
+pub(super) const STRIP_WIDTH: f32 = 121.0;
 
 #[derive(Default)]
 pub struct GroupStripResponse {
@@ -137,17 +137,26 @@ fn group_contents(
         details.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
         response.open_settings |= details.clicked();
     });
-    let menu = ui.scope_id().with((GROUP_MENU_ID, &group.name));
-    popup(ui, menu, right_clicked(ui, rect), |ui| {
-        response.delete = ui.button(texts::DELETE_GROUP_MENU).clicked();
-    });
+    response.delete = delete_menu(ui, &group.name, rect);
     response
+}
+
+/// The context menu of a group's strip or head: the groups window asks before deleting.
+pub(super) fn delete_menu(ui: &Ui, name: &str, rect: Rect) -> bool {
+    let menu = ui.scope_id().with((GROUP_MENU_ID, name));
+    let mut delete = false;
+    popup(ui, menu, right_clicked(ui, rect), |ui| {
+        delete = ui.button(texts::DELETE_GROUP_MENU).clicked();
+    });
+    delete
 }
 
 #[derive(Default)]
 pub struct MasterResponse {
     pub level: Option<f64>,
     pub mute: Option<bool>,
+    /// Dim on, or off again; only the plain design has a button for it.
+    pub dim: bool,
 }
 
 pub fn master(
@@ -181,7 +190,7 @@ pub(super) fn shared_readout(level: Option<&SharedLevel>) -> String {
 }
 
 /// The unit of the speakers' level, as the catalog has it.
-fn level_unit() -> String {
+pub(super) fn level_unit() -> String {
     paths::catalog_entry(Catalog::embedded(), &paths::path(paths::OUTPUT_LEVEL))
         .and_then(|entry| entry.unit.clone())
         .unwrap_or_default()

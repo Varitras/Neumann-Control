@@ -394,6 +394,9 @@ pub const LIKE_SYSTEM: Text = Text::new("wie das System", "like the system");
 pub const THEME_LIGHT: Text = Text::new("Hell", "Light");
 pub const THEME_DARK: Text = Text::new("Dunkel", "Dark");
 pub const ACCENT_COLOR: Text = Text::new("Akzentfarbe", "Accent colour");
+pub const DESIGN: Text = Text::new("Design", "Design");
+pub const DESIGN_CLASSIC: Text = Text::new("Klassisch", "Classic");
+pub const DESIGN_PLAIN: Text = Text::new("Schlicht", "Plain");
 pub const THEME_MODE: Text = Text::new("Hell oder dunkel", "Light or dark");
 pub const SETTINGS_COLORS: Text = Text::new("Farben", "Colours");
 pub const SETTINGS_DESK: Text = Text::new("Pult", "Desk");
@@ -463,6 +466,10 @@ pub const DIM: Text = Text::new("Dim", "Dim");
 pub const GLOBAL_SHORTCUTS: Text = Text::new(
     "Kürzel auch aus anderen Programmen (Strg+Umschalt+Alt+↑/↓/M/D)",
     "Shortcuts from other programs too (Ctrl+Shift+Alt+↑/↓/M/D)",
+);
+pub const DIM_ON_HINT: Text = Text::new(
+    "Alle Lautsprecher 20 dB leiser (Strg+D)",
+    "Every speaker 20 dB lower (Ctrl+D)",
 );
 pub const DIM_HINT: Text = Text::new(
     "Alle Lautsprecher sind 20 dB leiser; klicken oder Strg+D: zurück",

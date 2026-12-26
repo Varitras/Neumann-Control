@@ -61,7 +61,7 @@ use crate::views::settings_dialog::{
 use crate::views::toolbar::{self, ToolbarAction, ToolbarFacts};
 use crate::views::{all_values, panel, wheel};
 use crate::window_fit::WindowFit;
-use crate::window_placement::{monitor_areas, MonitorArea};
+use crate::window_placement::{min_size, monitor_areas, MonitorArea};
 
 mod clips;
 mod compact;
@@ -274,7 +274,7 @@ impl NeumannApp {
             placing: HashMap::new(),
             seen_places: HashMap::new(),
             window_fit: (settings.window_of_mode().is_none())
-                .then(|| WindowFit::for_mode(settings.desk.compact)),
+                .then(|| WindowFit::for_mode(settings.desk.compact, settings.desk.design)),
             settings_path,
             settings,
             spawner,
@@ -680,7 +680,8 @@ impl NeumannApp {
             scanning: self.scan.is_some(),
             notice: self.notice,
             average_response_time: self.average_response_time(),
-            dimmed: self.is_dimmed(),
+            // The plain design's master has a button for it.
+            dimmed: self.is_dimmed() && !self.master_shows_dim(),
             clips: self.counted_clips(),
             clip_list_open: self.clip_list_open,
         };
@@ -1057,6 +1058,7 @@ impl NeumannApp {
         let labels = curve_labels();
         let context = ui.ctx().clone();
         let counting_before = self.settings.desk.clip_history;
+        let design_before = self.settings.desk.design;
         let viewport = settings_dialog::viewport();
         let size = Vec2::from(settings_dialog::SETTINGS_WINDOW_SIZE);
         let opening = self.opening(&context, viewport, WindowKind::Settings, 0, size);
@@ -1086,6 +1088,9 @@ impl NeumannApp {
                 log_detail::apply(self.settings.desk.detailed_log);
                 let now = ui.input(|input| input.time);
                 self.clip_counting_changed(counting_before, now);
+                if self.settings.desk.design != design_before {
+                    self.refit_for_design(ui.ctx());
+                }
                 self.settings_unsaved = true;
             }
             SettingsAction::Close => self.settings_open = false,
@@ -1099,6 +1104,23 @@ impl NeumannApp {
             self.settings_unsaved = false;
             self.save_settings();
         }
+    }
+
+    /// Another design needs another size: the window is fitted anew where it stands, unless it is
+    /// maximized.
+    fn refit_for_design(&mut self, context: &Context) {
+        // Its strips are drawn at other places, so a customizing drag would land wrong.
+        self.editing = false;
+        self.keep_window();
+        self.settings.forget_window_sizes();
+        self.window = self.settings.window_of_mode();
+        let compact = self.settings.desk.compact;
+        let least = Vec2::from(min_size(compact, self.settings.desk.design));
+        context.send_viewport_cmd(ViewportCommand::MinInnerSize(least));
+        self.window_fit = self
+            .window
+            .is_none()
+            .then(|| WindowFit::for_mode(compact, self.settings.desk.design));
     }
 
     /// From the exe's folder, where the release puts it next to the settings.

@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use neumann_control_core::catalog::Catalog;
+use neumann_control_core::settings::Design;
 
 use super::desk::{all_muted, level_of};
 use super::NeumannApp;
@@ -50,6 +51,12 @@ impl NeumannApp {
             .as_ref()
             .map(|listener| listener.pressed.try_iter().collect())
             .unwrap_or_default()
+    }
+
+    /// Whether the desk or the compact rows have a dim button of their own.
+    pub(super) fn master_shows_dim(&self) -> bool {
+        let desk = &self.settings.desk;
+        desk.design == Design::Plain && desk.show_master && !self.speakers.is_empty()
     }
 
     pub fn is_dimmed(&self) -> bool {

@@ -107,7 +107,65 @@ pub fn layout(order: &[String], groups: &[GroupSettings], speakers: &[String]) -
     items
 }
 
-/// One row of the compact mode: an ungrouped speaker, or a group standing for its members.
+/// Strips side by side under one head, or without one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeskSection {
+    /// The group whose head stands over them.
+    pub head: Option<usize>,
+    /// Indexes into the speakers.
+    pub speakers: Vec<usize>,
+}
+
+/// The desk of the plain design: a group's strip becomes the head over its members.
+pub fn sections(
+    items: &[DeskItem],
+    groups: &[GroupSettings],
+    speakers: &[String],
+) -> Vec<DeskSection> {
+    let mut sections = Vec::new();
+    let mut waiting: Vec<usize> = Vec::new();
+    for item in items {
+        let group = match *item {
+            DeskItem::Speaker(index) => {
+                waiting.push(index);
+                continue;
+            }
+            DeskItem::GroupStrip(group) => group,
+        };
+        let (members, others): (Vec<usize>, Vec<usize>) = waiting
+            .drain(..)
+            .partition(|index| groups[group].members.contains(&speakers[*index]));
+        sections.extend(without_head(others));
+        sections.push(DeskSection {
+            head: Some(group),
+            speakers: members,
+        });
+    }
+    sections.extend(without_head(waiting));
+    sections
+}
+
+fn without_head(speakers: Vec<usize>) -> Option<DeskSection> {
+    (!speakers.is_empty()).then_some(DeskSection {
+        head: None,
+        speakers,
+    })
+}
+
+/// The compact rows of the plain design: a group's row and, below it, each member's own.
+pub fn plain_rows(sections: &[DeskSection]) -> Vec<CompactRow> {
+    sections
+        .iter()
+        .flat_map(|section| {
+            let head = section.head.map(CompactRow::Group);
+            let members = section.speakers.iter().copied().map(CompactRow::Speaker);
+            head.into_iter().chain(members)
+        })
+        .collect()
+}
+
+/// One row of the compact mode: a speaker, or a group (in the classic design standing for its
+/// members).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompactRow {
     Speaker(usize),
@@ -241,6 +299,15 @@ pub fn speaker_tint(
             .iter()
             .find(|group| group.members.iter().any(|id| id == member))
             .map_or(Tint::None, group_tint),
+    }
+}
+
+/// The colour chosen for this speaker's strip alone; the plain design frames only those, as the
+/// group's colour stands on its head.
+pub fn own_tint(strip_colors: &BTreeMap<String, ColorChoice>, member: &str) -> Tint {
+    match strip_colors.get(member) {
+        Some(ColorChoice::Own(hex)) => Tint::Own(hex.clone()),
+        _ => Tint::None,
     }
 }
 
@@ -436,6 +503,53 @@ mod tests {
         assert_eq!(tint("serial:B"), Tint::None);
         assert_eq!(tint("serial:C"), Tint::Palette(2));
         assert_eq!(tint("serial:D"), Tint::None);
+    }
+
+    /// The plain design frames a strip only in a colour of its own: the group's stands on its head.
+    #[test]
+    fn only_an_own_colour_frames_a_plain_strip() {
+        let own = ColorChoice::Own("#112233".to_owned());
+        let colors = BTreeMap::from([
+            ("serial:A".to_owned(), own),
+            ("serial:B".to_owned(), ColorChoice::Off),
+        ]);
+        let tint = |member: &str| own_tint(&colors, member);
+        assert_eq!(tint("serial:A"), Tint::Own("#112233".to_owned()));
+        assert_eq!(tint("serial:B"), Tint::None);
+        assert_eq!(tint("serial:C"), Tint::None);
+    }
+
+    /// Ungrouped strips and those of a group without a strip stand without a head, a group whose
+    /// speakers are all away keeps an empty one.
+    #[test]
+    fn a_group_strip_becomes_the_head_over_its_members() {
+        let mut hidden = group("Hidden", &["serial:B"]);
+        hidden.strip = GroupStrip::Hidden;
+        let groups = [
+            hidden,
+            group("Front", &["serial:C", "serial:D"]),
+            group("Away", &["serial:X"]),
+        ];
+        let speakers = ["A", "B", "C", "D"].map(|serial| format!("serial:{serial}"));
+        let items = layout(&[], &groups, &speakers);
+        let sections = sections(&items, &groups, &speakers);
+        let expected = [
+            (None, vec![0, 1]),
+            (Some(1), vec![2, 3]),
+            (Some(2), Vec::new()),
+        ]
+        .map(|(head, speakers)| DeskSection { head, speakers });
+        assert_eq!(sections, expected);
+        let rows = plain_rows(&sections);
+        let speaker = CompactRow::Speaker;
+        let front = [CompactRow::Group(1), speaker(2), speaker(3)];
+        let expected = [
+            &[speaker(0), speaker(1)][..],
+            &front,
+            &[CompactRow::Group(2)],
+        ]
+        .concat();
+        assert_eq!(rows, expected);
     }
 
     /// A group switched to no colour leaves its members without one too, unless they chose.

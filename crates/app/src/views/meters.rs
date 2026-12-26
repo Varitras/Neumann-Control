@@ -18,6 +18,7 @@ use crate::texts;
 use crate::ui_kit::theme::{Tokens, MUTED_TEXT};
 
 const METER_WIDTH: f32 = 14.0;
+const SEGMENTS_GAP: f32 = 3.0;
 const CLIP_LAMP_RADIUS: f32 = 3.5;
 const CLIP_LAMP_SPACE: f32 = 10.0;
 const CLIP_BADGE_HEIGHT: f32 = 11.0;
@@ -41,17 +42,38 @@ const CHANNEL_NAME_SIZE: f32 = 9.0;
 const READOUT_HEIGHT: f32 = 12.0;
 const READOUT_WIDTH_ID: &str = "meter_readout_width";
 const PEAK_LINE_HEIGHT: f32 = 2.0;
+const SOLID_RADIUS: u8 = 1;
 const PLAYED_MARK_SPACE: f32 = 8.0;
 const PLAYED_MARK_RADIUS: f32 = 2.0;
 const BAR_WIDTH: f32 = 72.0;
 const BAR_HEIGHT: f32 = 6.0;
 const BAR_RADIUS: u8 = 2;
+const THIN_BAR_HEIGHT: f32 = 5.0;
+const THIN_BAR_GAP: f32 = 4.0;
 /// How often a falling meter is drawn anew; the monitor's own rate would keep the GPU busy for
 /// a movement the eye does not resolve finer.
 pub(crate) const METER_FRAME: Duration = Duration::from_millis(50);
 
+/// How a meter is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeterLook {
+    pub width: f32,
+    /// One bar filled up to the level instead of segments.
+    pub solid: bool,
+    /// Between two meters, and between the scale and the first.
+    pub gap: f32,
+}
+
+/// The classic design's meters.
+pub const SEGMENTS: MeterLook = MeterLook {
+    width: METER_WIDTH,
+    solid: false,
+    gap: SEGMENTS_GAP,
+};
+
 /// One group of meters, side by side.
 pub struct Meters<'a> {
+    pub look: MeterLook,
     /// Names the meters for screen readers.
     pub name: &'a str,
     /// What the speaker calls each channel.
@@ -123,14 +145,14 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
             PLAYED_MARK_SPACE
         };
         let size = vec2(
-            METER_WIDTH.max(name_width),
+            group.look.width.max(name_width),
             height + CHANNEL_NAME_HEIGHT + READOUT_HEIGHT + mark_space,
         );
         let (cell, response) = ui.allocate_exact_size(size, Sense::hover());
         covered = covered.union(cell);
         let rect = Rect::from_center_size(
             pos2(cell.center().x, cell.top() + height / 2.0),
-            vec2(METER_WIDTH, height),
+            vec2(group.look.width, height),
         );
         let name_bottom = rect.bottom() + CHANNEL_NAME_HEIGHT;
         let name_rect = Rect::from_min_max(
@@ -178,7 +200,11 @@ pub fn show(ui: &mut Ui, group: &Meters, height: f32, floor: f64, tokens: &Token
         let track = Rect::from_min_max(pos2(rect.left(), rect.top() + CLIP_LAMP_SPACE), rect.max);
         let level = position(meter.shown(now), floor);
         let peak = position(meter.peak(now), floor);
-        paint_segments(ui, track, level, peak, floor, tokens);
+        if group.look.solid {
+            paint_solid(ui, track, level, peak, floor, tokens);
+        } else {
+            paint_segments(ui, track, level, peak, floor, tokens);
+        }
         if clipped {
             response.on_hover_text(texts::CLIP);
         }
@@ -311,6 +337,35 @@ fn paint_segments(ui: &Ui, track: Rect, level: f32, peak: f32, floor: f64, token
     }
 }
 
+/// One bar up to the level, each zone in its colour, on an empty track.
+fn paint_solid(ui: &Ui, track: Rect, level: f32, peak: f32, floor: f64, tokens: &Tokens) {
+    let painter = ui.painter();
+    let pixels_per_point = ui.ctx().pixels_per_point();
+    let (left, right) = pixel_columns(track, pixels_per_point);
+    let radius = CornerRadius::same(SOLID_RADIUS);
+    let whole = Rect::from_x_y_ranges(left..=right, track.y_range());
+    painter.rect_filled(whole, radius, tokens.meter_track);
+    let zones = [
+        (Zone::Safe, floor, HOT_FROM_DB),
+        (Zone::Hot, HOT_FROM_DB, OVER_FROM_DB),
+        (Zone::Over, OVER_FROM_DB, METER_CEILING_DB),
+    ];
+    let y = |share: f32| {
+        let y = track.bottom() - share * track.height();
+        (y * pixels_per_point).round() / pixels_per_point
+    };
+    for (zone, from, to) in zones {
+        let (start, end) = (position(from, floor), position(to, floor));
+        if level > start {
+            let lit = Rect::from_x_y_ranges(left..=right, y(level.min(end))..=y(start));
+            painter.rect_filled(lit, radius, zone_color(zone, tokens));
+        }
+    }
+    if let Some(line) = peak_line(track, level, peak, pixels_per_point) {
+        painter.rect_filled(line, CornerRadius::ZERO, tokens.text);
+    }
+}
+
 /// The held peak as a thin line at its height, kept inside the track; none when the bar
 /// reaches it. On the segments' pixel grid: off it, the line stood out beside them and looked
 /// different at each level.
@@ -361,7 +416,40 @@ fn segment_rects(track: Rect, pixels_per_point: f32) -> Vec<Rect> {
 /// One level lying in a compact row: the zones side by side, lit up to `db` and dimmed above,
 /// like the strip's meters.
 pub fn bar(ui: &mut Ui, db: Option<f64>, floor: f64, label: &str, tokens: &Tokens) {
-    let (rect, response) = ui.allocate_exact_size(vec2(BAR_WIDTH, BAR_HEIGHT), Sense::hover());
+    let size = vec2(BAR_WIDTH, BAR_HEIGHT);
+    sized_bar(ui, size, db, floor, label, false, tokens);
+}
+
+/// Several levels of one speaker lying one below the other on empty tracks, `width` wide.
+pub fn thin_bars(
+    ui: &mut Ui,
+    width: f32,
+    levels: &[(String, Option<f64>)],
+    floor: f64,
+    tokens: &Tokens,
+) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = THIN_BAR_GAP;
+        let bars = levels.len() as f32;
+        let height = bars * THIN_BAR_HEIGHT + (bars - 1.0) * THIN_BAR_GAP;
+        ui.add_space((ui.available_height() - height).max(0.0) / 2.0);
+        for (label, db) in levels {
+            let size = vec2(width, THIN_BAR_HEIGHT);
+            sized_bar(ui, size, *db, floor, label, true, tokens);
+        }
+    });
+}
+
+fn sized_bar(
+    ui: &mut Ui,
+    size: Vec2,
+    db: Option<f64>,
+    floor: f64,
+    label: &str,
+    on_track: bool,
+    tokens: &Tokens,
+) {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     let lit = db.map_or(0.0, |db| position(db, floor));
     let zones = [
         (Zone::Safe, floor, HOT_FROM_DB),
@@ -370,15 +458,17 @@ pub fn bar(ui: &mut Ui, db: Option<f64>, floor: f64, label: &str, tokens: &Token
     ];
     let painter = ui.painter();
     let x = |at: f32| rect.left() + at * rect.width();
+    if on_track {
+        painter.rect_filled(rect, CornerRadius::same(BAR_RADIUS), tokens.meter_track);
+    }
     for (zone, from, to) in zones {
         let (start, end) = (position(from, floor), position(to, floor));
         let color = zone_color(zone, tokens);
         let whole = Rect::from_x_y_ranges(x(start)..=x(end), rect.y_range());
-        painter.rect_filled(
-            whole,
-            CornerRadius::same(BAR_RADIUS),
-            color.gamma_multiply(UNLIT_OPACITY),
-        );
+        if !on_track {
+            let unlit = color.gamma_multiply(UNLIT_OPACITY);
+            painter.rect_filled(whole, CornerRadius::same(BAR_RADIUS), unlit);
+        }
         let shown = Rect::from_x_y_ranges(x(start)..=x(lit.clamp(start, end)), rect.y_range());
         painter.rect_filled(shown, CornerRadius::same(BAR_RADIUS), color);
     }

@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use eframe::egui::{pos2, vec2, Context, Pos2, Rect, Vec2, ViewportCommand, ViewportId};
-use neumann_control_core::settings::{WindowGeometry, WindowPosition};
+use neumann_control_core::settings::{Design, WindowGeometry, WindowPosition};
 
 use super::{is_open, window_geometry, AwaitedWindow, NeumannApp};
 use crate::views::{
@@ -138,8 +138,12 @@ fn above_the_taskbar(
             ..*monitor
         })
         .collect();
-    // An own window keeps the smaller least size of the two modes, as before they differed.
-    fit_into(geometry, &usable, least_size(true, pixels_per_point))
+    // An own window keeps the classic compact mode's least size, as before the modes differed.
+    fit_into(
+        geometry,
+        &usable,
+        least_size(true, Design::Classic, pixels_per_point),
+    )
 }
 
 /// A window of its own at `geometry` on a monitor there is, no smaller than its kind's own
@@ -324,7 +328,7 @@ impl NeumannApp {
 
     /// Moves the main window, still fitted to its content, to `place`; the fit keeps its size.
     pub(super) fn restore_place(&mut self, context: &Context, place: WindowPosition) {
-        let (width, height) = least_size(self.settings.desk.compact, context.pixels_per_point());
+        let (width, height) = self.least_main_size(context.pixels_per_point());
         let geometry = WindowGeometry {
             x: place.x,
             y: place.y,
@@ -341,13 +345,13 @@ impl NeumannApp {
     /// as egui places it, never below the main window's least size.
     fn on_a_monitor(&self, context: &Context, geometry: WindowGeometry) -> WindowPlace {
         let pixels_per_point = context.pixels_per_point();
-        let compact = self.settings.desk.compact;
-        let fitted = fit_into(
-            geometry,
-            &self.monitors,
-            least_size(compact, pixels_per_point),
-        );
-        place_of(fitted, pixels_per_point)
+        let least = self.least_main_size(pixels_per_point);
+        place_of(fit_into(geometry, &self.monitors, least), pixels_per_point)
+    }
+
+    fn least_main_size(&self, pixels_per_point: f32) -> (f32, f32) {
+        let desk = &self.settings.desk;
+        least_size(desk.compact, desk.design, pixels_per_point)
     }
 
     /// Notes where the `kind` window on `viewport` is now, as the place of its kind; a

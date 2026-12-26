@@ -8,7 +8,7 @@ use eframe::egui::{
     ViewportClass, ViewportId, WidgetText,
 };
 use neumann_control_core::settings::{
-    BandCurves, ButtonLabels, CrossoverGuard, DelayUnit, DeskSettings, EqDisplaySettings,
+    BandCurves, ButtonLabels, CrossoverGuard, DelayUnit, Design, DeskSettings, EqDisplaySettings,
     LanguageChoice, MeterFloor, Settings, SystemAudioSettings, ThemeChoice,
 };
 
@@ -204,6 +204,11 @@ fn contents(
 }
 
 fn appearance(ui: &mut Ui, desk: &mut DeskSettings) {
+    ui.label(texts::DESIGN);
+    ui.horizontal(|ui| {
+        ui.radio_value(&mut desk.design, Design::Classic, texts::DESIGN_CLASSIC);
+        ui.radio_value(&mut desk.design, Design::Plain, texts::DESIGN_PLAIN);
+    });
     ui.label(texts::THEME_MODE);
     ui.horizontal(|ui| {
         ui.radio_value(&mut desk.theme, ThemeChoice::System, texts::LIKE_SYSTEM);

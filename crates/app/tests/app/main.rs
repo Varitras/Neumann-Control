@@ -5,6 +5,7 @@ mod support;
 
 mod clips;
 mod compact;
+mod design;
 mod details;
 mod eq;
 mod glyphs;

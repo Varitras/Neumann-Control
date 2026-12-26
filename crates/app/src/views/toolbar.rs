@@ -1,6 +1,6 @@
 //! The top bar: "Suchen", "+ Adresse", "Gruppen", the count of clips (in the compact window
 //! too) once a speaker clipped, a notice when something failed, and at the right the average
-//! response time, customising the strips, "Dim" while dimmed, "Kompakt",
+//! response time, customising the strips, "Dim" while dimmed (unless the master has it), "Kompakt",
 //! "Verlauf", "Einstellungen" and help with the manual, the wiki and "Über Neumann Control".
 //! With words alone, help is a "?" and customising a drawn pen: the narrowest window has no room
 //! for two more words. The compact window is narrow, so there only the notice and the right side

@@ -4,7 +4,7 @@
 //! through egui instead (`restore_window`, `restore_place`). All geometry values are physical
 //! pixels.
 
-use neumann_control_core::settings::{WindowGeometry, WindowPosition};
+use neumann_control_core::settings::{Design, WindowGeometry, WindowPosition};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::window::Window;
 
@@ -13,18 +13,21 @@ use winit::window::Window;
 /// over each other); the compact mode's toolbar has no buttons on the left.
 pub const DESK_MIN_SIZE: [f32; 2] = [660.0, 360.0];
 pub const COMPACT_MIN_SIZE: [f32; 2] = [480.0, 360.0];
+/// The plain design's rows are lower: two speakers need no more.
+pub const PLAIN_COMPACT_MIN_SIZE: [f32; 2] = [480.0, 200.0];
 
 /// The smallest window in points of the desk or the compact mode.
-pub fn min_size(compact: bool) -> [f32; 2] {
-    match compact {
-        true => COMPACT_MIN_SIZE,
-        false => DESK_MIN_SIZE,
+pub fn min_size(compact: bool, design: Design) -> [f32; 2] {
+    match (compact, design) {
+        (true, Design::Classic) => COMPACT_MIN_SIZE,
+        (true, Design::Plain) => PLAIN_COMPACT_MIN_SIZE,
+        (false, _) => DESK_MIN_SIZE,
     }
 }
 
 /// The main window's least size in screen pixels.
-pub fn least_size(compact: bool, pixels_per_point: f32) -> (f32, f32) {
-    let [width, height] = min_size(compact);
+pub fn least_size(compact: bool, design: Design, pixels_per_point: f32) -> (f32, f32) {
+    let [width, height] = min_size(compact, design);
     (width * pixels_per_point, height * pixels_per_point)
 }
 /// The window size in points of a mode that never had a window of its own.
@@ -58,9 +61,13 @@ pub fn monitor_areas(window: &Window) -> Vec<MonitorArea> {
 
 /// Puts the window where `saved` says, fitted onto the monitors there are now. Set in physical
 /// pixels once the window exists: points need the scale, which is known only on a monitor.
-pub fn place_window(window: &Window, saved: WindowGeometry, compact: bool) {
+pub fn place_window(window: &Window, saved: WindowGeometry, compact: bool, design: Design) {
     let scale = window.scale_factor() as f32;
-    let geometry = fit_into(saved, &monitor_areas(window), least_size(compact, scale));
+    let geometry = fit_into(
+        saved,
+        &monitor_areas(window),
+        least_size(compact, design, scale),
+    );
     log::debug!("placing the window: saved {saved:?}, asked {geometry:?} at scale {scale}");
     window.set_outer_position(PhysicalPosition::new(geometry.x, geometry.y));
     // The size granted arrives as a resize event like any other.
@@ -74,9 +81,9 @@ pub fn place_window(window: &Window, saved: WindowGeometry, compact: bool) {
 
 /// Moves a window that is still fitted to its content to where it stood; its size stays the
 /// fit's.
-pub fn place_fitted_window(window: &Window, place: WindowPosition, compact: bool) {
+pub fn place_fitted_window(window: &Window, place: WindowPosition, compact: bool, design: Design) {
     let scale = window.scale_factor() as f32;
-    let (width, height) = least_size(compact, scale);
+    let (width, height) = least_size(compact, design, scale);
     let saved = WindowGeometry {
         x: place.x,
         y: place.y,
@@ -212,16 +219,23 @@ mod tests {
 
     #[test]
     fn the_least_size_is_in_pixels_of_the_scale() {
-        assert_eq!(least_size(false, 1.5), (990.0, 540.0));
-        assert_eq!(least_size(true, 2.0), (960.0, 720.0));
+        assert_eq!(least_size(false, Design::Classic, 1.5), (990.0, 540.0));
+        assert_eq!(least_size(true, Design::Classic, 2.0), (960.0, 720.0));
+        assert_eq!(least_size(true, Design::Plain, 2.0), (960.0, 400.0));
     }
 
     #[test]
     fn a_first_window_is_no_smaller_than_its_mode_allows() {
-        for compact in [false, true] {
+        for (compact, design) in [
+            (false, Design::Classic),
+            (true, Design::Classic),
+            (false, Design::Plain),
+            (true, Design::Plain),
+        ] {
             let [width, height] = first_window_size(compact);
-            let [least_width, least_height] = min_size(compact);
-            assert!(width >= least_width && height >= least_height, "{compact}");
+            let [least_width, least_height] = min_size(compact, design);
+            let enough = width >= least_width && height >= least_height;
+            assert!(enough, "{compact} {design:?}");
         }
     }
 

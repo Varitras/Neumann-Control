@@ -179,6 +179,24 @@ impl Settings {
         }
     }
 
+    /// Drops both modes' window sizes, chosen for another design, but keeps where the windows
+    /// stood. A maximized window stays: it fits any design.
+    pub fn forget_window_sizes(&mut self) {
+        let modes = [
+            (&mut self.window, &mut self.window_place),
+            (&mut self.compact_window, &mut self.compact_window_place),
+        ];
+        for (window, place) in modes {
+            let Some(sized) = window.take_if(|geometry| !geometry.maximized) else {
+                continue;
+            };
+            *place = Some(WindowPosition {
+                x: sized.x,
+                y: sized.y,
+            });
+        }
+    }
+
     /// Leaves the current mode, keeping its window `current`, and returns the window the other
     /// mode last had.
     pub fn switch_mode(&mut self, current: Option<WindowGeometry>) -> Option<WindowGeometry> {
@@ -264,6 +282,8 @@ pub enum Linkable {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeskSettings {
+    #[serde(deserialize_with = "or_default")]
+    pub design: Design,
     #[serde(deserialize_with = "or_default")]
     pub theme: ThemeChoice,
     /// `#rrggbb` for both themes; `None` is the built-in blue.
@@ -427,6 +447,7 @@ const CLIP_HISTORY: bool = true;
 impl Default for DeskSettings {
     fn default() -> DeskSettings {
         DeskSettings {
+            design: Design::Classic,
             theme: ThemeChoice::System,
             accent: None,
             colors: ColorSettings::default(),
@@ -545,6 +566,15 @@ pub enum ButtonLabels {
     #[default]
     TextAndSymbols,
     Symbols,
+}
+
+/// How the desk and the compact rows are laid out and coloured. Both designs show the same speakers,
+/// layouts and choices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Design {
+    #[default]
+    Classic,
+    Plain,
 }
 
 /// The outputs tab as columns of settings, or as the picture of which input reaches which output.

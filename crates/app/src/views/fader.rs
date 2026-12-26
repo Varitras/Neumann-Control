@@ -41,30 +41,35 @@ const HANDLE_LABEL_GAP: f32 = 6.0;
 pub const FADER_HEIGHT: f32 = 200.0;
 /// The number of a fader's value under it, a little larger than body text.
 const VALUE_SIZE: f32 = 13.0;
+/// The number across the plain design's strip.
+const LARGE_VALUE_SIZE: f32 = 20.0;
+/// Between a large value and its unit.
+const UNIT_GAP: f32 = 4.0;
 /// The lying fader's length in a compact row.
-const BAR_LENGTH: f32 = 160.0;
+pub const BAR_LENGTH: f32 = 160.0;
 /// Space between a lying fader and the value shown above its handle while dragging.
 const VALUE_ABOVE_GAP: f32 = 4.0;
 
-/// Which way a fader runs: upright on a strip, lying in a compact row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which way a fader runs: upright on a strip, lying (and how long) in a compact row or over a
+/// group's strips.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Orientation {
     Vertical,
-    Horizontal,
+    Horizontal(f32),
 }
 
 impl Orientation {
     fn size(self) -> Vec2 {
         match self {
             Orientation::Vertical => vec2(FADER_WIDTH, FADER_HEIGHT),
-            Orientation::Horizontal => vec2(BAR_LENGTH, FADER_WIDTH),
+            Orientation::Horizontal(length) => vec2(length, FADER_WIDTH),
         }
     }
 
     fn length(self) -> f32 {
         match self {
             Orientation::Vertical => FADER_HEIGHT,
-            Orientation::Horizontal => BAR_LENGTH,
+            Orientation::Horizontal(length) => length,
         }
     }
 
@@ -72,14 +77,14 @@ impl Orientation {
     fn along(self, delta: Vec2) -> f64 {
         match self {
             Orientation::Vertical => -f64::from(delta.y),
-            Orientation::Horizontal => f64::from(delta.x),
+            Orientation::Horizontal(_) => f64::from(delta.x),
         }
     }
 
     fn cursor(self) -> CursorIcon {
         match self {
             Orientation::Vertical => CursorIcon::ResizeVertical,
-            Orientation::Horizontal => CursorIcon::ResizeHorizontal,
+            Orientation::Horizontal(_) => CursorIcon::ResizeHorizontal,
         }
     }
 }
@@ -269,7 +274,7 @@ fn value_position(
     let position = ((value - range.start()) / span).clamp(0.0, 1.0) as f32;
     match orientation {
         Orientation::Vertical => rect.bottom() - position * rect.height(),
-        Orientation::Horizontal => rect.left() + position * rect.width(),
+        Orientation::Horizontal(_) => rect.left() + position * rect.width(),
     }
 }
 
@@ -300,7 +305,7 @@ fn paint(
                 Rect::from_center_size(center, vec2(CAP_WIDTH, CAP_HEIGHT)),
             )
         }
-        Orientation::Horizontal => {
+        Orientation::Horizontal(_) => {
             let track = Rect::from_center_size(rect.center(), vec2(rect.width(), TRACK_WIDTH));
             let fill = Rect::from_min_max(track.left_top(), egui::pos2(at, track.bottom()));
             let center = egui::pos2(at, rect.center().y);
@@ -323,7 +328,7 @@ fn paint(
     let line = Stroke::new(CAP_LINE_WIDTH, tokens.text);
     match orientation {
         Orientation::Vertical => painter.hline(cap.x_range(), at, line),
-        Orientation::Horizontal => painter.vline(at, cap.y_range(), line),
+        Orientation::Horizontal(_) => painter.vline(at, cap.y_range(), line),
     };
 }
 
@@ -341,7 +346,7 @@ fn dragged_value(
     let at = value_position(rect, range, value, orientation);
     match orientation {
         Orientation::Vertical => value_beside(ui, id, rect, at, text),
-        Orientation::Horizontal => {
+        Orientation::Horizontal(_) => {
             let anchor = egui::pos2(at, rect.top() - VALUE_ABOVE_GAP);
             floating_value(ui, id, anchor, Align2::CENTER_BOTTOM, text);
         }
@@ -406,8 +411,36 @@ pub fn value_under(
         0.0,
         line(FontId::proportional(small), tokens.text_dim),
     );
+    spoken_value(ui, job, &texts::readout(value, unit), sense)
+}
+
+/// A fader's value across the strip: the number large, its unit small beside it.
+pub fn large_value(ui: &mut Ui, value: Option<f64>, unit: &str, sense: Sense) -> Response {
+    let tokens = Tokens::current(ui.ctx());
+    let small = egui::TextStyle::Small.resolve(ui.style()).size;
+    let part = |font_id: FontId, color| TextFormat {
+        font_id,
+        color,
+        valign: egui::Align::BOTTOM,
+        ..Default::default()
+    };
+    let mut job = LayoutJob::default();
+    // Without a value the line keeps its height, or the strip would jump when it arrives.
+    let number = value.map_or_else(|| " ".to_owned(), |value| texts::readout(value, ""));
+    let large = FontId::proportional(LARGE_VALUE_SIZE);
+    job.append(number.trim_end(), 0.0, part(large.clone(), tokens.text));
+    let Some(value) = value else {
+        job.append(" ", 0.0, part(large, tokens.text));
+        return ui.add(Label::new(job).sense(sense));
+    };
+    let unit_part = part(FontId::proportional(small), tokens.text_dim);
+    job.append(unit, UNIT_GAP, unit_part);
+    spoken_value(ui, job, &texts::readout(value, unit), sense)
+}
+
+/// Drawn in parts, read out as one.
+fn spoken_value(ui: &mut Ui, job: LayoutJob, spoken: &str, sense: Sense) -> Response {
     let response = ui.add(Label::new(job).sense(sense).extend());
-    let spoken = texts::readout(value, unit);
-    response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, &spoken));
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, spoken));
     response
 }
