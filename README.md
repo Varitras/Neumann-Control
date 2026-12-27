@@ -730,7 +730,8 @@ section in `CHANGELOG.md`. Pushing the tag starts `.github/workflows/release.yml
 Windows and Linux runners it runs `build-release.ps1 -KeepVersion` (the scripts run in PowerShell 7
 on Linux too) and drafts a GitHub release with the Windows folder as a ZIP, the Linux folder as a
 `.tar.gz`, a `SHA256SUMS` of both and that CHANGELOG section as its text, marked as a prerelease
-below 1.0; the draft is published by hand. CI runs `check.ps1` and builds
+below 1.0; the draft is published by hand, a test version from 1.0 on with that mark set by hand
+too. CI runs `check.ps1` and builds
 the executable on Windows and on Linux, on Windows with the same DLL check.
 
 Mutation testing uses `cargo-mutants` and `cargo-nextest` with the settings in

@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.11] - 2026-12-27
+
+A test version (beta) before the next regular release.
 
 ### Added
 
