@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- On Linux, another program on the same computer could cut the app's connection to the screen
+  reader with a crafted message (RUSTSEC-2026-0724, in the library `zbus`). Reading and setting the
+  speakers was not affected.
+
 ## [1.0.11] - 2026-12-27
 
 A test version (beta) before the next regular release.
