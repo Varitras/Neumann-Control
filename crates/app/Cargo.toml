@@ -32,7 +32,7 @@ winit = "0.30"
 # Already in the tree through eframe and others; asks Windows for its display language, opens
 # the manual and web pages, and asks GitHub for the latest release over WinHTTP (no HTTP crate
 # needed).
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Networking_WinHttp",
@@ -43,7 +43,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 # Already in the tree through accesskit_windows; Core Audio (COM) for the Windows volume strip,
 # which windows-sys cannot call.
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
     "Win32_Media_Audio",

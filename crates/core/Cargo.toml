@@ -14,7 +14,7 @@ test-support = []
 [dependencies]
 # Already in the build through mdns-sd; named here for the interfaces a link-local address
 # can be reached through.
-if-addrs = "0.15"
+if-addrs = "0.16"
 log = "0.4"
 mdns-sd = "0.23"
 serde = { version = "1", features = ["derive"] }
